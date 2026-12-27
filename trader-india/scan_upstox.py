@@ -17,6 +17,9 @@ market_spec.loader.exec_module(market)
 orb_spec = importlib.util.spec_from_file_location("india_orb", HERE / "orb.py")
 orb = importlib.util.module_from_spec(orb_spec)
 orb_spec.loader.exec_module(orb)
+plan_spec = importlib.util.spec_from_file_location("india_trade_plan", HERE / "trade_plan.py")
+trade_plan = importlib.util.module_from_spec(plan_spec)
+plan_spec.loader.exec_module(trade_plan)
 
 
 def load_registry_from_rows(rows, exchanges):
@@ -52,7 +55,64 @@ def load_registry(path, exchanges):
     return load_registry_from_rows(rows, exchanges)
 
 
-def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None, limit=None, now=None):
+def load_config(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+    except (OSError, ValueError) as exc:
+        raise upstox.UpstoxDataError("Cannot read config: %s" % exc)
+    if not isinstance(config, dict):
+        raise upstox.UpstoxDataError("Config must be a JSON object")
+    if config.get("live_trading_enabled") is not False or config.get("paper") is not True:
+        raise upstox.UpstoxDataError("Scanner requires paper=true and live_trading_enabled=false")
+    return config
+
+
+def build_plan_settings(config):
+    risk = config.get("risk_limits") or {}
+    costs = config.get("trade_plan_cost_estimates") or {}
+    return {
+        "capital_inr": config.get("capital_inr"),
+        "max_loss_per_trade_inr": risk.get("max_loss_per_trade_inr"),
+        "max_position_value_inr": risk.get("max_position_value_inr"),
+        "risk_reward": config.get("trade_plan_risk_reward", 2.0),
+        "estimated_round_trip_cost_inr": costs.get("estimated_round_trip_cost_inr"),
+        "slippage_per_share_inr": costs.get("slippage_per_share_inr"),
+        "instrument_tick_sizes": config.get("instrument_tick_sizes") or {},
+    }
+
+
+def create_plan_for_signal(signal, row, settings):
+    if signal.get("status") != "TRIGGERED":
+        return None
+    tick_key = "%s:%s" % (row["exchange"], row["symbol"])
+    tick_size = settings["instrument_tick_sizes"].get(tick_key)
+    required = (
+        settings.get("capital_inr"),
+        settings.get("max_loss_per_trade_inr"),
+        settings.get("estimated_round_trip_cost_inr"),
+        settings.get("slippage_per_share_inr"),
+        tick_size,
+    )
+    if any(value is None for value in required):
+        return {
+            "status": "CONFIG_REQUIRED",
+            "reason": "Set capital, per-trade risk, estimated costs, slippage and the verified instrument tick size in config."
+        }
+    return trade_plan.build_orb_trade_plan(
+        signal,
+        capital_inr=settings["capital_inr"],
+        max_loss_per_trade_inr=settings["max_loss_per_trade_inr"],
+        max_position_value_inr=settings.get("max_position_value_inr"),
+        risk_reward=settings.get("risk_reward", 2.0),
+        estimated_round_trip_cost_inr=settings["estimated_round_trip_cost_inr"],
+        slippage_per_share_inr=settings["slippage_per_share_inr"],
+        tick_size=tick_size,
+    )
+
+
+def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
+             limit=None, now=None, plan_settings=None):
     if strategy == "orb" and interval != 5:
         raise upstox.UpstoxDataError("India ORB requires 5-minute candles")
     if bool(from_date) != bool(to_date):
@@ -86,12 +146,21 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None, li
                 "status": "DATA_OK" if bars else "NO_REGULAR_SESSION_BARS",
             }
             if strategy == "orb":
-                result["signal_check"] = orb.evaluate_orb(
+                signal = orb.evaluate_orb(
                     bars, now or datetime.datetime.now(datetime.timezone.utc), 15, 5
                 )
-                result["status"] = result["signal_check"]["status"]
+                result["signal_check"] = signal
+                result["status"] = signal["status"]
+                if signal["status"] == "TRIGGERED":
+                    if plan_settings is None:
+                        result["trade_plan"] = {
+                            "status": "CONFIG_REQUIRED",
+                            "reason": "Pass validated trade-plan risk, cost and tick-size settings."
+                        }
+                    else:
+                        result["trade_plan"] = create_plan_for_signal(signal, row, plan_settings)
             results.append(result)
-        except (upstox.UpstoxDataError, orb.OrbError) as exc:
+        except (upstox.UpstoxDataError, orb.OrbError, trade_plan.TradePlanError) as exc:
             errors.append({"exchange": row["exchange"], "symbol": row["symbol"], "error": str(exc)})
     return {
         "provider": "upstox",
@@ -102,13 +171,14 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None, li
         "live_trading_enabled": False,
         "results": results,
         "errors": errors,
-        "note": "Read-only market data. ORB output is a research candidate, not a trade instruction. No orders are placed.",
+        "note": "Read-only market data. Trade plans are estimates for manual review only. No orders are placed.",
     }
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Read-only Upstox NSE/BSE scanner")
     parser.add_argument("--registry", default=str(HERE / "instruments.example.json"))
+    parser.add_argument("--config", default=str(HERE / "india_config.example.json"))
     parser.add_argument("--exchange", choices=("NSE", "BSE", "BOTH"), default="BOTH")
     parser.add_argument("--interval", type=int, choices=(1, 2, 3, 5, 10, 15), default=5)
     parser.add_argument("--strategy", choices=("data", "orb"), default="data")
@@ -120,8 +190,10 @@ def main(argv=None):
     try:
         exchanges = market.selected_exchanges(args.exchange)
         rows = load_registry(args.registry, exchanges)
+        config = load_config(args.config)
+        settings = build_plan_settings(config)
         report = run_scan(rows, args.interval, args.strategy, args.from_date,
-                          args.to_date, args.limit)
+                          args.to_date, args.limit, plan_settings=settings)
         rendered = json.dumps(report, indent=2)
         if args.out:
             with open(args.out, "w", encoding="utf-8") as handle:
