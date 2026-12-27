@@ -152,3 +152,12 @@ The Nifty 50 constituent page is maintained by NSE:
 https://www.nseindia.com/static/products-services/indices-nifty50-index
 Upstox instrument file documentation:
 https://upstox.com/developer/api-documentation/instruments/
+
+
+## Paper ledger
+
+The manual paper ledger is stored locally at `trader-india/paper_ledger.json` (keep this file private and back it up). It records manually confirmed paper entries and exits, calculates realized P&L, and exposes a daily gate using `max_trades_per_day` and `max_daily_loss_inr`. Use `paper_ledger.py` to inspect the current daily snapshot. Only a `PLAN_READY` plan marked `MANUAL_ONLY` can be recorded; the ledger never sends broker orders. The user must enter actual simulated fills and close prices. Do not treat a scanner-generated plan as an executed trade.
+
+## Nifty 50 registry builder
+
+Run `python3 trader-india/build_upstox_registry.py --out trader-india/instruments.nifty50.json` to download the current official NSE constituent CSV and Upstox NSE BOD JSON.GZ, then match all 50 EQ symbols to NSE_EQ/EQ instrument records. The script fails closed if it cannot match exactly 50 listings. It stores instrument keys and native tick-size values, but deliberately does not mark the tick-size unit as verified. Until the unit is confirmed, supply rupee-denominated tick sizes separately in `instrument_tick_sizes`; no plan is generated for a missing mapping.
