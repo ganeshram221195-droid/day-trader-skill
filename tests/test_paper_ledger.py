@@ -13,7 +13,7 @@ class PaperLedgerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = str(pathlib.Path(self.temp.name) / "paper.json")
-        self.risk = {"max_trades_per_day": 2, "max_daily_loss_inr": 500}
+        self.risk = {"max_trades_per_day": 2, "max_daily_loss_inr": 500, "max_loss_per_trade_inr": 250}
         self.plan = {
             "status": "PLAN_READY", "execution": "MANUAL_ONLY",
             "exchange": "NSE", "symbol": "TEST", "strategy": "ORB",
@@ -41,6 +41,21 @@ class PaperLedgerTests(unittest.TestCase):
         ledger.close_paper_trade(self.path, trade["trade_id"], 40, 0)
         with self.assertRaises(ledger.PaperLedgerError):
             ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+
+    def test_open_risk_is_reserved_against_daily_cap(self):
+        ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+        snapshot = ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")
+        self.assertEqual(snapshot["open_planned_risk_inr"], 250)
+        self.assertEqual(snapshot["daily_loss_inr"], 250)
+        ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+        snapshot = ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")
+        self.assertEqual(snapshot["daily_loss_inr"], 500)
+        self.assertFalse(ledger.check_daily_limits(ledger.load_ledger(self.path), self.risk, "2026-12-28")["allowed"])
+
+    def test_rejects_plan_over_per_trade_risk(self):
+        plan = dict(self.plan, max_planned_loss_inr=251)
+        with self.assertRaises(ledger.PaperLedgerError):
+            ledger.record_open_trade(self.path, plan, 100, self.risk, "2026-12-28")
 
     def test_rejects_non_manual_plan(self):
         plan = dict(self.plan, execution="BROKER")
