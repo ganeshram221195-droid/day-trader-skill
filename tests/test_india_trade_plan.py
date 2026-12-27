@@ -25,8 +25,23 @@ class IndiaTradePlanTests(unittest.TestCase):
         self.assertEqual(result["stop_loss"], 99.0)
         self.assertEqual(result["target"], 112.5)
         self.assertEqual(result["quantity"], 27)
-        self.assertEqual(result["max_planned_gross_loss_inr"], 121.5)
+        self.assertEqual(result["gross_price_risk_inr"], 121.5)
+        self.assertEqual(result["max_planned_loss_inr"], 121.5)
         self.assertEqual(result["execution"], "MANUAL_ONLY")
+
+    def test_costs_and_slippage_reduce_position_size(self):
+        result = plan.build_orb_trade_plan(
+            signal(), capital_inr=25000, max_loss_per_trade_inr=125,
+            estimated_round_trip_cost_inr=5, slippage_per_share_inr=0.10)
+        self.assertEqual(result["quantity"], 25)
+        self.assertEqual(result["estimated_round_trip_cost_inr"], 10.0)
+        self.assertEqual(result["max_planned_loss_inr"], 122.5)
+
+    def test_rejects_negative_cost_estimate(self):
+        with self.assertRaises(plan.TradePlanError):
+            plan.build_orb_trade_plan(signal(), capital_inr=25000,
+                                      max_loss_per_trade_inr=125,
+                                      estimated_round_trip_cost_inr=-1)
 
     def test_rejects_non_triggered_signal(self):
         item = signal()
