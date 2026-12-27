@@ -17,13 +17,14 @@ def _ceil_to_tick(value, tick_size):
 
 def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
                          risk_reward=2.0, tick_size=0.05,
-                         max_position_value_inr=None):
-    """Build a gross-risk plan from a completed ORB signal.
+                         max_position_value_inr=None,
+                         estimated_round_trip_cost_inr=0.0,
+                         slippage_per_share_inr=0.0):
+    """Build a long-only plan using a user-configured all-in risk estimate.
 
     Entry is the trigger candle close; stop is the opening-range low rounded
-    down to tick size; target is risk_reward times the per-share risk.
-    Quantity is capped by both the risk budget and available capital.
-    Brokerage, taxes, spread and slippage are not included.
+    down to tick size. Quantity is capped by all-in planned loss and capital.
+    Cost inputs are estimates supplied by the operator, not broker quotes.
     """
     if not isinstance(signal, dict) or signal.get("status") != "TRIGGERED":
         raise TradePlanError("signal must have status TRIGGERED")
@@ -37,22 +38,30 @@ def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
         risk_budget = float(max_loss_per_trade_inr)
         rr = float(risk_reward)
         tick = float(tick_size)
+        fixed_cost = float(estimated_round_trip_cost_inr)
+        slippage = float(slippage_per_share_inr)
     except (KeyError, TypeError, ValueError):
         raise TradePlanError("required prices and risk settings must be numeric")
-    if not all(math.isfinite(x) for x in (entry_raw, range_low, capital, risk_budget, rr, tick)):
-        raise TradePlanError("prices and risk settings must be finite")
+    values = (entry_raw, range_low, capital, risk_budget, rr, tick, fixed_cost, slippage)
+    if not all(math.isfinite(x) for x in values):
+        raise TradePlanError("prices, costs and risk settings must be finite")
     if min(entry_raw, range_low, capital, risk_budget, rr, tick) <= 0:
         raise TradePlanError("prices, capital, risk budget, R:R and tick size must be positive")
+    if fixed_cost < 0 or slippage < 0:
+        raise TradePlanError("estimated costs and slippage cannot be negative")
     if entry_raw <= range_low:
         raise TradePlanError("entry must be above the opening-range low")
 
     entry = _ceil_to_tick(entry_raw, tick)
     stop = _floor_to_tick(range_low, tick)
-    per_share_risk = round(entry - stop, 10)
-    if per_share_risk <= 0 or stop <= 0:
+    per_share_price_risk = round(entry - stop, 10)
+    if per_share_price_risk <= 0 or stop <= 0:
         raise TradePlanError("stop-loss must be below entry and above zero")
 
-    risk_quantity = math.floor(risk_budget / per_share_risk)
+    # Slippage is charged on both entry and exit; fixed cost is round-trip.
+    all_in_risk_per_share = per_share_price_risk + (2 * slippage)
+    risk_available_for_shares = risk_budget - fixed_cost
+    risk_quantity = math.floor(risk_available_for_shares / all_in_risk_per_share)
     capital_cap = capital
     if max_position_value_inr is not None:
         try:
@@ -67,8 +76,12 @@ def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
     if quantity < 1:
         return {"status": "REJECTED", "reason": "risk budget or available capital is insufficient for one share"}
 
-    target = _ceil_to_tick(entry + rr * per_share_risk, tick)
-    planned_risk = round(quantity * per_share_risk, 2)
+    target = _ceil_to_tick(entry + rr * per_share_price_risk, tick)
+    gross_price_risk = round(quantity * per_share_price_risk, 2)
+    estimated_costs = round(fixed_cost + quantity * 2 * slippage, 2)
+    all_in_planned_loss = round(gross_price_risk + estimated_costs, 2)
+    gross_reward = round(quantity * (target - entry), 2)
+    net_reward_estimate = round(gross_reward - estimated_costs, 2)
     return {
         "status": "PLAN_READY",
         "exchange": signal.get("exchange"),
@@ -78,18 +91,22 @@ def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
         "entry": entry,
         "stop_loss": stop,
         "target": target,
-        "risk_reward": round((target - entry) / per_share_risk, 4),
+        "risk_reward_gross": round((target - entry) / per_share_price_risk, 4),
+        "risk_reward_estimated_net": round(net_reward_estimate / all_in_planned_loss, 4) if all_in_planned_loss else None,
         "quantity": quantity,
         "capital_required_inr": round(quantity * entry, 2),
-        "max_planned_gross_loss_inr": planned_risk,
+        "gross_price_risk_inr": gross_price_risk,
+        "estimated_round_trip_cost_inr": estimated_costs,
+        "max_planned_loss_inr": all_in_planned_loss,
         "risk_budget_inr": round(risk_budget, 2),
-        "per_share_risk_inr": per_share_risk,
+        "per_share_price_risk_inr": per_share_price_risk,
         "signal_time": trigger.get("time"),
         "execution": "MANUAL_ONLY",
-        "costs_included": False,
+        "costs_are_estimates": True,
         "notes": [
             "Entry uses the completed breakout candle close; an actual manual fill may differ.",
-            "Gross risk excludes brokerage, taxes, spread and slippage.",
+            "Estimated costs and slippage are operator inputs, not guaranteed broker charges.",
+            "Actual gaps, partial fills and slippage can exceed this planned loss.",
             "Tick size is configurable and must be verified for the instrument."
         ]
     }
