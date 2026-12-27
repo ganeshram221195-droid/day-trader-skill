@@ -1,4 +1,7 @@
+import contextlib
 import importlib.util
+import io
+import json
 import pathlib
 import tempfile
 import unittest
@@ -13,6 +16,8 @@ class PaperLedgerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = str(pathlib.Path(self.temp.name) / "paper.json")
+        self.config = pathlib.Path(self.temp.name) / "config.json"
+        self.plan_path = pathlib.Path(self.temp.name) / "plan.json"
         self.risk = {"max_trades_per_day": 2, "max_daily_loss_inr": 500, "max_loss_per_trade_inr": 250}
         self.plan = {
             "status": "PLAN_READY", "execution": "MANUAL_ONLY",
@@ -20,6 +25,8 @@ class PaperLedgerTests(unittest.TestCase):
             "quantity": 10, "entry": 100, "stop_loss": 95, "target": 110,
             "max_planned_loss_inr": 250,
         }
+        self.config.write_text(json.dumps({"risk_limits": self.risk}), encoding="utf-8")
+        self.plan_path.write_text(json.dumps(self.plan), encoding="utf-8")
 
     def tearDown(self):
         self.temp.cleanup()
@@ -61,6 +68,32 @@ class PaperLedgerTests(unittest.TestCase):
         plan = dict(self.plan, execution="BROKER")
         with self.assertRaises(ledger.PaperLedgerError):
             ledger.record_open_trade(self.path, plan, 100, self.risk, "2026-12-28")
+
+    def test_cli_open_close_and_snapshot(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ledger.main(["open", "--plan", str(self.plan_path), "--entry-fill", "100.5",
+                         "--config", str(self.config), "--ledger", self.path, "--date", "2026-12-28"])
+        opened = json.loads(out.getvalue())
+        self.assertIn("no order was sent", opened["message"])
+        trade_id = opened["trade"]["trade_id"]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ledger.main(["close", "--trade-id", trade_id, "--exit-fill", "110",
+                         "--estimated-costs", "5", "--ledger", self.path])
+        closed = json.loads(out.getvalue())
+        self.assertEqual(closed["trade"]["status"], "CLOSED")
+        self.assertEqual(closed["trade"]["realized_pnl_inr"], 90.0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ledger.main(["snapshot", "--ledger", self.path, "--date", "2026-12-28"])
+        self.assertEqual(json.loads(out.getvalue())["trades_opened"], 1)
+
+    def test_legacy_snapshot_flags_still_work(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ledger.main(["--ledger", self.path, "--date", "2026-12-28"])
+        self.assertEqual(json.loads(out.getvalue())["trades_opened"], 0)
 
 
 if __name__ == "__main__":
