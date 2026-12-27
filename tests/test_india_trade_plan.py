@@ -1,0 +1,57 @@
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location("india_trade_plan", ROOT / "trader-india" / "trade_plan.py")
+plan = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(plan)
+
+
+def signal():
+    return {
+        "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
+        "opening_range_low": 99.0,
+        "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103.5}
+    }
+
+
+class IndiaTradePlanTests(unittest.TestCase):
+    def test_builds_plan_and_sizes_by_risk(self):
+        result = plan.build_orb_trade_plan(signal(), capital_inr=25000,
+                                           max_loss_per_trade_inr=125)
+        self.assertEqual(result["status"], "PLAN_READY")
+        self.assertEqual(result["entry"], 103.5)
+        self.assertEqual(result["stop_loss"], 99.0)
+        self.assertEqual(result["target"], 112.5)
+        self.assertEqual(result["quantity"], 27)
+        self.assertEqual(result["max_planned_gross_loss_inr"], 121.5)
+        self.assertEqual(result["execution"], "MANUAL_ONLY")
+
+    def test_rejects_non_triggered_signal(self):
+        item = signal()
+        item["status"] = "NO_BREAKOUT"
+        with self.assertRaises(plan.TradePlanError):
+            plan.build_orb_trade_plan(item, capital_inr=25000, max_loss_per_trade_inr=125)
+
+    def test_rejects_insufficient_capital_for_one_share(self):
+        item = signal()
+        item["trigger"]["close"] = 30000
+        result = plan.build_orb_trade_plan(item, capital_inr=25000,
+                                           max_loss_per_trade_inr=125)
+        self.assertEqual(result["status"], "REJECTED")
+
+    def test_respects_position_value_cap(self):
+        result = plan.build_orb_trade_plan(signal(), capital_inr=25000,
+                                           max_loss_per_trade_inr=1000,
+                                           max_position_value_inr=1000)
+        self.assertLessEqual(result["capital_required_inr"], 1000)
+
+    def test_rejects_invalid_risk_settings(self):
+        with self.assertRaises(plan.TradePlanError):
+            plan.build_orb_trade_plan(signal(), capital_inr=25000,
+                                      max_loss_per_trade_inr=0)
+
+
+if __name__ == "__main__":
+    unittest.main()
