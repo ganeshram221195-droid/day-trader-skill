@@ -5,6 +5,7 @@ import datetime
 import json
 import os
 import pathlib
+import sys
 import tempfile
 import uuid
 from zoneinfo import ZoneInfo
@@ -143,7 +144,7 @@ def _load_risk_limits(config_path):
 
 
 def main(argv=None):
-    argv = list(argv) if argv is not None else None
+    argv = list(argv) if argv is not None else sys.argv[1:]
     if argv and argv[0].startswith("-"):
         argv.insert(0, "snapshot")
     parser = argparse.ArgumentParser(description="Manual paper-trade ledger; never sends broker orders")
