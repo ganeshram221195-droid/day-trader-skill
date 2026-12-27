@@ -1,0 +1,20 @@
+{
+  "market": "NSE",
+  "segment": "CASH",
+  "currency": "INR",
+  "timezone": "Asia/Kolkata",
+  "session_open": "09:15",
+  "session_close": "15:30",
+  "universe": "trader-india/nifty50_symbols.example.txt",
+  "data_provider": "yahoo_chart_unofficial",
+  "paper": true,
+  "live_trading_enabled": false,
+  "capital_inr": 25000,
+  "risk_limits": {
+    "max_loss_per_trade_inr": null,
+    "max_daily_loss_inr": null,
+    "max_trades_per_day": null,
+    "max_position_value_inr": null
+  },
+  "nse_holidays": []
+}
