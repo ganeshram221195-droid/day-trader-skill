@@ -31,6 +31,11 @@
     "max_trades_per_day": null,
     "max_position_value_inr": null
   },
+  "trade_plan_cost_estimates": {
+    "estimated_round_trip_cost_inr": null,
+    "slippage_per_share_inr": null
+  },
+  "instrument_tick_sizes": {},
   "nse_holidays": [],
   "bse_holidays": [],
   "instrument_registry": "trader-india/instruments.example.json"
