@@ -1,0 +1,69 @@
+import importlib.util
+import pathlib
+import unittest
+from unittest.mock import patch
+import datetime
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location("monitor_trades", ROOT / "trader-india" / "monitor_trades.py")
+monitor = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(monitor)
+
+
+class TradeMonitorTests(unittest.TestCase):
+    def setUp(self):
+        self.trade = {
+            "trade_id": "paper-1", "exchange": "NSE", "symbol": "AAA",
+            "status": "OPEN", "stop_loss": 95, "target": 110,
+        }
+
+    def candle(self, low=98, high=105):
+        return {
+            "timestamp": "2026-12-28T10:00:00+05:30",
+            "low": low, "high": high,
+        }
+
+    def test_reports_in_range(self):
+        result = monitor.evaluate_trade(self.trade, self.candle())
+        self.assertEqual(result["status"], "IN_RANGE")
+        self.assertFalse(result["action_required"])
+
+    def test_reports_stop_touch(self):
+        result = monitor.evaluate_trade(self.trade, self.candle(low=94, high=100))
+        self.assertEqual(result["status"], "STOP_TOUCHED")
+        self.assertTrue(result["action_required"])
+
+    def test_reports_target_touch(self):
+        result = monitor.evaluate_trade(self.trade, self.candle(low=99, high=111))
+        self.assertEqual(result["status"], "TARGET_TOUCHED")
+
+    def test_both_levels_in_one_candle_are_ambiguous(self):
+        result = monitor.evaluate_trade(self.trade, self.candle(low=94, high=111))
+        self.assertEqual(result["status"], "BOTH_LEVELS_TOUCHED_AMBIGUOUS")
+
+    def test_rejects_naive_timestamp(self):
+        candle = self.candle()
+        candle["timestamp"] = "2026-12-28T10:00:00"
+        with self.assertRaises(monitor.MonitorError):
+            monitor.evaluate_trade(self.trade, candle)
+
+    def test_monitor_uses_verified_registry_and_latest_session_candle(self):
+        ledger = {"trades": [self.trade]}
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016",
+        }]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle(low=94, high=100)]):
+            report = monitor.monitor_open_trades(ledger, registry, now=now)
+        self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
+        self.assertEqual(report["errors"], [])
+
+    def test_missing_registry_mapping_is_reported(self):
+        report = monitor.monitor_open_trades({"trades": [self.trade]}, [], now=datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30"))
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertEqual(report["alerts"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
