@@ -107,8 +107,8 @@ def load_exchange_master(path, exchange, provider_map=None, include_trade_to_tra
             "isin": isin,
             "company_id": isin,
             "series": series,
-            "provider_symbol": provider_map.get(key, ""),
-            "provider_symbol_verified": key in provider_map,
+            "provider_symbol": provider_map.get((exchange.upper(), symbol), ""),
+            "provider_symbol_verified": (exchange.upper(), symbol) in provider_map,
         })
     return output
 
