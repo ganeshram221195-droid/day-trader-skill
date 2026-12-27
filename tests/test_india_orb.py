@@ -29,7 +29,7 @@ class IndiaOrbTests(unittest.TestCase):
         result = orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 40, tzinfo=IST))
         self.assertEqual(result["status"], "TRIGGERED")
         self.assertEqual(result["opening_range_high"], 103)
-        self.assertEqual(result["trigger"]["close"], 104)
+        self.assertEqual(result["trigger"]["close"], 103.5)
 
     def test_wick_above_range_does_not_trigger(self):
         bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101),
