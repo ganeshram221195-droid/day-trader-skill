@@ -89,6 +89,35 @@ The scanner enforces `paper: true` and `live_trading_enabled: false`. It only
 reads market data and creates informational plans. It contains no order
 placement, modification or cancellation calls.
 
+## Initial paper risk and cost assumptions
+
+The example configuration currently starts with these paper-only controls:
+- Maximum planned loss per trade: INR 250.
+- Maximum daily planned loss: INR 500.
+- Maximum trade ideas per day: 2.
+- Maximum position value: INR 25,000.
+- Estimated round-trip cost reserve: INR 50.
+- Slippage assumption: INR 0.05 per share per side.
+
+The INR 50 cost reserve and INR 0.05/share slippage are conservative
+simulation assumptions, not a live fee quote or guarantee. Upstox's published
+equity intraday brokerage is up to INR 20 per executed order (or 0.1%,
+whichever is lower), with additional statutory and exchange charges. Charges
+vary by exchange, turnover and the applicable fee schedule. Recalculate using
+the broker's current calculator once the account and product type are known.
+See the official [Upstox brokerage schedule](https://upstox.com/brokerage-charges/).
+
+## Instrument tick sizes
+
+The Upstox BOD instrument JSON includes `instrument_key`, `trading_symbol`,
+`instrument_type`, and `tick_size`. Use only cash-equity records
+(`NSE_EQ` / `BSE_EQ`, equity type) and preserve the tick size from the
+current instrument master in each registry row. The scanner uses that
+row-level tick size when present; otherwise it requires an explicit
+`EXCHANGE:SYMBOL` value in `instrument_tick_sizes`. Do not use a universal
+tick-size default. Upstox refreshes its BOD instrument files daily.
+See the [official instrument documentation](https://upstox.com/developer/api-documentation/instruments/).
+
 ## Safety
 
 This adapter is read-only and is intended for the account owner's private
