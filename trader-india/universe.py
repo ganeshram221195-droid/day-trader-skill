@@ -68,12 +68,15 @@ def load_provider_map(path):
         exchange = str(row.get("exchange") or "").strip().upper()
         symbol = str(row.get("symbol") or "").strip().upper()
         provider = str(row.get("provider_symbol") or "").strip().upper()
-        if exchange not in ("NSE", "BSE") or not symbol or not provider:
-            raise UniverseError("Provider map rows require exchange, symbol and provider_symbol")
+        instrument_key = str(row.get("instrument_key") or "").strip()
+        if exchange not in ("NSE", "BSE") or not symbol or not (provider or instrument_key):
+            raise UniverseError("Provider map rows require exchange, symbol and provider_symbol or instrument_key")
+        if instrument_key and not instrument_key.startswith("NSE_EQ|" if exchange == "NSE" else "BSE_EQ|"):
+            raise UniverseError("instrument_key segment does not match exchange")
         key = (exchange, symbol)
         if key in mapping:
             raise UniverseError("Duplicate provider mapping for %s:%s" % key)
-        mapping[key] = provider
+        mapping[key] = {"provider_symbol": provider, "instrument_key": instrument_key}
     return mapping
 
 
@@ -107,8 +110,10 @@ def load_exchange_master(path, exchange, provider_map=None, include_trade_to_tra
             "isin": isin,
             "company_id": isin,
             "series": series,
-            "provider_symbol": provider_map.get((exchange.upper(), symbol), ""),
-            "provider_symbol_verified": (exchange.upper(), symbol) in provider_map,
+            "provider_symbol": (provider_map.get((exchange.upper(), symbol)) or {}).get("provider_symbol", ""),
+            "provider_symbol_verified": bool((provider_map.get((exchange.upper(), symbol)) or {}).get("provider_symbol")),
+            "instrument_key": (provider_map.get((exchange.upper(), symbol)) or {}).get("instrument_key", ""),
+            "instrument_key_verified": bool((provider_map.get((exchange.upper(), symbol)) or {}).get("instrument_key")),
         })
     return output
 
