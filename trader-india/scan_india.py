@@ -34,7 +34,9 @@ def load_registry(path):
     rows = load_json(path)
     if not isinstance(rows, list):
         raise data.DataError("Instrument registry must be a JSON array")
-    checked = [data.validate_instrument(row) for row in rows]
+    # Registry generation may include listings without a verified data-provider mapping.
+    # Keep those in the master file, but never send them to the market-data provider.
+    checked = [data.validate_instrument(row) for row in rows if row.get("provider_symbol")]
     seen = set()
     for item in checked:
         key = (item["exchange"], item["symbol"])
@@ -46,6 +48,8 @@ def load_registry(path):
 
 def run_scan(selection, registry, interval="5m", period="5d", limit=None, strategy="data", now=None, opening_range_minutes=15):
     exchanges = selected_exchanges(selection)
+    if strategy == "orb" and interval != "5m":
+        raise data.DataError("The initial India ORB evaluator requires 5-minute bars")
     selected = [row for row in registry if row["exchange"] in exchanges]
     if limit is not None:
         selected = selected[:limit]
