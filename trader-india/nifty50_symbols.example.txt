@@ -1,0 +1,11 @@
+# Illustrative starter universe only. Verify current constituents against NSE/Nifty Indices.
+RELIANCE
+HDFCBANK
+ICICIBANK
+INFY
+TCS
+ITC
+LT
+SBIN
+BHARTIARTL
+AXISBANK
