@@ -84,7 +84,7 @@ def load_exchange_master(path, exchange, provider_map=None, include_trade_to_tra
     provider_map = provider_map or {}
     output, seen = [], set()
     for row in _read_rows(path):
-        symbol = _field(row, ALIASES[exchange]).strip().upper()
+        symbol = _field(row, ALIASES[exchange]["symbol"]).strip().upper()
         name = _field(row, ALIASES[exchange] and ALIASES[exchange]["name"])
         series = _field(row, ALIASES[exchange]["series"]).strip().upper()
         isin = _field(row, ALIASES[exchange]["isin"]).strip().upper()
