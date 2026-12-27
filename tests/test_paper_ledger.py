@@ -59,6 +59,19 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(snapshot["daily_loss_inr"], 500)
         self.assertFalse(ledger.check_daily_limits(ledger.load_ledger(self.path), self.risk, "2026-12-28")["allowed"])
 
+    def test_rejects_actual_entry_fill_that_exceeds_risk_budget(self):
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "Actual entry fill raises estimated risk"):
+            ledger.record_open_trade(self.path, self.plan, 120.1, self.risk, "2026-12-28")
+
+    def test_rejects_actual_entry_above_position_value_cap(self):
+        risk = dict(self.risk, max_position_value_inr=1000)
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "exceeds maximum position value"):
+            ledger.record_open_trade(self.path, self.plan, 100.5, risk, "2026-12-28")
+
+    def test_rejects_entry_at_or_below_stop_loss(self):
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "above the stop-loss"):
+            ledger.record_open_trade(self.path, self.plan, 95, self.risk, "2026-12-28")
+
     def test_rejects_plan_over_per_trade_risk(self):
         plan = dict(self.plan, max_planned_loss_inr=251)
         with self.assertRaises(ledger.PaperLedgerError):
