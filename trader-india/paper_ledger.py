@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Manual paper-trade ledger and daily risk gate. No broker execution."""
+import argparse
+import datetime
+import json
+import os
+import pathlib
+import tempfile
+import uuid
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+class PaperLedgerError(ValueError):
+    pass
+
+
+def load_ledger(path):
+    try:
+        data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"version": 1, "trades": []}
+    except (OSError, ValueError) as exc:
+        raise PaperLedgerError("Cannot read paper ledger: %s" % exc)
+    if not isinstance(data, dict) or not isinstance(data.get("trades"), list):
+        raise PaperLedgerError("Paper ledger must contain a trades array")
+    return data
+
+
+def save_ledger(path, ledger):
+    target = pathlib.Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_path = tempfile.mkstemp(prefix=target.name + ".", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(ledger, handle, indent=2)
+            handle.write("\n")
+        os.replace(temp_path, target)
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+
+def daily_snapshot(ledger, day=None):
+    day = day or datetime.datetime.now(IST).date().isoformat()
+    trades = [t for t in ledger["trades"] if t.get("trade_date") == day]
+    closed = [t for t in trades if t.get("status") == "CLOSED"]
+    realized_pnl = round(sum(float(t.get("realized_pnl_inr", 0)) for t in closed), 2)
+    return {
+        "trade_date": day,
+        "trades_opened": len(trades),
+        "open_trades": sum(1 for t in trades if t.get("status") == "OPEN"),
+        "realized_pnl_inr": realized_pnl,
+        "daily_loss_inr": max(0.0, -realized_pnl),
+    }
+
+
+def check_daily_limits(ledger, risk_limits, day=None):
+    snapshot = daily_snapshot(ledger, day)
+    max_trades = risk_limits.get("max_trades_per_day")
+    max_daily_loss = risk_limits.get("max_daily_loss_inr")
+    reasons = []
+    if max_trades is None or max_daily_loss is None:
+        reasons.append("Daily risk limits are not fully configured")
+    else:
+        if snapshot["trades_opened"] >= int(max_trades):
+            reasons.append("Maximum trades per day reached")
+        if snapshot["daily_loss_inr"] >= float(max_daily_loss):
+            reasons.append("Maximum daily loss reached")
+    return {"allowed": not reasons, "reasons": reasons, "snapshot": snapshot}
+
+
+def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
+    if not isinstance(plan, dict) or plan.get("status") != "PLAN_READY":
+        raise PaperLedgerError("Only a PLAN_READY manual trade plan can be paper-logged")
+    if plan.get("execution") != "MANUAL_ONLY":
+        raise PaperLedgerError("Only MANUAL_ONLY plans can enter the paper ledger")
+    try:
+        entry = float(entry_fill)
+        qty = int(plan["quantity"])
+    except (TypeError, ValueError, KeyError):
+        raise PaperLedgerError("Entry fill and plan quantity must be valid")
+    if entry <= 0 or qty <= 0:
+        raise PaperLedgerError("Entry fill and quantity must be positive")
+    ledger = load_ledger(path)
+    gate = check_daily_limits(ledger, risk_limits, day)
+    if not gate["allowed"]:
+        raise PaperLedgerError("; ".join(gate["reasons"]))
+    trade_date = day or datetime.datetime.now(IST).date().isoformat()
+    trade = {
+        "trade_id": str(uuid.uuid4()),
+        "trade_date": trade_date,
+        "exchange": plan.get("exchange"),
+        "symbol": plan.get("symbol"),
+        "strategy": plan.get("strategy"),
+        "direction": "LONG",
+        "quantity": qty,
+        "planned_entry": plan.get("entry"),
+        "actual_entry": entry,
+        "stop_loss": plan.get("stop_loss"),
+        "target": plan.get("target"),
+        "planned_risk_inr": plan.get("max_planned_loss_inr"),
+        "status": "OPEN",
+        "realized_pnl_inr": None,
+    }
+    ledger["trades"].append(trade)
+    save_ledger(path, ledger)
+    return trade
+
+
+def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=0.0):
+    ledger = load_ledger(path)
+    trade = next((t for t in ledger["trades"] if t.get("trade_id") == trade_id), None)
+    if not trade:
+        raise PaperLedgerError("Trade ID not found")
+    if trade.get("status") != "OPEN":
+        raise PaperLedgerError("Trade is not open")
+    try:
+        exit_price = float(exit_fill)
+        costs = float(estimated_costs_inr)
+    except (TypeError, ValueError):
+        raise PaperLedgerError("Exit fill and costs must be numeric")
+    if exit_price <= 0 or costs < 0:
+        raise PaperLedgerError("Exit fill must be positive and costs non-negative")
+    pnl = round((exit_price - float(trade["actual_entry"])) * int(trade["quantity"]) - costs, 2)
+    trade["actual_exit"] = exit_price
+    trade["estimated_costs_inr"] = round(costs, 2)
+    trade["realized_pnl_inr"] = pnl
+    trade["status"] = "CLOSED"
+    trade["closed_at"] = datetime.datetime.now(IST).isoformat()
+    save_ledger(path, ledger)
+    return trade
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Inspect manual paper-trading ledger")
+    parser.add_argument("--ledger", default="trader-india/paper_ledger.json")
+    parser.add_argument("--date")
+    args = parser.parse_args(argv)
+    ledger = load_ledger(args.ledger)
+    print(json.dumps(daily_snapshot(ledger, args.date), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
