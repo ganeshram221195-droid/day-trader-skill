@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import json
+import math
 import os
 import pathlib
 import sys
@@ -83,7 +84,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         entry, qty = float(entry_fill), int(plan["quantity"])
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Entry fill and plan quantity must be valid")
-    if not all(map(__import__("math").isfinite, (entry,))):
+    if not all(map(math.isfinite, (entry,))):
         raise PaperLedgerError("Entry fill must be finite")
     if entry <= 0 or qty <= 0:
         raise PaperLedgerError("Entry fill and quantity must be positive")
