@@ -7,10 +7,13 @@ the adapter never guesses BSE scrip mappings.
 """
 import datetime
 import json
+import os
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from market import normalize_exchange, normalize_symbol
 from market import as_ist, is_regular_session_time
 
