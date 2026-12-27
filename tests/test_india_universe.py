@@ -36,7 +36,7 @@ class IndiaUniverseTests(unittest.TestCase):
 
     def test_explicit_provider_map_only(self):
         master = "SYMBOL,NAME OF COMPANY,SERIES,ISIN NUMBER\nAAA,Alpha Ltd,EQ,INE123A01016\n"
-        mapping = "exchange,symbol,provider_symbol\nNSE,AAA,AAA.NS\n"
+        mapping = "exchange,symbol,provider_symbol,instrument_key\nNSE,AAA,AAA.NS,NSE_EQ|INE123A01016\n"
         with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", encoding="utf-8", delete=False) as f:
             f.write(master); mpath = f.name
         with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", encoding="utf-8", delete=False) as f:
@@ -45,6 +45,8 @@ class IndiaUniverseTests(unittest.TestCase):
             rows = universe.load_exchange_master(mpath, "NSE", universe.load_provider_map(ppath))
             self.assertEqual(rows[0]["provider_symbol"], "AAA.NS")
             self.assertTrue(rows[0]["provider_symbol_verified"])
+            self.assertEqual(rows[0]["instrument_key"], "NSE_EQ|INE123A01016")
+            self.assertTrue(rows[0]["instrument_key_verified"])
         finally:
             pathlib.Path(mpath).unlink(); pathlib.Path(ppath).unlink()
 
