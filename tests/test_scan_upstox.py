@@ -1,6 +1,7 @@
 import importlib.util
 import pathlib
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -63,6 +64,57 @@ class UpstoxScannerTests(unittest.TestCase):
         }
         result = scanner.create_plan_for_signal(signal, {"exchange": "NSE", "symbol": "AAA"}, settings)
         self.assertEqual(result["status"], "CONFIG_REQUIRED")
+
+    def test_daily_risk_gate_blocks_ready_orb_plan(self):
+        rows = [{
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05,
+        }]
+        signal = {
+            "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
+            "opening_range_low": 99.0,
+            "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103.5},
+        }
+        settings = {
+            "capital_inr": 25000, "max_loss_per_trade_inr": 250,
+            "max_position_value_inr": 25000, "risk_reward": 2.0,
+            "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.05,
+            "instrument_tick_sizes": {},
+        }
+        blocked_gate = {"allowed": False, "reasons": ["Maximum trades per day reached"]}
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[]), \\
+             patch.object(scanner.orb, "evaluate_orb", return_value=signal):
+            report = scanner.run_scan(
+                rows, interval=5, strategy="orb", plan_settings=settings,
+                daily_risk_gate=blocked_gate,
+            )
+        self.assertEqual(report["results"][0]["trade_plan"]["status"], "RISK_LIMIT_BLOCKED")
+        self.assertIn("Maximum trades per day reached",
+                      report["results"][0]["trade_plan"]["reason"])
+
+    def test_daily_risk_gate_does_not_block_when_allowed(self):
+        rows = [{
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05,
+        }]
+        signal = {
+            "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
+            "opening_range_low": 99.0,
+            "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103.5},
+        }
+        settings = {
+            "capital_inr": 25000, "max_loss_per_trade_inr": 250,
+            "max_position_value_inr": 25000, "risk_reward": 2.0,
+            "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.05,
+            "instrument_tick_sizes": {},
+        }
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[]), \\
+             patch.object(scanner.orb, "evaluate_orb", return_value=signal):
+            report = scanner.run_scan(
+                rows, interval=5, strategy="orb", plan_settings=settings,
+                daily_risk_gate={"allowed": True, "reasons": []},
+            )
+        self.assertEqual(report["results"][0]["trade_plan"]["status"], "PLAN_READY")
 
     def test_config_rejects_live_trading_flag(self):
         import json
