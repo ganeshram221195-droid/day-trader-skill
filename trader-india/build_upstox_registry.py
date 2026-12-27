@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Build a Nifty 50 Upstox registry from official constituent and BOD files.
+
+Downloads only public reference files. Does not use account credentials or call
+broker order APIs. Review the output before using it in any paper workflow.
+"""
+import argparse
+import csv
+import gzip
+import json
+import pathlib
+import urllib.request
+
+NIFTY50_CSV_URL = "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv"
+UPSTOX_NSE_BOD_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+
+
+class RegistryBuildError(ValueError):
+    pass
+
+
+def download(url, timeout=30):
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 day-trader-skill-india"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.read()
+    except Exception as exc:
+        raise RegistryBuildError("Could not download %s: %s" % (url, exc))
+
+
+def parse_constituents(csv_bytes):
+    try:
+        text = csv_bytes.decode("utf-8-sig")
+        rows = list(csv.DictReader(text.splitlines()))
+    except Exception as exc:
+        raise RegistryBuildError("NSE constituent CSV could not be parsed: %s" % exc)
+    symbols = set()
+    for row in rows:
+        symbol = str(row.get("Symbol") or row.get("SYMBOL") or "").strip().upper()
+        series = str(row.get("Series") or row.get("SERIES") or "EQ").strip().upper()
+        if symbol and series == "EQ":
+            symbols.add(symbol)
+    if len(symbols) != 50:
+        raise RegistryBuildError("Expected exactly 50 Nifty 50 EQ constituents; received %d. Check the official CSV format/content." % len(symbols))
+    return symbols, rows
+
+
+def parse_upstox_bod(gzip_bytes):
+    try:
+        raw = gzip.decompress(gzip_bytes)
+        rows = json.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        raise RegistryBuildError("Upstox NSE BOD JSON could not be decoded: %s" % exc)
+    if not isinstance(rows, list):
+        raise RegistryBuildError("Upstox BOD file must contain a JSON array")
+    result = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        if row.get("segment") != "NSE_EQ" or row.get("exchange") != "NSE" or row.get("instrument_type") != "EQ":
+            continue
+        symbol = str(row.get("trading_symbol") or "").strip().upper()
+        key = str(row.get("instrument_key") or "").strip()
+        isin = str(row.get("isin") or "").strip().upper()
+        try:
+            tick = float(row.get("tick_size"))
+        except (TypeError, ValueError):
+            continue
+        if symbol and key.startswith("NSE_EQ|") and isin and tick > 0:
+            result[symbol] = row
+    return result
+
+
+def build_registry(constituent_bytes, bod_bytes):
+    symbols, constituent_rows = parse_constituents(constituent_bytes)
+    instruments = parse_upstox_bod(bod_bytes)
+    missing = sorted(symbols - set(instruments))
+    if missing:
+        raise RegistryBuildError("Missing Upstox EQ instrument records for: " + ", ".join(missing))
+    names = {}
+    isins = {}
+    for row in constituent_rows:
+        symbol = str(row.get("Symbol") or row.get("SYMBOL") or "").strip().upper()
+        names[symbol] = str(row.get("Company Name") or row.get("CompanyName") or symbol).strip()
+        isins[symbol] = str(row.get("ISIN Code") or row.get("ISIN") or "").strip().upper()
+    output = []
+    for symbol in sorted(symbols):
+        instrument = instruments[symbol]
+        isin = str(instrument["isin"]).upper()
+        if isins.get(symbol) and isins[symbol] != isin:
+            raise RegistryBuildError("ISIN mismatch for %s between NSE constituent and Upstox BOD files" % symbol)
+        output.append({
+            "exchange": "NSE",
+            "symbol": symbol,
+            "name": str(instrument.get("name") or names.get(symbol) or symbol),
+            "isin": isin,
+            "company_id": isin,
+            "series": "EQ",
+            "instrument_key": instrument["instrument_key"],
+            "instrument_key_verified": True,
+            "tick_size": float(instrument["tick_size"]),
+            "tick_size_verified": True,
+            "source": "NSE Nifty 50 constituent CSV + Upstox NSE BOD JSON",
+        })
+    return output
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Build verified Nifty 50 Upstox instrument registry")
+    parser.add_argument("--constituents-csv", help="Local NSE Nifty 50 constituents CSV; downloads official file if omitted")
+    parser.add_argument("--upstox-bod-gz", help="Local Upstox NSE BOD JSON.GZ; downloads official file if omitted")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    try:
+        constituents = pathlib.Path(args.constituents_csv).read_bytes() if args.constituents_csv else download(NIFTY50_CSV_URL)
+        bod = pathlib.Path(args.upstox_bod_gz).read_bytes() if args.upstox_bod_gz else download(UPSTOX_NSE_BOD_URL)
+        rows = build_registry(constituents, bod)
+        out = pathlib.Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+        print("Wrote %d verified NSE Nifty 50 listings to %s" % (len(rows), out))
+        return 0
+    except (OSError, RegistryBuildError) as exc:
+        parser.exit(1, "build_upstox_registry.py: %s\n" % exc)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
