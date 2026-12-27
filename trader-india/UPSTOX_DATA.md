@@ -123,3 +123,32 @@ See the [official instrument documentation](https://upstox.com/developer/api-doc
 This adapter is read-only and is intended for the account owner's private
 analysis and backtesting. Do not redistribute Upstox market data or expose it
 to other users. Live trading and broker order execution remain disabled.
+
+## Build the Nifty 50 Upstox registry
+
+From the repository root, run:
+
+```bash
+python3 trader-india/build_upstox_registry.py --out trader-india/instruments.nifty50.json
+```
+
+The builder downloads the current Nifty 50 constituent CSV from NSE and the
+NSE BOD JSON.GZ from Upstox. It requires exactly 50 EQ constituents, matches
+each symbol to an NSE_EQ / EQ instrument, checks ISINs where NSE publishes
+them, and writes the instrument key and source metadata. It fails closed if
+the universe is incomplete or any symbol is missing. Do not commit a daily
+generated registry unless you intend to publish a dated snapshot; regenerate
+it before each session.
+
+**Tick-size caution:** Upstox documents `tick_size` as the minimum price
+movement but its examples do not clearly state the unit convention. The
+builder therefore stores it as `tick_size_native` and marks its unit
+unverified. The scanner must not use that raw value as rupees. Until unit
+conversion is independently confirmed, populate
+`instrument_tick_sizes` with verified rupee-denominated tick sizes from an
+authoritative exchange source. A missing mapping blocks a plan.
+
+The Nifty 50 constituent page is maintained by NSE:
+https://www.nseindia.com/static/products-services/indices-nifty50-index
+Upstox instrument file documentation:
+https://upstox.com/developer/api-documentation/instruments/
