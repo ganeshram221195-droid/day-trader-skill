@@ -50,14 +50,15 @@ class PaperLedgerTests(unittest.TestCase):
             ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
 
     def test_actual_open_risk_is_reserved_against_daily_cap(self):
-        ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+        risk = dict(self.risk, max_daily_loss_inr=100)
+        ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
         snapshot = ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")
         self.assertEqual(snapshot["open_planned_risk_inr"], 50.0)
         self.assertEqual(snapshot["daily_loss_inr"], 50.0)
-        ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+        ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
         snapshot = ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")
         self.assertEqual(snapshot["daily_loss_inr"], 100.0)
-        self.assertTrue(ledger.check_daily_limits(ledger.load_ledger(self.path), self.risk, "2026-12-28")["allowed"])
+        self.assertFalse(ledger.check_daily_limits(ledger.load_ledger(self.path), risk, "2026-12-28")["allowed"])
 
     def test_rejects_actual_entry_fill_that_exceeds_risk_budget(self):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "Actual entry fill raises estimated risk"):
