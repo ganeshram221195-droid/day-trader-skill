@@ -25,7 +25,7 @@ class IndiaOrbTests(unittest.TestCase):
     def test_breakout_requires_close_above_range_high(self):
         bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101),
                 bar(9, 25, 103, 100, 102), bar(9, 30, 104, 101, 103),
-                bar(9, 35, 104, 101, 102.5)]
+                bar(9, 35, 104, 101, 103.5)]
         result = orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 40, tzinfo=IST))
         self.assertEqual(result["status"], "TRIGGERED")
         self.assertEqual(result["opening_range_high"], 103)
