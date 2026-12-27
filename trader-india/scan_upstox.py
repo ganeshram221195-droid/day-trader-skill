@@ -40,6 +40,7 @@ def load_registry_from_rows(rows, exchanges):
             "symbol": identity[1],
             "name": str(row.get("name") or identity[1]),
             "instrument_key": key,
+            "tick_size": row.get("tick_size"),
         })
     if not checked:
         raise upstox.UpstoxDataError("No verified Upstox instrument keys found for selected exchanges")
@@ -86,7 +87,7 @@ def create_plan_for_signal(signal, row, settings):
     if signal.get("status") != "TRIGGERED":
         return None
     tick_key = "%s:%s" % (row["exchange"], row["symbol"])
-    tick_size = settings["instrument_tick_sizes"].get(tick_key)
+    tick_size = row.get("tick_size") or settings["instrument_tick_sizes"].get(tick_key)
     required = (
         settings.get("capital_inr"),
         settings.get("max_loss_per_trade_inr"),
