@@ -1,15 +1,14 @@
 {
-  "exchange_selection": "BOTH",
+  "exchange_selection": "NSE",
   "supported_exchanges": [
-    "NSE",
-    "BSE"
+    "NSE"
   ],
   "segment": "CASH",
   "currency": "INR",
   "timezone": "Asia/Kolkata",
   "session_open": "09:15",
   "session_close": "15:30",
-  "data_provider": "yahoo_chart_unofficial",
+  "data_provider": "upstox_v3_read_only",
   "provider_symbol_suffixes": {
     "NSE": ".NS",
     "BSE": ".BO"
@@ -38,5 +37,6 @@
   "instrument_tick_sizes": {},
   "nse_holidays": [],
   "bse_holidays": [],
-  "instrument_registry": "trader-india/instruments.example.json"
+  "instrument_registry": "trader-india/instruments.nifty50.json",
+  "paper_ledger_path": "trader-india/paper_ledger.json"
 }
