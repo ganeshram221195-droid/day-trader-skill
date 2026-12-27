@@ -95,7 +95,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         estimated_costs = float(plan.get("estimated_round_trip_cost_inr", 0.0))
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Per-trade risk, stop-loss and plan risk must be configured")
-    if not all(map(__import__("math").isfinite, (planned_risk, max_trade_risk, stop_loss, estimated_costs))):
+    if not all(map(math.isfinite, (planned_risk, max_trade_risk, stop_loss, estimated_costs))):
         raise PaperLedgerError("Plan risk, stop-loss and costs must be finite")
     if planned_risk <= 0 or max_trade_risk <= 0 or stop_loss <= 0 or estimated_costs < 0:
         raise PaperLedgerError("Plan has invalid per-trade risk, stop-loss or costs")
@@ -115,7 +115,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             position_cap = float(position_cap)
         except (TypeError, ValueError):
             raise PaperLedgerError("Maximum position value must be numeric")
-        if not __import__("math").isfinite(position_cap) or position_cap <= 0:
+        if not math.isfinite(position_cap) or position_cap <= 0:
             raise PaperLedgerError("Maximum position value must be positive and finite")
         if entry * qty > position_cap:
             raise PaperLedgerError("Actual entry value exceeds maximum position value")
