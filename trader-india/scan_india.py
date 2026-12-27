@@ -4,6 +4,7 @@
 This is a data-ingestion smoke scanner, not a buy/sell signal generator.
 """
 import argparse
+import datetime
 import importlib.util
 import json
 import pathlib
@@ -15,6 +16,10 @@ data = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(data)
 sys.path.insert(0, str(HERE))
 from market import normalize_exchange, selected_exchanges
+
+orb_spec = importlib.util.spec_from_file_location("india_orb", HERE / "orb.py")
+orb = importlib.util.module_from_spec(orb_spec)
+orb_spec.loader.exec_module(orb)
 
 
 def load_json(path):
@@ -39,7 +44,7 @@ def load_registry(path):
     return checked
 
 
-def run_scan(selection, registry, interval="5m", period="5d", limit=None):
+def run_scan(selection, registry, interval="5m", period="5d", limit=None, strategy="data", now=None, opening_range_minutes=15):
     exchanges = selected_exchanges(selection)
     selected = [row for row in registry if row["exchange"] in exchanges]
     if limit is not None:
@@ -51,7 +56,7 @@ def run_scan(selection, registry, interval="5m", period="5d", limit=None):
     for instrument in selected:
         try:
             bars = data.filter_regular_session(data.fetch_bars(instrument, interval, period))
-            results.append({
+            result = {
                 "exchange": instrument["exchange"],
                 "symbol": instrument["symbol"],
                 "name": instrument["name"],
@@ -59,8 +64,13 @@ def run_scan(selection, registry, interval="5m", period="5d", limit=None):
                 "bar_count": len(bars),
                 "latest_bar": bars[-1] if bars else None,
                 "status": "DATA_OK" if bars else "NO_REGULAR_SESSION_BARS",
-            })
-        except data.DataError as exc:
+            }
+            if strategy == "orb":
+                clock = now or datetime.datetime.now(datetime.timezone.utc)
+                result["signal_check"] = orb.evaluate_orb(bars, clock, opening_range_minutes, 5)
+                result["status"] = result["signal_check"]["status"]
+            results.append(result)
+        except (data.DataError, orb.OrbError) as exc:
             errors.append({
                 "exchange": instrument["exchange"],
                 "symbol": instrument["symbol"],
@@ -71,11 +81,12 @@ def run_scan(selection, registry, interval="5m", period="5d", limit=None):
         "exchanges_scanned": list(exchanges),
         "interval": interval,
         "period": period,
+        "strategy": strategy,
         "paper": True,
         "live_trading_enabled": False,
         "results": results,
         "errors": errors,
-        "note": "Data availability check only; not a buy/sell signal.",
+        "note": "ORB output is a paper-research signal candidate, not a trade instruction. No orders are placed.",
     }
 
 
@@ -85,7 +96,9 @@ def main(argv=None):
     parser.add_argument("--registry", default=str(HERE / "instruments.example.json"))
     parser.add_argument("--exchange", choices=("NSE", "BSE", "BOTH"))
     parser.add_argument("--interval", choices=("1m", "2m", "5m", "15m", "30m", "60m", "1d"), default="5m")
-    parser.add_argument("--period", default="5d")
+    parser.add_argument("--period", default="1d")
+    parser.add_argument("--strategy", choices=("data", "orb"), default="data")
+    parser.add_argument("--opening-range-minutes", type=int, default=15)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--out")
     args = parser.parse_args(argv)
@@ -93,7 +106,8 @@ def main(argv=None):
         config = load_json(args.config)
         selection = normalize_exchange(args.exchange or config.get("exchange_selection", "BOTH"))
         registry = load_registry(args.registry)
-        report = run_scan(selection, registry, args.interval, args.period, args.limit)
+        report = run_scan(selection, registry, args.interval, args.period, args.limit, args.strategy,
+                           opening_range_minutes=args.opening_range_minutes)
         rendered = json.dumps(report, indent=2)
         if args.out:
             with open(args.out, "w", encoding="utf-8") as handle:
