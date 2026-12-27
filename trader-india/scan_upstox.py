@@ -20,6 +20,9 @@ orb_spec.loader.exec_module(orb)
 plan_spec = importlib.util.spec_from_file_location("india_trade_plan", HERE / "trade_plan.py")
 trade_plan = importlib.util.module_from_spec(plan_spec)
 plan_spec.loader.exec_module(trade_plan)
+ledger_spec = importlib.util.spec_from_file_location("paper_ledger", HERE / "paper_ledger.py")
+paper_ledger = importlib.util.module_from_spec(ledger_spec)
+ledger_spec.loader.exec_module(paper_ledger)
 
 
 def load_registry_from_rows(rows, exchanges):
@@ -113,7 +116,7 @@ def create_plan_for_signal(signal, row, settings):
 
 
 def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
-             limit=None, now=None, plan_settings=None):
+             limit=None, now=None, plan_settings=None, daily_risk_gate=None):
     if strategy == "orb" and interval != 5:
         raise upstox.UpstoxDataError("India ORB requires 5-minute candles")
     if bool(from_date) != bool(to_date):
@@ -160,6 +163,9 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
                         }
                     else:
                         result["trade_plan"] = create_plan_for_signal(signal, row, plan_settings)
+                        plan = result["trade_plan"] or {}
+                        if plan.get("status") == "PLAN_READY" and daily_risk_gate and not daily_risk_gate.get("allowed", False):
+                            result["trade_plan"] = {"status": "RISK_LIMIT_BLOCKED", "reason": "; ".join(daily_risk_gate.get("reasons", []))}
             results.append(result)
         except (upstox.UpstoxDataError, orb.OrbError, trade_plan.TradePlanError) as exc:
             errors.append({"exchange": row["exchange"], "symbol": row["symbol"], "error": str(exc)})
@@ -170,6 +176,7 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
         "strategy": strategy,
         "paper": True,
         "live_trading_enabled": False,
+        "daily_risk_gate": daily_risk_gate,
         "results": results,
         "errors": errors,
         "note": "Read-only market data. Trade plans are estimates for manual review only. No orders are placed.",
@@ -193,8 +200,15 @@ def main(argv=None):
         rows = load_registry(args.registry, exchanges)
         config = load_config(args.config)
         settings = build_plan_settings(config)
+        ledger_path = pathlib.Path(config.get("paper_ledger_path", str(HERE / "paper_ledger.json")))
+        if not ledger_path.is_absolute():
+            ledger_path = pathlib.Path.cwd() / ledger_path
+        risk_limits = config.get("risk_limits") or {}
+        ledger_state = paper_ledger.load_ledger(ledger_path)
+        daily_gate = paper_ledger.check_daily_limits(ledger_state, risk_limits)
         report = run_scan(rows, args.interval, args.strategy, args.from_date,
-                          args.to_date, args.limit, plan_settings=settings)
+                          args.to_date, args.limit, plan_settings=settings,
+                          daily_risk_gate=daily_gate)
         rendered = json.dumps(report, indent=2)
         if args.out:
             with open(args.out, "w", encoding="utf-8") as handle:
