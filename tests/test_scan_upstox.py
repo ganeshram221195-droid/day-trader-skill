@@ -82,7 +82,7 @@ class UpstoxScannerTests(unittest.TestCase):
             "instrument_tick_sizes": {},
         }
         blocked_gate = {"allowed": False, "reasons": ["Maximum trades per day reached"]}
-        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[]), \\
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[]), \
              patch.object(scanner.orb, "evaluate_orb", return_value=signal):
             report = scanner.run_scan(
                 rows, interval=5, strategy="orb", plan_settings=settings,
@@ -108,7 +108,7 @@ class UpstoxScannerTests(unittest.TestCase):
             "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.05,
             "instrument_tick_sizes": {},
         }
-        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[]), \\
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[]), \
              patch.object(scanner.orb, "evaluate_orb", return_value=signal):
             report = scanner.run_scan(
                 rows, interval=5, strategy="orb", plan_settings=settings,
