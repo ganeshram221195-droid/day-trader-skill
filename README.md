@@ -214,3 +214,20 @@ tests/              unittest suite + offline fixtures
 ```
 
 MIT. Made by [Jake Schincariol](https://opusjake.ai).
+
+## India market adaptation (in development)
+
+An additive India-specific foundation is available on the `india-development`
+branch under `trader-india/`. It supports selecting `NSE`, `BSE`, or
+`BOTH`, keeps exchange-specific instrument identities and OHLCV bars
+separate, and provides a paper-research data-ingestion scanner.
+
+It is intentionally separate from the original US scanner while the India
+market calendar, instrument registry, data feed and strategies are validated.
+The example instrument registry is empty: add only verified listings and
+provider symbols from a current exchange or broker instrument master.
+Yahoo Finance is unofficial and is for development/paper research only.
+The India scanner currently checks data availability; it does not yet
+generate trade signals or place orders.
+
+See `trader-india/SCANNER.md` and `trader-india/DATA_ADAPTER.md`.
