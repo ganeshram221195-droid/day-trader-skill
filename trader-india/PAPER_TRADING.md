@@ -47,3 +47,19 @@ Costs are an operator-entered estimate in INR. Realized P&L is calculated as
 - The ledger is not a broker statement and does not reconcile fills or holdings.
 - Back up the ledger; do not edit it while a command is running.
 - Planned-risk reservation is an estimate, not a guaranteed maximum loss.
+
+## Monitor open paper trades (read-only)
+
+After manually recording an entry with the `open` command, the monitor can
+check the latest Upstox intraday candle against the recorded stop and target:
+
+    python trader-india/monitor_trades.py --interval 1
+
+It reads the local paper ledger and the verified instrument registry, then
+reports `IN_RANGE`, `STOP_TOUCHED`, `TARGET_TOUCHED`, or
+`BOTH_LEVELS_TOUCHED_AMBIGUOUS`. The last status means one candle's high/low
+crossed both levels, so candle data cannot establish which was reached first.
+
+The monitor does not close ledger trades and does not place, modify, or cancel
+orders. Verify the live quote and decide/manage any exit manually. It requires
+`UPSTOX_ANALYTICS_TOKEN` in the environment and a generated verified registry.
