@@ -78,19 +78,19 @@ def load_provider_map(path):
 
 
 def load_exchange_master(path, exchange, provider_map=None, include_trade_to_trade=False):
-    exchange = str(exchange).strip().upper()
-    if exchange not in ("NSE", "BSE"):
+    exchange = str(exchange).strip().lower()
+    if exchange not in ("nse", "bse"):
         raise UniverseError("Exchange must be NSE or BSE")
     provider_map = provider_map or {}
     output, seen = [], set()
     for row in _read_rows(path):
         symbol = _field(row, ALIASES[exchange]["symbol"]).strip().upper()
-        name = _field(row, ALIASES[exchange] and ALIASES[exchange]["name"])
+        name = _field(row, ALIASES[exchange]["name"])
         series = _field(row, ALIASES[exchange]["series"]).strip().upper()
         isin = _field(row, ALIASES[exchange]["isin"]).strip().upper()
         if not symbol or not name or not ISIN_RE.fullmatch(isin):
             continue
-        if exchange == "NSE":
+        if exchange == "nse":
             if series != "EQ" and not (include_trade_to_trade and series == "BE"):
                 continue
         else:
@@ -101,7 +101,7 @@ def load_exchange_master(path, exchange, provider_map=None, include_trade_to_tra
             continue
         seen.add(key)
         output.append({
-            "exchange": exchange,
+            "exchange": exchange.upper(),
             "symbol": symbol,
             "name": name,
             "isin": isin,
