@@ -1,0 +1,96 @@
+import importlib.util
+import json
+import pathlib
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "upstox_data", ROOT / "trader-india" / "upstox_data.py"
+)
+upstox = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(upstox)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return json.dumps(self.payload).encode("utf-8")
+
+
+class UpstoxDataTests(unittest.TestCase):
+    def test_instrument_key_must_match_exchange(self):
+        self.assertEqual(
+            upstox._instrument_key("NSE_EQ|INE002A01018", "NSE"),
+            "NSE_EQ|INE002A01018",
+        )
+        with self.assertRaises(upstox.UpstoxDataError):
+            upstox._instrument_key("NSE_EQ|INE002A01018", "BSE")
+        with self.assertRaises(upstox.UpstoxDataError):
+            upstox._instrument_key("RELIANCE", "NSE")
+
+    def test_missing_token_is_rejected(self):
+        with mock.patch.dict("os.environ", {}, clear=True):
+            with self.assertRaisesRegex(upstox.UpstoxDataError, "UPSTOX_ANALYTICS_TOKEN"):
+                upstox._token()
+
+    def test_historical_request_uses_v3_and_bearer_token(self):
+        payload = {"status": "success", "data": {"candles": [
+            ["2026-12-24T09:15:00+05:30", 100, 102, 99, 101, 1200, 0]
+        ]}}
+        with mock.patch.object(upstox.urllib.request, "urlopen",
+                               return_value=FakeResponse(payload)) as mocked:
+            bars = upstox.fetch_historical_candles(
+                "BSE_EQ|INE002A01018", "BSE", "2026-12-24", "2026-12-24",
+                token="test-token"
+            )
+        request = mocked.call_args.args[0]
+        self.assertIn("/v3/historical-candle/BSE_EQ%7CINE002A01018/minutes/5/", request.full_url)
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+        self.assertEqual(bars[0]["exchange"], "BSE")
+        self.assertEqual(bars[0]["volume"], 1200)
+        self.assertEqual(bars[0]["close"], 101.0)
+
+    def test_intraday_endpoint_and_sorting(self):
+        payload = {"status": "success", "data": {"candles": [
+            ["2026-12-24T09:20:00+05:30", 101, 103, 100, 102, 900, 0],
+            ["2026-12-24T09:15:00+05:30", 100, 102, 99, 101, 800, 0],
+        ]}}
+        with mock.patch.object(upstox.urllib.request, "urlopen",
+                               return_value=FakeResponse(payload)) as mocked:
+            bars = upstox.fetch_intraday_candles(
+                "NSE_EQ|INE002A01018", "NSE", token="test-token"
+            )
+        self.assertIn("/v3/historical-candle/intraday/", mocked.call_args.args[0].full_url)
+        self.assertTrue(bars[0]["timestamp"].endswith("09:15:00+05:30"))
+
+    def test_invalid_date_range_and_interval(self):
+        with self.assertRaises(upstox.UpstoxDataError):
+            upstox.fetch_historical_candles(
+                "NSE_EQ|INE002A01018", "NSE", "2026-12-01", "2026-12-20",
+                interval=5, token="x"
+            )
+        with self.assertRaises(upstox.UpstoxDataError):
+            upstox.fetch_historical_candles(
+                "NSE_EQ|INE002A01018", "NSE", "2026-12-01", "2026-12-01",
+                interval=7, token="x"
+            )
+
+    def test_malformed_candle_rejected(self):
+        with self.assertRaises(upstox.UpstoxDataError):
+            upstox._parse_candles(
+                {"candles": [["2026-12-24T09:15:00", 100, 99, 101, 98, 10]]},
+                "NSE", "NSE_EQ|INE002A01018"
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
