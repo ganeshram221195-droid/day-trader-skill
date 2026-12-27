@@ -1,0 +1,6 @@
+# Local configuration, credentials and paper-trading state
+.env
+.env.*
+trader-india/india_config.json
+trader-india/paper_ledger.json
+*.local.json
