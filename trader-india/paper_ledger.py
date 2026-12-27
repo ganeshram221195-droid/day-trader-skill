@@ -83,15 +83,41 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         entry, qty = float(entry_fill), int(plan["quantity"])
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Entry fill and plan quantity must be valid")
+    if not all(map(__import__("math").isfinite, (entry,))):
+        raise PaperLedgerError("Entry fill must be finite")
     if entry <= 0 or qty <= 0:
         raise PaperLedgerError("Entry fill and quantity must be positive")
     try:
         planned_risk = float(plan["max_planned_loss_inr"])
         max_trade_risk = float(risk_limits["max_loss_per_trade_inr"])
+        stop_loss = float(plan["stop_loss"])
+        estimated_costs = float(plan.get("estimated_round_trip_cost_inr", 0.0))
     except (TypeError, ValueError, KeyError):
-        raise PaperLedgerError("Per-trade risk limit and planned risk must be configured")
-    if planned_risk <= 0 or max_trade_risk <= 0 or planned_risk > max_trade_risk:
-        raise PaperLedgerError("Plan exceeds or has invalid per-trade risk limit")
+        raise PaperLedgerError("Per-trade risk, stop-loss and plan risk must be configured")
+    if not all(map(__import__("math").isfinite, (planned_risk, max_trade_risk, stop_loss, estimated_costs))):
+        raise PaperLedgerError("Plan risk, stop-loss and costs must be finite")
+    if planned_risk <= 0 or max_trade_risk <= 0 or stop_loss <= 0 or estimated_costs < 0:
+        raise PaperLedgerError("Plan has invalid per-trade risk, stop-loss or costs")
+    if planned_risk > max_trade_risk:
+        raise PaperLedgerError("Plan exceeds per-trade risk limit")
+    if entry <= stop_loss:
+        raise PaperLedgerError("Actual entry fill must be above the stop-loss")
+    actual_planned_risk = round((entry - stop_loss) * qty + estimated_costs, 2)
+    if actual_planned_risk > max_trade_risk:
+        raise PaperLedgerError(
+            "Actual entry fill raises estimated risk to %.2f, above the %.2f per-trade limit"
+            % (actual_planned_risk, max_trade_risk)
+        )
+    position_cap = risk_limits.get("max_position_value_inr")
+    if position_cap is not None:
+        try:
+            position_cap = float(position_cap)
+        except (TypeError, ValueError):
+            raise PaperLedgerError("Maximum position value must be numeric")
+        if not __import__("math").isfinite(position_cap) or position_cap <= 0:
+            raise PaperLedgerError("Maximum position value must be positive and finite")
+        if entry * qty > position_cap:
+            raise PaperLedgerError("Actual entry value exceeds maximum position value")
     ledger = load_ledger(path)
     gate = check_daily_limits(ledger, risk_limits, day)
     if not gate["allowed"]:
@@ -103,7 +129,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
         "planned_entry": plan.get("entry"), "actual_entry": entry,
         "stop_loss": plan.get("stop_loss"), "target": plan.get("target"),
-        "planned_risk_inr": planned_risk, "status": "OPEN", "realized_pnl_inr": None,
+        "planned_risk_inr": actual_planned_risk, "status": "OPEN", "realized_pnl_inr": None,
     }
     ledger["trades"].append(trade)
     save_ledger(path, ledger)
