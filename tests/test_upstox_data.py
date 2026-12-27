@@ -75,7 +75,7 @@ class UpstoxDataTests(unittest.TestCase):
     def test_invalid_date_range_and_interval(self):
         with self.assertRaises(upstox.UpstoxDataError):
             upstox.fetch_historical_candles(
-                "NSE_EQ|INE002A01018", "NSE", "2026-12-01", "2026-12-20",
+                "NSE_EQ|INE002A01018", "NSE", "2026-12-01", "2027-01-10",
                 interval=5, token="x"
             )
         with self.assertRaises(upstox.UpstoxDataError):
