@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Read-only monitor for manually opened paper trades. Never sends orders."""
+import argparse
+import datetime
+import importlib.util
+import json
+import pathlib
+import sys
+from zoneinfo import ZoneInfo
+
+HERE = pathlib.Path(__file__).resolve().parent
+IST = ZoneInfo("Asia/Kolkata")
+spec = importlib.util.spec_from_file_location("upstox_data", HERE / "upstox_data.py")
+upstox = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(upstox)
+
+
+class MonitorError(ValueError):
+    pass
+
+
+def evaluate_trade(trade, candle):
+    """Report price-level touches; never infer which level traded first."""
+    try:
+        stop = float(trade["stop_loss"])
+        target = float(trade["target"])
+        low = float(candle["low"])
+        high = float(candle["high"])
+        stamp = datetime.datetime.fromisoformat(candle["timestamp"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise MonitorError("Trade or candle is missing valid stop, target, OHLC or timestamp: %s" % exc)
+    if stamp.tzinfo is None:
+        raise MonitorError("Candle timestamp must include a timezone")
+    if not (0 < stop < target and 0 < low <= high):
+        raise MonitorError("Invalid long-trade stop/target or candle range")
+    stop_touched = low <= stop
+    target_touched = high >= target
+    if stop_touched and target_touched:
+        status = "BOTH_LEVELS_TOUCHED_AMBIGUOUS"
+    elif stop_touched:
+        status = "STOP_TOUCHED"
+    elif target_touched:
+        status = "TARGET_TOUCHED"
+    else:
+        status = "IN_RANGE"
+    return {
+        "trade_id": trade.get("trade_id"),
+        "exchange": trade.get("exchange"),
+        "symbol": trade.get("symbol"),
+        "status": status,
+        "candle_timestamp": stamp.isoformat(),
+        "candle_low": low,
+        "candle_high": high,
+        "stop_loss": stop,
+        "target": target,
+        "action_required": status != "IN_RANGE",
+        "execution": "MANUAL_ONLY",
+    }
+
+
+def monitor_open_trades(ledger, registry, interval=1, now=None):
+    if interval not in (1, 2, 3, 5, 10, 15):
+        raise MonitorError("Interval must be one of 1, 2, 3, 5, 10 or 15 minutes")
+    index = {(str(r.get("exchange", "")).upper(), str(r.get("symbol", "")).upper()): r
+             for r in registry}
+    now_ist = (now or datetime.datetime.now(IST)).astimezone(IST)
+    alerts, errors = [], []
+    for trade in ledger.get("trades", []):
+        if trade.get("status") != "OPEN":
+            continue
+        identity = (str(trade.get("exchange", "")).upper(), str(trade.get("symbol", "")).upper())
+        row = index.get(identity)
+        if not row:
+            errors.append({"trade_id": trade.get("trade_id"), "error": "No verified instrument mapping for %s:%s" % identity})
+            continue
+        try:
+            bars = upstox.fetch_intraday_candles(row["instrument_key"], identity[0], interval)
+            session_bars = []
+            for bar in bars:
+                stamp = datetime.datetime.fromisoformat(bar["timestamp"])
+                if stamp.tzinfo is None:
+                    raise MonitorError("Candle timestamp must include a timezone")
+                local = stamp.astimezone(IST)
+                if local.date() == now_ist.date() and datetime.time(9, 15) <= local.time().replace(tzinfo=None) <= datetime.time(15, 30):
+                    session_bars.append(bar)
+            if not session_bars:
+                raise MonitorError("No current-session candles available")
+            latest = max(session_bars, key=lambda item: item["timestamp"])
+            alert = evaluate_trade(trade, latest)
+            alerts.append(alert)
+        except (upstox.UpstoxDataError, MonitorError) as exc:
+            errors.append({"trade_id": trade.get("trade_id"), "error": str(exc)})
+    return {
+        "provider": "upstox_read_only",
+        "checked_at": now_ist.isoformat(),
+        "alerts": alerts,
+        "errors": errors,
+        "note": "Price-level alerts only. A candle touching both stop and target is ambiguous. Verify live prices and manage any exit manually; no orders are placed.",
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Monitor open manual paper trades using read-only Upstox candles")
+    parser.add_argument("--ledger", default=str(HERE / "paper_ledger.json"))
+    parser.add_argument("--registry", default=str(HERE / "instruments.nifty50.json"))
+    parser.add_argument("--interval", type=int, choices=(1, 2, 3, 5, 10, 15), default=1)
+    parser.add_argument("--out")
+    args = parser.parse_args(argv)
+    try:
+        ledger = json.loads(pathlib.Path(args.ledger).read_text(encoding="utf-8"))
+        registry = json.loads(pathlib.Path(args.registry).read_text(encoding="utf-8"))
+        if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
+            raise MonitorError("Ledger must contain a trades array")
+        if not isinstance(registry, list):
+            raise MonitorError("Instrument registry must be a JSON array")
+        report = monitor_open_trades(ledger, registry, args.interval)
+        rendered = json.dumps(report, indent=2)
+        if args.out:
+            pathlib.Path(args.out).write_text(rendered + "\\n", encoding="utf-8")
+        print(rendered)
+        return 1 if report["errors"] else 0
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print("monitor_trades.py: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
