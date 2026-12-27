@@ -1,12 +1,22 @@
 {
-  "market": "NSE",
+  "exchange_selection": "BOTH",
+  "supported_exchanges": ["NSE", "BSE"],
   "segment": "CASH",
   "currency": "INR",
   "timezone": "Asia/Kolkata",
   "session_open": "09:15",
   "session_close": "15:30",
-  "universe": "trader-india/nifty50_symbols.example.txt",
+  "universe_files": {
+    "NSE": "trader-india/nifty50_symbols.example.txt",
+    "BSE": "trader-india/bse_symbols.example.txt"
+  },
   "data_provider": "yahoo_chart_unofficial",
+  "provider_symbol_suffixes": {
+    "NSE": ".NS",
+    "BSE": ".BO"
+  },
+  "instrument_identity_fields": ["exchange", "symbol", "isin", "company_id", "provider_symbol"],
+  "deduplicate_alerts_by": "company_id_or_isin",
   "paper": true,
   "live_trading_enabled": false,
   "capital_inr": 25000,
@@ -16,5 +26,6 @@
     "max_trades_per_day": null,
     "max_position_value_inr": null
   },
-  "nse_holidays": []
+  "nse_holidays": [],
+  "bse_holidays": []
 }
