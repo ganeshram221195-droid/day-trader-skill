@@ -98,8 +98,9 @@ def build_registry(constituent_bytes, bod_bytes):
             "series": "EQ",
             "instrument_key": instrument["instrument_key"],
             "instrument_key_verified": True,
-            "tick_size": float(instrument["tick_size"]),
-            "tick_size_verified": True,
+            "tick_size_native": float(instrument["tick_size"]),
+            "tick_size_unit": "UPSTOX_NATIVE_UNIT_UNVERIFIED",
+            "tick_size_verified": False,
             "source": "NSE Nifty 50 constituent CSV + Upstox NSE BOD JSON",
         })
     return output
