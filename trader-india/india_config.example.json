@@ -27,13 +27,13 @@
   "capital_inr": 25000,
   "risk_limits": {
     "max_loss_per_trade_inr": 250,
-    "max_daily_loss_inr": null,
-    "max_trades_per_day": null,
-    "max_position_value_inr": null
+    "max_daily_loss_inr": 500,
+    "max_trades_per_day": 2,
+    "max_position_value_inr": 25000
   },
   "trade_plan_cost_estimates": {
-    "estimated_round_trip_cost_inr": null,
-    "slippage_per_share_inr": null
+    "estimated_round_trip_cost_inr": 50,
+    "slippage_per_share_inr": 0.05
   },
   "instrument_tick_sizes": {},
   "nse_holidays": [],
