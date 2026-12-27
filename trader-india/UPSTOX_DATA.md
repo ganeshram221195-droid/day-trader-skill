@@ -58,6 +58,37 @@ we will implement and test the official V3 authorization flow, protobuf
 decoder, reconnect/heartbeat handling, subscription limits, and candle
 aggregation. Until then, this adapter only fetches REST candles.
 
+## ORB scanner with manual trade plans
+
+The Upstox scanner can attach a trade plan to each confirmed ORB signal:
+
+```bash
+python3 trader-india/scan_upstox.py \
+  --registry trader/instruments.json \
+  --config trader/india_config.json \
+  --exchange BOTH --strategy orb --interval 5
+```
+
+Use a private copy of the example config. Before plans can be calculated,
+populate all of the following from your own documented assumptions:
+
+- `capital_inr`
+- `risk_limits.max_loss_per_trade_inr`
+- `trade_plan_cost_estimates.estimated_round_trip_cost_inr`
+- `trade_plan_cost_estimates.slippage_per_share_inr`
+- `instrument_tick_sizes`, keyed exactly as `EXCHANGE:SYMBOL`, for example
+  `NSE:RELIANCE`
+
+An optional `risk_limits.max_position_value_inr` caps the position value.
+If any required value or a verified tick size is missing, a triggered signal
+is labelled `CONFIG_REQUIRED`; the scanner will not invent defaults. The
+risk and cost values are configuration assumptions, not broker-verified
+quotes. Review each plan manually; actual fills and losses can differ.
+
+The scanner enforces `paper: true` and `live_trading_enabled: false`. It only
+reads market data and creates informational plans. It contains no order
+placement, modification or cancellation calls.
+
 ## Safety
 
 This adapter is read-only and is intended for the account owner's private
