@@ -47,12 +47,17 @@ def daily_snapshot(ledger, day=None):
     trades = [t for t in ledger["trades"] if t.get("trade_date") == day]
     closed = [t for t in trades if t.get("status") == "CLOSED"]
     realized_pnl = round(sum(float(t.get("realized_pnl_inr", 0)) for t in closed), 2)
+    open_trades = [t for t in trades if t.get("status") == "OPEN"]
+    open_planned_risk = round(sum(max(0.0, float(t.get("planned_risk_inr") or 0)) for t in open_trades), 2)
+    realized_loss = max(0.0, -realized_pnl)
     return {
         "trade_date": day,
         "trades_opened": len(trades),
-        "open_trades": sum(1 for t in trades if t.get("status") == "OPEN"),
+        "open_trades": len(open_trades),
         "realized_pnl_inr": realized_pnl,
-        "daily_loss_inr": max(0.0, -realized_pnl),
+        "realized_loss_inr": round(realized_loss, 2),
+        "open_planned_risk_inr": open_planned_risk,
+        "daily_loss_inr": round(realized_loss + open_planned_risk, 2),
     }
 
 
@@ -83,6 +88,13 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         raise PaperLedgerError("Entry fill and plan quantity must be valid")
     if entry <= 0 or qty <= 0:
         raise PaperLedgerError("Entry fill and quantity must be positive")
+    try:
+        planned_risk = float(plan["max_planned_loss_inr"])
+        max_trade_risk = float(risk_limits["max_loss_per_trade_inr"])
+    except (TypeError, ValueError, KeyError):
+        raise PaperLedgerError("Per-trade risk limit and planned risk must be configured")
+    if planned_risk <= 0 or max_trade_risk <= 0 or planned_risk > max_trade_risk:
+        raise PaperLedgerError("Plan exceeds or has invalid per-trade risk limit")
     ledger = load_ledger(path)
     gate = check_daily_limits(ledger, risk_limits, day)
     if not gate["allowed"]:
@@ -100,7 +112,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         "actual_entry": entry,
         "stop_loss": plan.get("stop_loss"),
         "target": plan.get("target"),
-        "planned_risk_inr": plan.get("max_planned_loss_inr"),
+        "planned_risk_inr": planned_risk,
         "status": "OPEN",
         "realized_pnl_inr": None,
     }
