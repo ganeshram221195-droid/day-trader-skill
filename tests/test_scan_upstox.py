@@ -13,10 +13,12 @@ spec.loader.exec_module(scanner)
 class UpstoxScannerTests(unittest.TestCase):
     def test_registry_keeps_exchange_specific_keys(self):
         rows = [
-            {"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016"},
+            {"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.01},
             {"exchange": "BSE", "symbol": "500001", "instrument_key": "BSE_EQ|INE123A01016"},
         ]
-        self.assertEqual(len(scanner.load_registry_from_rows(rows, ("NSE", "BSE"))), 2)
+        loaded = scanner.load_registry_from_rows(rows, ("NSE", "BSE"))
+        self.assertEqual(len(loaded), 2)
+        self.assertEqual(loaded[0]["tick_size"], 0.01)
 
     def test_rejects_mismatched_exchange_key(self):
         rows = [{"exchange": "BSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016"}]
