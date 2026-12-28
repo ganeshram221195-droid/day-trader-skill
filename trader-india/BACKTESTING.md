@@ -74,8 +74,15 @@ exit. Special, Muhurat, weekend, and shortened sessions are not calendar-aware
 and must be excluded from research until their date-specific session timings
 are applied. Upstox exposes date-specific market holidays and exchange timings,
 including special timing categories, but this backtester does not yet consume
-those endpoints. Zero-volume candles are accepted by the collector and
-backtester; their provider semantics have not been independently verified.
+those endpoints. The collector preserves and counts zero-volume candles, but the ORB engine
+rejects a candidate if a zero-volume bar affects its opening range, signal,
+entry or holding-period exit. Missing/misaligned timestamps remain a separate
+candidate-rejection condition. Upstox has not documented the semantics of
+zero-volume intraday bars or omitted no-trade intervals.
+
+The backtest report records zero-volume candle counts and its conservative
+candidate-rejection policy. Do not interpret an omitted timestamp as a
+zero-volume candle or synthesize OHLC values to fill it.
 
 This module is a deterministic historical simulation, not a live scanner,
 broker integration, or profitability claim. It does not place, modify or
