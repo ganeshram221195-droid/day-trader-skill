@@ -46,6 +46,7 @@ Costs are an operator-entered estimate in INR. Realized P&L is calculated as
 - Do not record an entry before you have actually placed it manually.
 - The ledger is not a broker statement and does not reconcile fills or holdings.
 - Back up the ledger; do not edit it while a command is running.
+- Exit fills and estimated costs must be finite positive/non-negative numeric values; invalid values are rejected without closing the ledger trade.
 - Planned-risk reservation is an estimate, not a guaranteed maximum loss.
 
 ## Review paper-trading performance
