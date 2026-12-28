@@ -11,16 +11,18 @@ completed, timezone-aware OHLCV candles (5-minute candles by default) and
 operator-supplied assumptions:
 
 - 15-minute opening range from the first three completed 5-minute bars.
-- Long-only entry at the first later completed candle close strictly above the
-  opening-range high.
+- Long-only breakout signal at the first later completed candle close
+  strictly above the opening-range high; entry is simulated at the next
+  candle's opening price, not the signal candle's close.
 - Stop at the opening-range low; target defaults to 2R.
 - Position sizing uses the per-trade risk budget, estimated round-trip costs,
   per-side slippage, capital and optional position-value cap.
-- Exit evaluation begins only on the candle after the entry signal candle.
-  A candle touching both stop and target exits at the stop (conservative
-  stop-first assumption). If a candle opens below the long stop, the simulation
-  uses that adverse open rather than assuming a fill at the stop price. Trades
-  with no later completed candle are skipped.
+- Stop/target evaluation includes the entry candle because the simulated
+  position begins at its open. If that candle touches both levels, stop-first
+  handling is used. If a later candle opens below the long stop, the simulation
+  uses that adverse open; if it opens above the target, it uses the better
+  opening price for the target exit. Trades without a next entry candle are
+  skipped.
 - For every triggered trade, timestamps must be continuous from the first
   post-opening-range candle through the simulated exit. Missing/misaligned
   candles invalidate that candidate. A session-close exit additionally requires
