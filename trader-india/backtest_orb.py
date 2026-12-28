@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Deterministic historical ORB backtester. Research only; never sends orders."""
+import datetime
+import math
+from collections import defaultdict
+
+
+class BacktestError(ValueError):
+    pass
+
+
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+def _stamp(bar):
+    try:
+        value = datetime.datetime.fromisoformat(str(bar["timestamp"]))
+    except (KeyError, TypeError, ValueError):
+        raise BacktestError("Every candle needs an ISO timestamp")
+    if value.tzinfo is None:
+        raise BacktestError("Candle timestamps must include a timezone")
+    return value.astimezone(IST)
+
+
+def _finite_positive(value, label):
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        raise BacktestError("%s must be numeric" % label)
+    if not math.isfinite(result) or result <= 0:
+        raise BacktestError("%s must be positive and finite" % label)
+    return result
+
+
+def _floor_tick(value, tick):
+    return round(math.floor((value + 1e-12) / tick) * tick, 10)
+
+
+def _ceil_tick(value, tick):
+    return round(math.ceil((value - 1e-12) / tick) * tick, 10)
+
+
+def _metrics(trades, starting_capital):
+    pnls = [float(item["net_pnl_inr"]) for item in trades]
+    wins = [p for p in pnls if p > 0]
+    losses = [p for p in pnls if p < 0]
+    gross_profit, gross_loss = sum(wins), abs(sum(losses))
+    equity = peak = 0.0
+    max_drawdown = 0.0
+    losing_streak = current_streak = 0
+    for pnl in pnls:
+        equity += pnl
+        peak = max(peak, equity)
+        max_drawdown = max(max_drawdown, peak - equity)
+        if pnl < 0:
+            current_streak += 1
+            losing_streak = max(losing_streak, current_streak)
+        else:
+            current_streak = 0
+    count = len(trades)
+    return {
+        "trade_count": count,
+        "wins": len(wins),
+        "losses": len(losses),
+        "breakeven": count - len(wins) - len(losses),
+        "win_rate_pct": round(100 * len(wins) / count, 2) if count else 0.0,
+        "gross_profit_inr": round(gross_profit, 2),
+        "gross_loss_inr": round(gross_loss, 2),
+        "net_pnl_inr": round(sum(pnls), 2),
+        "profit_factor": round(gross_profit / gross_loss, 4) if gross_loss else (None if not gross_profit else "INF"),
+        "max_drawdown_inr": round(max_drawdown, 2),
+        "average_net_pnl_inr": round(sum(pnls) / count, 2) if count else 0.0,
+        "expectancy_inr": round(sum(pnls) / count, 2) if count else 0.0,
+        "average_r": round(sum(float(t["net_r"]) for t in trades) / count, 4) if count else 0.0,
+        "max_consecutive_losses": losing_streak,
+        "ending_capital_inr": round(starting_capital + sum(pnls), 2),
+    }
+
+
+def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
+                 tick_size, estimated_round_trip_cost_inr=0.0,
+                 slippage_per_share_inr=0.0, risk_reward=2.0,
+                 max_position_value_inr=None, max_trades_per_day=2,
+                 opening_range_minutes=15, interval_minutes=5):
+    """Replay completed OHLC bars; one ORB trade per symbol/day at most.
+
+    A candle touching both stop and target is conservatively exited at stop.
+    Entry is the breakout candle close; exits are evaluated only on later bars.
+    """
+    capital = _finite_positive(capital_inr, "capital_inr")
+    risk_budget = _finite_positive(max_loss_per_trade_inr, "max_loss_per_trade_inr")
+    tick = _finite_positive(tick_size, "tick_size")
+    rr = _finite_positive(risk_reward, "risk_reward")
+    fixed_cost = float(estimated_round_trip_cost_inr)
+    slip = float(slippage_per_share_inr)
+    if not math.isfinite(fixed_cost) or fixed_cost < 0 or not math.isfinite(slip) or slip < 0:
+        raise BacktestError("Costs and slippage must be finite and non-negative")
+    if max_trades_per_day is None or int(max_trades_per_day) < 1:
+        raise BacktestError("max_trades_per_day must be a positive integer")
+    if opening_range_minutes <= 0 or interval_minutes <= 0 or opening_range_minutes % interval_minutes:
+        raise BacktestError("Opening range must be a positive multiple of interval")
+    position_cap = capital if max_position_value_inr is None else min(
+        capital, _finite_positive(max_position_value_inr, "max_position_value_inr"))
+    grouped = defaultdict(list)
+    for raw in bars:
+        if not isinstance(raw, dict):
+            raise BacktestError("Candles must be objects")
+        stamp = _stamp(raw)
+        try:
+            values = [float(raw[k]) for k in ("open", "high", "low", "close")]
+            volume = int(raw.get("volume", 0))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise BacktestError("Candles require numeric OHLC and volume")
+        o, h, l, c = values
+        if not all(math.isfinite(x) and x > 0 for x in values) or h < max(o, l, c) or l > min(o, h, c) or volume < 0:
+            raise BacktestError("Candle has invalid OHLCV values")
+        exchange = str(raw.get("exchange") or "").upper()
+        symbol = str(raw.get("symbol") or "")
+        if exchange not in ("NSE", "BSE") or not symbol:
+            raise BacktestError("Each candle requires NSE/BSE exchange and symbol")
+        day = stamp.date()
+        if stamp.time() < datetime.time(9, 15) or stamp.time() >= datetime.time(15, 30):
+            continue
+        item = dict(raw)
+        item["_stamp"] = stamp
+        grouped[(exchange, symbol, day)].append(item)
+
+    trades = []
+    skipped = []
+    by_day_count = defaultdict(int)
+    for (exchange, symbol, day), session in sorted(grouped.items()):
+        session.sort(key=lambda x: x["_stamp"])
+        start = datetime.datetime.combine(day, datetime.time(9, 15), IST)
+        range_end = start + datetime.timedelta(minutes=opening_range_minutes)
+        delta = datetime.timedelta(minutes=interval_minutes)
+        range_bars = [b for b in session if start <= b["_stamp"] < range_end and b["_stamp"] + delta <= range_end]
+        required = opening_range_minutes // interval_minutes
+        if len(range_bars) != required:
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "INCOMPLETE_OPENING_RANGE"})
+            continue
+        highs = [b["high"] for b in range_bars]
+        lows = [b["low"] for b in range_bars]
+        range_high, range_low = max(highs), min(lows)
+        later = [b for b in session if b["_stamp"] >= range_end and b["_stamp"] + delta <= datetime.datetime.combine(day, datetime.time(15, 30), IST)]
+        trigger_index = next((i for i, b in enumerate(later) if float(b["close"]) > range_high), None)
+        if trigger_index is None:
+            continue
+        if by_day_count[day] >= int(max_trades_per_day):
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "DAILY_TRADE_LIMIT"})
+            continue
+        trigger = later[trigger_index]
+        entry = _ceil_tick(float(trigger["close"]), tick)
+        stop = _floor_tick(float(range_low), tick)
+        price_risk = entry - stop
+        if stop <= 0 or price_risk <= 0 or fixed_cost >= risk_budget:
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "INVALID_OR_UNFUNDABLE_RISK"})
+            continue
+        qty = min(math.floor((risk_budget - fixed_cost) / (price_risk + 2 * slip)),
+                  math.floor(position_cap / entry))
+        if qty < 1:
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "INSUFFICIENT_RISK_OR_CAPITAL"})
+            continue
+        target = _ceil_tick(entry + rr * price_risk, tick)
+        exit_price = float(later[-1]["close"])
+        exit_reason = "SESSION_CLOSE"
+        exit_bar = later[-1]
+        ambiguous = False
+        for bar in later[trigger_index + 1:]:
+            hit_stop = float(bar["low"]) <= stop
+            hit_target = float(bar["high"]) >= target
+            if hit_stop or hit_target:
+                exit_bar = bar
+                if hit_stop:
+                    exit_price, exit_reason = stop, "STOP"
+                    ambiguous = hit_target
+                else:
+                    exit_price, exit_reason = target, "TARGET"
+                break
+        gross = (exit_price - entry) * qty
+        costs = fixed_cost + 2 * slip * qty
+        net = gross - costs
+        planned_risk = price_risk * qty + costs
+        trades.append({
+            "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+            "signal_time": trigger["_stamp"].isoformat(), "exit_time": exit_bar["_stamp"].isoformat(),
+            "entry": entry, "stop_loss": stop, "target": target, "exit": round(exit_price, 4),
+            "quantity": qty, "exit_reason": exit_reason, "same_candle_stop_target_ambiguous": ambiguous,
+            "gross_pnl_inr": round(gross, 2), "estimated_costs_inr": round(costs, 2),
+            "net_pnl_inr": round(net, 2), "planned_risk_inr": round(planned_risk, 2),
+            "net_r": round(net / planned_risk, 4) if planned_r else 0.0,
+            "execution": "HISTORICAL_SIMULATION_ONLY",
+        })
+        by_day_count[day] += 1
+    trades.sort(key=lambda x: (x["date"], x["signal_time"], x["exchange"], x["symbol"]))
+    return {
+        "strategy": "ORB", "interval_minutes": interval_minutes,
+        "opening_range_minutes": opening_range_minutes,
+        "ambiguity_policy": "STOP_FIRST", "trades": trades, "skipped": skipped,
+        "metrics": _metrics(trades, capital),
+        "disclaimer": "Historical simulation only; estimates do not guarantee fills, costs, or future results.",
+    }
