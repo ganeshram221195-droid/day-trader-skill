@@ -32,7 +32,7 @@ class PaperLedgerTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_rejects_invalid_trade_dates_for_snapshot_and_open(self):
-        for invalid_day in ("28-12-2026", "2026-02-30", "")
+        for invalid_day in ("28-12-2026", "2026-02-30", ""):
             with self.subTest(day=invalid_day):
                 with self.assertRaises(ledger.PaperLedgerError):
                     ledger.daily_snapshot({"trades": []}, invalid_day)
