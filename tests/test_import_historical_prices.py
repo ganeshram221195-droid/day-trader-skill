@@ -70,6 +70,12 @@ class HistoricalPriceImportTests(unittest.TestCase):
         )
         self.assertIn("effective-dated identity evidence", result["limitations"][-2])
 
+    def test_rejects_duplicate_instant_with_different_timezone_offsets(self):
+        second = list(ROW)
+        second[0] = "2026-01-05T03:45:00Z"
+        with self.assertRaisesRegex(module.PriceImportError, "Duplicate"):
+            self.run_import(self.write_csv([ROW, second]))
+
     def test_rejects_duplicate_candle(self):
         with self.assertRaisesRegex(module.PriceImportError, "Duplicate"):
             self.run_import(self.write_csv([ROW, ROW]))
