@@ -54,7 +54,7 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertTrue(trade["same_candle_stop_target_ambiguous"])
 
     def test_incomplete_opening_range_is_skipped(self):
-        result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107))[:3])
+        result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107))[:2])
         self.assertEqual(result["trades"], [])
         self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_OPENING_RANGE")
 
