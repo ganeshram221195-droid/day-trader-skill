@@ -108,10 +108,11 @@ def load_monthly_snapshots(directory):
         })
     snapshots.sort(key=lambda item: item["date"])
     for previous, current in zip(snapshots, snapshots[1:]):
-        expected = previous["date"].replace(day=1)
-        expected = (expected.replace(year=expected.year + 1, month=1)
-                    if expected.month == 12 else expected.replace(month=expected.month + 1))
-        expected_end = expected - dt.timedelta(days=1)
+        next_month = previous["date"].replace(day=28) + dt.timedelta(days=4)
+        next_month = next_month.replace(day=1)
+        after_next_month = (next_month.replace(year=next_month.year + 1, month=1)
+                            if next_month.month == 12 else next_month.replace(month=next_month.month + 1))
+        expected_end = after_next_month - dt.timedelta(days=1)
         if current["date"] != expected_end:
             raise ArchiveBuildError("Monthly snapshot gap between %s and %s" %
                                     (previous["date"], current["date"]))
@@ -167,7 +168,8 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
     active = {}
     intervals = []
     for symbol, isin in snapshots[0]["members"]:
-        active[isin] = {"symbol": symbol, "isin": isin, "effective_from": start}
+        active[isin] = {"symbol": symbol, "isin": isin, "effective_from": start,
+                        "source": snapshots[0]["source_urls"][0]}
     snapshot_by_date = {snap["date"]: snap for snap in snapshots}
 
     for event_date in sorted(by_date):
@@ -178,7 +180,8 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
                     raise ArchiveBuildError("ADD for already active ISIN %s on %s" % (isin, event_date))
                 if any(item["symbol"] == symbol for item in active.values()):
                     raise ArchiveBuildError("ADD reuses active symbol %s on %s" % (symbol, event_date))
-                active[isin] = {"symbol": symbol, "isin": isin, "effective_from": event_date}
+                active[isin] = {"symbol": symbol, "isin": isin, "effective_from": event_date,
+                                "source": event["source"]}
             elif action == "REMOVE":
                 current = active.get(isin)
                 if not current or current["symbol"] != symbol:
@@ -186,7 +189,7 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
                 if event_date <= current["effective_from"]:
                     raise ArchiveBuildError("REMOVE occurs before or on membership start for %s" % isin)
                 intervals.append({**current, "effective_to": event_date - dt.timedelta(days=1),
-                                  "source": event["source"], "change_action": "REMOVE"})
+                                  "change_action": "REMOVE"})
                 del active[isin]
             else:  # RENAME
                 current = active.get(isin)
@@ -198,8 +201,9 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
                 if event_date <= current["effective_from"]:
                     raise ArchiveBuildError("RENAME occurs before or on membership start for %s" % isin)
                 intervals.append({**current, "effective_to": event_date - dt.timedelta(days=1),
-                                  "source": event["source"], "change_action": "RENAME"})
-                active[isin] = {"symbol": symbol, "isin": isin, "effective_from": event_date}
+                                  "change_action": "RENAME"})
+                active[isin] = {"symbol": symbol, "isin": isin, "effective_from": event_date,
+                                "source": event["source"]}
 
         # Snapshot reconciliation is performed below at every month end.
 
@@ -231,8 +235,7 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
 
     for isin, item in active.items():
         intervals.append({**item, "effective_to": end,
-                          "source": next((e["source"] for e in reversed(events)
-                                          if e["isin"] == isin), snapshots[-1]["source_urls"][0]),
+                          "source": item["source"],
                           "change_action": "ACTIVE_AT_COVERAGE_END"})
 
     mapping = instrument_map or {}
