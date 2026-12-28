@@ -47,6 +47,14 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(result["trades"][0]["exit_reason"], "STOP")
         self.assertLess(result["trades"][0]["net_pnl_inr"], 0)
 
+    def test_stop_gap_uses_adverse_candle_open_not_stop_price(self):
+        result = self.run_bt(session(candle("09:35:00", 95, 100, 94, 96)))
+        trade = result["trades"][0]
+        self.assertEqual(trade["exit_reason"], "STOP_GAP")
+        self.assertEqual(trade["stop_loss"], 99.0)
+        self.assertEqual(trade["exit"], 95.0)
+        self.assertLess(trade["exit"], trade["stop_loss"])
+
     def test_same_candle_stop_and_target_uses_conservative_stop(self):
         result = self.run_bt(session(candle("09:35:00", 103, 108, 98, 104)))
         trade = result["trades"][0]
