@@ -267,3 +267,5 @@ exercises the scanner's actual ORB orchestration. It verifies that a triggered
 signal becomes a manual-only plan when the daily gate is open, and is marked
 `RISK_LIMIT_BLOCKED` when the daily gate is closed. The tests use synthetic
 candles and make no network requests.
+
+The end-to-end integration suite also checks competing symbol signals, open exposure carried across trading dates, exposure released after a manual close, daily trade-count gating, and that the daily realised-loss gate is evaluated per trading date while the portfolio exposure cap continues to apply across dates.
