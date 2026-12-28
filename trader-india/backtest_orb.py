@@ -151,6 +151,10 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                             "reason": "DAILY_TRADE_LIMIT"})
             continue
         trigger = later[trigger_index]
+        if trigger_index + 1 >= len(later):
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "NO_POST_ENTRY_CANDLES"})
+            continue
         entry = _ceil_tick(float(trigger["close"]), tick)
         stop = _floor_tick(float(range_low), tick)
         price_risk = entry - stop
