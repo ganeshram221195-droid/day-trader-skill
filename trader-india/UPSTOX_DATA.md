@@ -185,6 +185,18 @@ The manual paper ledger is stored locally at `trader-india/paper_ledger.json` (k
 Run `python3 trader-india/build_upstox_registry.py --out trader-india/instruments.nifty50.json` to download the current official NSE constituent CSV and Upstox NSE BOD JSON.GZ, then match all 50 EQ symbols to NSE_EQ/EQ instrument records. The script fails closed if it cannot match exactly 50 listings. It stores instrument keys and native tick-size values, but deliberately does not mark the tick-size unit as verified. Until the unit is confirmed, supply rupee-denominated tick sizes separately in `instrument_tick_sizes`; no plan is generated for a missing mapping.
 
 
+## Zero-volume candles and missing intervals
+
+Upstox documents candle volume as the quantity traded during the interval, but
+its public V3 documentation does not define whether zero-volume intraday bars
+are synthetic, whether no-trade intervals are omitted, or how to interpret a
+missing timestamp. The collector therefore preserves zero-volume bars and
+counts them; it does not fabricate candles or convert missing timestamps into
+zero-volume bars. In ORB backtests, a candidate is rejected if a zero-volume
+bar affects the opening range, breakout/signal, entry, or holding-period exit.
+Missing or misaligned timestamps continue to invalidate a candidate. This is
+deliberately conservative until provider semantics are confirmed.
+
 ## Corporate-action adjustment (disabled by default)
 
 The historical runner now has an opt-in split/bonus adjustment path. Keep
