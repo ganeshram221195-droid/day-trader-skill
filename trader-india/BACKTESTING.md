@@ -42,6 +42,18 @@ intraday mark-to-market equity.
 
 ## Important research limits
 
+Upstox's public V3 candle documentation does not specify whether historical
+OHLC prices are adjusted for splits, bonuses, dividends or other corporate
+actions. The adapter therefore treats adjustment status as UNKNOWN. Do not
+assume split-/bonus-adjusted data or rely on a backtest spanning a corporate
+action until the provider's treatment is confirmed or a separately validated
+adjustment process is applied.
+
+The registry is a snapshot of the supplied universe. A registry built from
+current Nifty 50 constituents and applied to earlier years creates
+survivorship and index-reconstitution bias; historical index membership is
+not reconstructed by this runner.
+
 This module is a deterministic historical simulation, not a live scanner,
 broker integration, or profitability claim. It does not place, modify or
 cancel orders. Input candles must be complete and correctly adjusted for the
