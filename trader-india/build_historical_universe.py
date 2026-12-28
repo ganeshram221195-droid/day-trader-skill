@@ -133,7 +133,7 @@ def load_change_events(path):
     required = {"index_name", "effective_date", "action", "symbol", "isin", "source_url", "verified", "evidence_file"}
     normalized_fields = {x.lower().replace(" ", "_") for x in fields}
     if not required.issubset(normalized_fields):
-        raise ArchiveBuildError("Changes CSV requires Effective_Date, Action, Symbol, ISIN, Source_URL, Verified")
+        raise ArchiveBuildError("Changes CSV requires Index_Name, Effective_Date, Action, Symbol, ISIN, Source_URL, Evidence_File, Verified")
     events = []
     seen = set()
     for number, row in enumerate(rows, 2):
