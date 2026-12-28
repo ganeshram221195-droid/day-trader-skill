@@ -191,6 +191,8 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         "coverage_verified": False,
         "historical_membership_reconstructed": False,
         "survivorship_bias_possible": True,
+        "index_reconstitution_bias_possible": True,
+        "price_history_survivorship_bias_possible": True,
     }
     if universe_doc is not None:
         try:
@@ -207,8 +209,10 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
                 "coverage_to": validated_universe["coverage_to"].isoformat(),
                 "membership_source": validated_universe["coverage_source"],
                 "historical_membership_reconstructed": True,
-                "survivorship_bias_possible": False,
-                "warning": "Membership completeness is an operator assertion; price-history survivorship and identity risks remain separate.",
+                "survivorship_bias_possible": True,
+                "index_reconstitution_bias_possible": False,
+                "price_history_survivorship_bias_possible": True,
+                "warning": "Index membership bias is reduced only to the extent the archive is complete; price-history survivorship and identity risks remain.",
             }
         except point_in_time_universe.UniverseError as exc:
             raise upstox.UpstoxDataError(str(exc))
