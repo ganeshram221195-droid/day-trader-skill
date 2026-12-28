@@ -98,6 +98,34 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         with self.assertRaisesRegex(module.PriceIdentityError, "non-empty"):
             module.validate_price_dataset(self.universe, data)
 
+    def test_rejects_fractional_volume(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["volume"] = 1000.5
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_VOLUME")
+
+    def test_rejects_boolean_volume(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["volume"] = True
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_VOLUME")
+
+    def test_rejects_non_finite_ohlc(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["high"] = float("inf")
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_OHLC_VALUE")
+
+    def test_rejects_invalid_ohlc_relationship(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["high"] = 99.5
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_OHLC_RELATIONSHIP")
+
 
 if __name__ == "__main__":
     unittest.main()
