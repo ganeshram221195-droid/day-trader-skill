@@ -32,7 +32,7 @@
     "max_portfolio_exposure_inr": 25000
   },
   "trade_plan_cost_estimates": {
-    "estimated_round_trip_cost_inr": 50,
+    "estimated_round_trip_cost_inr": 65,
     "slippage_per_share_inr": 0.05
   },
   "instrument_tick_sizes": {},
