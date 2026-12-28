@@ -111,6 +111,19 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["summary"]["INCOMPLETE_SESSION_DATA"], 1)
         self.assertEqual(result["performance"]["evaluated_trades"], 0)
 
+    def test_dataset_loader_rejects_duplicate_symbol_timestamps(self):
+        import json
+        import tempfile
+        duplicate = bar("09:35:00", 105, 102, 104)
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "candles.json"
+            path.write_text(json.dumps({"interval_minutes": 5,
+                                        "candles": [duplicate, duplicate]}),
+                            encoding="utf-8")
+            with self.assertRaisesRegex(outcomes.OutcomeError,
+                                        "Duplicate candle timestamp"):
+                outcomes.load_candle_dataset(path)
+
     def test_dataset_loader_preserves_interval_metadata(self):
         import json
         import tempfile
