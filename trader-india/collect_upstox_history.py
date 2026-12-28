@@ -124,7 +124,7 @@ def build_report(rows, candles, start, end, interval):
             "historical_universe_membership_reconstructed": False,
             "survivorship_bias_possible": True,
             "duplicate_timestamps_policy": "REJECT",
-            "session_calendar_policy": "FIXED_09:15_15:30_IST",
+            "session_calendar_policy": "NOT_APPLIED_BY_COLLECTOR",
             "special_or_shortened_sessions_modeled": False,
             "exchange_holiday_calendar_verified": False,
             "zero_volume_candle_policy": "ACCEPTED_UNVERIFIED",
