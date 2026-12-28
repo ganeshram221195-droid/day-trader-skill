@@ -163,6 +163,20 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertFalse(result["allowed"])
         self.assertTrue(result["reasons"])
 
+    def test_daily_snapshot_rejects_malformed_records_before_date_filtering(self):
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "malformed trade record"):
+            ledger.daily_snapshot({"trades": ["corrupt"]}, "2026-12-28")
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "trades array"):
+            ledger.daily_snapshot({}, "2026-12-28")
+
+    def test_portfolio_exposure_rejects_unknown_status_even_on_another_date(self):
+        data = {"trades": [
+            {"trade_id": "old", "trade_date": "2026-12-27", "status": "UNKNOWN"}
+        ]}
+        ledger.save_ledger(self.path, data)
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "unsupported trade status"):
+            ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+
     def test_daily_snapshot_rejects_corrupt_open_or_closed_accounting(self):
         cases = [
             {"status": "OPEN", "planned_risk_inr": float("nan")},
