@@ -109,6 +109,19 @@ class IntradayAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.DataAuditError, "OHLC relationship"):
             audit.audit_report({"candles": [row]}, 5)
 
+    def test_separates_reused_symbol_sessions_by_isin(self):
+        first = candle("09:15:00")
+        first["isin"] = "INE000A01001"
+        second = candle("09:15:00")
+        second["isin"] = "INE000B01001"
+        result = audit.audit_report({"candles": [first, second]}, 5)
+        self.assertEqual(result["session_count_audited"], 2)
+        self.assertEqual(
+            {item["isin"] for item in result["sessions"]},
+            {"INE000A01001", "INE000B01001"},
+        )
+        self.assertTrue(all(item["observed_intervals"] == 1 for item in result["sessions"]))
+
 
 if __name__ == "__main__":
     unittest.main()
