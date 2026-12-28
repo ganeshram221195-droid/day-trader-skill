@@ -408,3 +408,46 @@ a specific historical equity OHLCV archive, symbol coverage, licence or
 retention period is included. Confirm the product specification and rights
 directly before acquisition. No external price history is bundled or
 fabricated by this repository.
+
+ 
+## Provider-neutral historical price CSV import
+
+Normalize a licensed or otherwise appropriately authorized vendor CSV into
+the common candle JSON format used by the coverage auditor:
+
+```bash
+python3 trader-india/import_historical_prices.py \
+  --input vendor-export.csv \
+  --provider "Vendor Name" \
+  --interval 5 \
+  --adjustment-status UNKNOWN \
+  --rights-status UNKNOWN \
+  --source-url https://vendor.example/product \
+  --out trader-india/historical-prices.json
+```
+
+Required CSV columns (common aliases are accepted): timestamp, exchange,
+symbol, ISIN, open, high, low, close and volume. Instrument_Key is optional.
+Timestamps must be ISO-8601 with an explicit UTC offset. Each row must have
+NSE/BSE, a 12-character Indian ISIN, positive consistent OHLC and a
+non-negative integer volume. Duplicate exchange/ISIN/timestamp rows are
+rejected. A symbol mapping to multiple ISINs in one file is rejected; split
+ticker-reuse/security-identity periods into separate files and reconcile them
+against effective-dated membership evidence. No timestamp, price, volume,
+ISIN or instrument key is inferred.
+
+The output includes source-file SHA-256, provider, interval, source URL,
+price-adjustment status, rights status and normalized candles. Statuses are
+operator-supplied metadata, not independently certified by the importer.
+Keep adjustment status UNKNOWN unless the provider's exact adjustment policy
+is documented. Keep rights status UNKNOWN until the licence/terms are checked;
+PUBLIC_DATA is not a blanket grant of redistribution or commercial-use rights.
+The importer does not download data, adjust prices, repair gaps, or certify
+coverage. It is local-only and paper/research-only.
+
+Run the resulting JSON through both `audit_historical_price_coverage.py`
+and `audit_intraday_data.py` (with the appropriate interval and verified
+calendar) before considering any research use. The former compares observed
+candles to membership/identity records; the latter reports intraday interval
+gaps and zero-volume observations. Neither audit proves completeness or
+vendor authenticity.
