@@ -329,8 +329,10 @@ python3 trader-india/backtest_imported_prices.py \
   --out reports/imported-price-orb.json
 ```
 
-The runner currently accepts only 5-minute data and a single-year verified
-exchange calendar. It revalidates every candle against the point-in-time
+The runner currently accepts only 5-minute data and a single-year exchange calendar that passes schema validation. The schema
+check does not independently authenticate the source or prove that every
+holiday/session exception is present; the report keeps calendar-source
+authenticity and calendar completeness explicitly unverified. It revalidates every candle against the point-in-time
 archive, checks the archive covers the full requested period, requires
 verified rupee tick sizes for every observed symbol, and enforces the project
 ceilings (₹25,000 capital/exposure, ₹250 per-trade risk, ₹500 daily loss).
