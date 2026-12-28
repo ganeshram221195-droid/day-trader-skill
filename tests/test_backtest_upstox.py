@@ -168,6 +168,10 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertEqual(report["out_of_sample"]["metrics"]["trade_count"], 0)
         self.assertTrue(report["paper"])
         self.assertFalse(report["live_trading_enabled"])
+        self.assertEqual(report["data_quality"]["price_adjustment_status"], "UNKNOWN")
+        self.assertFalse(report["data_quality"]["corporate_actions_modeled"])
+        self.assertTrue(report["data_quality"]["survivorship_bias_possible"])
+        self.assertFalse(report["data_quality"]["historical_universe_membership_reconstructed"])
 
     def test_cost_sensitivity_replays_same_bars_with_higher_costs(self):
         rows = [{"exchange": "NSE", "symbol": "AAA", "tick_size": 0.05}]
