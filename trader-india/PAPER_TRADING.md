@@ -261,3 +261,9 @@ aggregate open exposure and carries an open position across a trading-date
 boundary. It verifies that closing the earlier position releases exposure for
 a later-day entry, while the analytics report keeps closed and open positions
 separate by trading date.
+
+The integration suite also mocks the read-only Upstox candle provider and
+exercises the scanner's actual ORB orchestration. It verifies that a triggered
+signal becomes a manual-only plan when the daily gate is open, and is marked
+`RISK_LIMIT_BLOCKED` when the daily gate is closed. The tests use synthetic
+candles and make no network requests.
