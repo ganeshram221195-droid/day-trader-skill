@@ -130,7 +130,9 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     """Replay completed OHLC bars; one ORB trade per symbol/day at most.
 
     A candle touching both stop and target is conservatively exited at stop.
-    Entry is the breakout candle close; exits are evaluated only on later bars.
+    Entry is the next candle open after a confirmed breakout close. The entry
+    candle is included in stop/target evaluation; same-candle ambiguity is
+    resolved conservatively with stop-first handling.
     """
     capital = _finite_positive(capital_inr, "capital_inr")
     risk_budget = _finite_positive(max_loss_per_trade_inr, "max_loss_per_trade_inr")
@@ -229,8 +231,14 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         if trigger_index is None:
             continue
         trigger = later[trigger_index]
+        if trigger_index + 1 >= len(later):
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "NO_POST_SIGNAL_ENTRY_CANDLE"})
+            continue
+        entry_bar = later[trigger_index + 1]
+        entry_time = entry_bar["_stamp"]
         previous_exit = by_day_last_exit.get(day)
-        if previous_exit is not None and trigger["_stamp"] <= previous_exit:
+        if previous_exit is not None and entry_time <= previous_exit:
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "PORTFOLIO_POSITION_ALREADY_OPEN"})
             continue
@@ -242,14 +250,10 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "DAILY_TRADE_LIMIT"})
             continue
-        if trigger_index + 1 >= len(later):
-            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
-                            "reason": "NO_POST_ENTRY_CANDLES"})
-            continue
-        entry = _ceil_tick(float(trigger["close"]), tick)
+        entry = _ceil_tick(float(entry_bar["open"]), tick)
         stop = _floor_tick(float(range_low), tick)
         price_risk = entry - stop
-        if stop <= 0 or price_risk <= 0 or fixed_cost >= risk_budget:
+        if stop <= 0 or price_risk <= 0 or entry <= stop or fixed_cost >= risk_budget:
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "INVALID_OR_UNFUNDABLE_RISK"})
             continue
@@ -279,7 +283,10 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                         exit_price, exit_reason = stop, "STOP"
                     ambiguous = hit_target
                 else:
-                    exit_price, exit_reason = target, "TARGET"
+                    if float(bar["open"]) > target:
+                        exit_price, exit_reason = float(bar["open"]), "TARGET_GAP"
+                    else:
+                        exit_price, exit_reason = target, "TARGET"
                 break
         # A missing candle before the trigger or during the holding period can
         # hide an earlier breakout/exit. Session-close exits also require the
@@ -304,7 +311,8 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         planned_risk = price_risk * qty + costs
         trades.append({
             "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
-            "signal_time": trigger["_stamp"].isoformat(), "exit_time": exit_bar["_stamp"].isoformat(),
+            "signal_time": trigger["_stamp"].isoformat(), "entry_time": entry_time.isoformat(),
+            "exit_time": exit_bar["_stamp"].isoformat(),
             "entry": entry, "stop_loss": stop, "target": target, "exit": round(exit_price, 4),
             "quantity": qty, "exit_reason": exit_reason, "same_candle_stop_target_ambiguous": ambiguous,
             "gross_pnl_inr": round(gross, 2), "estimated_costs_inr": round(costs, 2),
