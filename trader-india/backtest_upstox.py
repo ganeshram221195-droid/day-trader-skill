@@ -139,6 +139,38 @@ def cost_sensitivity(bars, rows, base, scenarios=None):
     return results
 
 
+def validation_summary(development, out_of_sample):
+    """Describe holdout evidence without tuning or issuing a profitability verdict."""
+    dev = development.get("metrics") or {}
+    holdout = out_of_sample.get("metrics") or {}
+    fields = ("win_rate_pct", "profit_factor", "expectancy_inr", "average_r",
+              "max_drawdown_inr", "max_consecutive_losses")
+    comparisons = {}
+    for field in fields:
+        left, right = dev.get(field), holdout.get(field)
+        delta = round(right - left, 4) if isinstance(left, (int, float)) and isinstance(right, (int, float)) else None
+        comparisons[field] = {"development": left, "out_of_sample": right,
+                              "out_of_sample_minus_development": delta}
+    flags = []
+    count = int(holdout.get("trade_count", 0) or 0)
+    if count == 0:
+        flags.append("NO_OUT_OF_SAMPLE_TRADES")
+    elif count < 30:
+        flags.append("SMALL_OUT_OF_SAMPLE_SAMPLE")
+    if float(holdout.get("net_pnl_inr", 0) or 0) < 0:
+        flags.append("OUT_OF_SAMPLE_NET_LOSS")
+    profit_factor = holdout.get("profit_factor")
+    if isinstance(profit_factor, (int, float)) and profit_factor < 1:
+        flags.append("OUT_OF_SAMPLE_PROFIT_FACTOR_BELOW_1")
+    if float(holdout.get("expectancy_inr", 0) or 0) < 0:
+        flags.append("OUT_OF_SAMPLE_NEGATIVE_EXPECTANCY")
+    return {"development_trade_count": int(dev.get("trade_count", 0) or 0),
+            "out_of_sample_trade_count": count, "comparisons": comparisons,
+            "flags": flags,
+            "interpretation": "Descriptive diagnostics only. A small or empty holdout is inconclusive; positive historical metrics do not establish future profitability."}
+
+
+
 def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
                        pause_seconds=0.25):
     if not (from_date <= split_date < to_date):
@@ -178,6 +210,8 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         "out_of_sample": cost_sensitivity(holdout, rows, base),
         "warning": "Stress multipliers are scenario analysis, not broker fee quotes or parameter optimization. Strategy and risk limits remain unchanged.",
     }
+    development_report = evaluate(development)
+    holdout_report = evaluate(holdout)
     return {
         "strategy": "ORB", "provider": "Upstox historical candles",
         "exchange": rows[0]["exchange"], "interval_minutes": interval,
@@ -185,9 +219,10 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         "split": {"development_through": split_date.isoformat(),
                   "out_of_sample_from": (split_date + datetime.timedelta(days=1)).isoformat()},
         "assumptions": base,
-        "development": evaluate(development),
-        "out_of_sample": evaluate(holdout),
+        "development": development_report,
+        "out_of_sample": holdout_report,
         "cost_sensitivity": sensitivity,
+        "validation": validation_summary(development_report, holdout_report),
         "paper": True, "live_trading_enabled": False,
         "execution": "HISTORICAL_SIMULATION_ONLY",
         "warning": "Out-of-sample results are meaningful only if strategy parameters were fixed before reviewing this period. This is not a profitability forecast.",
