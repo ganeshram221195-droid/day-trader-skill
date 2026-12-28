@@ -126,5 +126,52 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertFalse(report["session_calendar"]["calendar_completeness_verified"])
 
 
+    def test_replays_real_orb_trades_across_development_and_holdout(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"] = []
+        for day in ("2026-01-05", "2026-01-20"):
+            bars = [
+                ("09:15:00", 100, 101, 99, 100),
+                ("09:20:00", 100, 101, 99, 100),
+                ("09:25:00", 100, 101, 99, 100),
+                ("09:30:00", 100, 103, 100, 102),
+                ("09:35:00", 102, 109, 102, 108),
+            ]
+            for clock, open_, high, low, close in bars:
+                data["candles"].append({
+                    "timestamp": day + "T" + clock + "+05:30",
+                    "exchange": "NSE", "symbol": "AAA", "isin": "INE000A01011",
+                    "open": open_, "high": high, "low": low, "close": close,
+                    "volume": 1000,
+                })
+
+        report = self.run_it(dataset=data)
+        development = report["development"]
+        holdout = report["out_of_sample"]
+        self.assertEqual(development["metrics"]["trade_count"], 1)
+        self.assertEqual(holdout["metrics"]["trade_count"], 1)
+        for period, expected_date in ((development, "2026-01-05"),
+                                      (holdout, "2026-01-20")):
+            trade = period["trades"][0]
+            self.assertEqual(trade["date"], expected_date)
+            self.assertEqual(trade["signal_time"], expected_date + "T09:30:00+05:30")
+            self.assertEqual(trade["entry_time"], expected_date + "T09:35:00+05:30")
+            self.assertEqual(trade["exit_reason"], "TARGET")
+            self.assertGreater(trade["net_pnl_inr"], 0)
+            self.assertEqual(trade["execution"], "HISTORICAL_SIMULATION_ONLY")
+
+        self.assertEqual(
+            report["cost_sensitivity"]["BASELINE"]["development"]["trade_count"], 1
+        )
+        self.assertEqual(
+            report["cost_sensitivity"]["COSTS_1_5X"]["out_of_sample"]["trade_count"], 1
+        )
+        self.assertEqual(
+            report["cost_sensitivity"]["COSTS_2X"]["development"]["trade_count"], 1
+        )
+        self.assertIs(report["paper"], True)
+        self.assertIs(report["live_trading_enabled"], False)
+
+
 if __name__ == "__main__":
     unittest.main()
