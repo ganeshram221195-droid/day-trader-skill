@@ -18,6 +18,8 @@ orb = load("paper_day_orb", "orb.py")
 planner = load("paper_day_trade_plan", "trade_plan.py")
 ledger = load("paper_day_ledger", "paper_ledger.py")
 analytics = load("paper_day_analytics", "paper_analytics.py")
+scanner = load("paper_day_scanner", "scan_upstox.py")
+from unittest.mock import patch
 
 
 class PaperTradeDayIntegrationTests(unittest.TestCase):
@@ -158,6 +160,61 @@ class PaperTradeDayIntegrationTests(unittest.TestCase):
         self.assertEqual(report["summary"]["open_trade_count"], 1)
         self.assertIn("2026-12-28", report["by_day"])
         self.assertNotIn("2026-12-29", report["by_day"])
+
+    def test_upstox_scanner_to_plan_to_ledger_uses_daily_risk_gate(self):
+        rows = [{
+            "exchange": "NSE", "symbol": "DEMO", "name": "Demo Ltd",
+            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05,
+        }]
+        settings = {
+            "capital_inr": 25000,
+            "max_loss_per_trade_inr": 250,
+            "max_position_value_inr": 25000,
+            "risk_reward": 2,
+            "estimated_round_trip_cost_inr": 20,
+            "slippage_per_share_inr": 0.02,
+            "instrument_tick_sizes": {},
+        }
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=self.bars):
+            report = scanner.run_scan(
+                rows, interval=5, strategy="orb", now=self.now,
+                plan_settings=settings,
+                daily_risk_gate=ledger.check_daily_limits(
+                    {"trades": []}, self.risk, self.day
+                ),
+            )
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["results"][0]["status"], "TRIGGERED")
+        plan = report["results"][0]["trade_plan"]
+        self.assertEqual(plan["status"], "PLAN_READY")
+        opened = ledger.record_open_trade(
+            self.ledger_path, plan, plan["entry"], self.risk, self.day
+        )
+        self.assertEqual(opened["symbol"], "DEMO")
+
+    def test_scanner_marks_signal_blocked_when_daily_gate_is_closed(self):
+        rows = [{
+            "exchange": "NSE", "symbol": "DEMO", "name": "Demo Ltd",
+            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05,
+        }]
+        settings = {
+            "capital_inr": 25000,
+            "max_loss_per_trade_inr": 250,
+            "max_position_value_inr": 25000,
+            "risk_reward": 2,
+            "estimated_round_trip_cost_inr": 20,
+            "slippage_per_share_inr": 0.02,
+            "instrument_tick_sizes": {},
+        }
+        closed_gate = {"allowed": False, "reasons": ["Maximum daily loss reached"]}
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=self.bars):
+            report = scanner.run_scan(
+                rows, interval=5, strategy="orb", now=self.now,
+                plan_settings=settings, daily_risk_gate=closed_gate,
+            )
+        self.assertEqual(report["results"][0]["status"], "TRIGGERED")
+        self.assertEqual(report["results"][0]["trade_plan"]["status"], "RISK_LIMIT_BLOCKED")
+        self.assertEqual(ledger.load_ledger(self.ledger_path)["trades"], [])
 
     def test_bad_actual_fill_is_rejected_before_paper_entry(self):
         plan = self._plan()
