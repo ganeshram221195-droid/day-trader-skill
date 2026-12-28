@@ -89,3 +89,24 @@ Telegram is an optional third-party delivery channel: message contents include
 symbol, trade ID, stop, target and candle range. Do not enable it if you do not
 want those details sent to Telegram. Notifications are informational only;
 verify the live quote and make any trade decision manually. No orders are sent.
+
+## Run continuous market-hours monitoring
+
+For a bounded polling loop during the configured NSE/BSE cash session, use:
+
+    python trader-india/watch_trades.py --poll-seconds 60 --interval 1
+
+The watcher reads the exchange selection and holiday list from
+`trader-india/india_config.json`. It waits through pre-open time, polls only
+during regular market hours, and exits after the session or on a configured
+non-trading day. Use `--once` to run a single cycle (useful for a manual
+check or scheduler). The minimum polling interval is 15 seconds; 60 seconds
+is the default to limit REST API load.
+
+Telegram credentials remain optional until an actionable alert is generated.
+If Telegram delivery fails or credentials are absent, the watcher reports the
+notification error and continues polling; because failed deliveries are not
+marked as sent, the next cycle can retry. Keep the terminal/process running
+during the session. This is not a guaranteed real-time feed: REST candles can
+be delayed, incomplete, unavailable or rate-limited. Verify the live quote and
+make all trade decisions and exits manually. No order endpoints are used.
