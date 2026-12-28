@@ -185,7 +185,7 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         raise upstox.UpstoxDataError(
             "Historical data retrieval incomplete (%s failed requests); refusing partial-universe performance report" % len(errors)
         )
-    universe_metadata = {\n                "mode": "VERIFIED_POINT_IN_TIME_MEMBERSHIP",\n                "name": validated_universe["universe_name"],\n                "coverage_verified": True,\n                "coverage_from": validated_universe["coverage_from"].isoformat(),\n                "coverage_to": validated_universe["coverage_to"].isoformat(),\n                "membership_source": validated_universe["coverage_source"],\n                "historical_membership_reconstructed": True,\n                "survivorship_bias_possible": False,\n                "warning": "Membership completeness is asserted by the supplied verified archive; price-history survivorship, delisting data, corporate actions and symbol identity still require separate validation.",\n            }\n        except point_in_time_universe.UniverseError as exc:\n            raise upstox.UpstoxDataError(str(exc))\n    universe_metadata = {
+    universe_metadata = {
         "mode": "CURRENT_REGISTRY_SNAPSHOT",
         "name": None,
         "coverage_verified": False,
