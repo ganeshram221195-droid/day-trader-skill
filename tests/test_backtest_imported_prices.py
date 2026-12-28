@@ -103,6 +103,7 @@ class ImportedPriceBacktestTests(unittest.TestCase):
     def test_refuses_universe_that_does_not_cover_requested_period(self):
         universe = copy.deepcopy(self.universe)
         universe["coverage_to"] = "2026-01-20"
+        universe["memberships"][0]["effective_to"] = "2026-01-20"
         with self.assertRaisesRegex(module.ImportedBacktestError, "does not cover"):
             self.run_it(universe=universe)
 
