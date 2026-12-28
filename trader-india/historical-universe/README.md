@@ -2,9 +2,9 @@
 
 Keep downloaded original NSE Indices ZIP/PDF/CSV documents in a private evidence directory and preserve their original filenames. Do not commit licensed or redistributed source data unless its terms permit it.
 
-Prepare one normalized month-end snapshot per month as `snapshots/YYYY-MM.csv`, using `templates/monthly-snapshot-template.csv`. Every row must be checked against its source report and carry the exact official HTTPS URL plus `Verified=true`.
+Prepare one normalized month-end snapshot per month as `snapshots/YYYY-MM.csv`, using `templates/monthly-snapshot-template.csv`. Every row must be checked against its source report and carry the exact official HTTPS URL, relative `Evidence_File` path to the original downloaded document, and `Verified=true`.
 
-Prepare `changes.csv` using `templates/change-events-template.csv`. Record only effective-dated ADD, REMOVE and RENAME events confirmed by an official NSE Indices announcement or exchange notice. `Effective_Date` is the membership effective date, not the press-release date. `RENAME` must retain the same ISIN; a new legal security identity is a REMOVE plus ADD.
+Prepare `changes.csv` using `templates/change-events-template.csv`. Record only effective-dated ADD, REMOVE and RENAME events confirmed by an official NSE Indices announcement or exchange notice, and point `Evidence_File` to the original local notice/PDF. `Effective_Date` is the membership effective date, not the press-release date. `RENAME` must retain the same ISIN; a new legal security identity is a REMOVE plus ADD.
 
 Run the builder from the repository root:
 
