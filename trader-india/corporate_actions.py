@@ -75,6 +75,20 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             day = stamp.astimezone(IST).date()
         except (KeyError, TypeError, ValueError):
             raise CorporateActionError("Every candle needs a valid timezone-aware ISO timestamp")
+        try:
+            prices = [item[field] for field in ("open", "high", "low", "close")]
+        except (KeyError, TypeError):
+            raise CorporateActionError("Every candle needs numeric OHLC values")
+        if any(isinstance(value, bool) or not isinstance(value, (int, float))
+               or not math.isfinite(value) or value <= 0 for value in prices):
+            raise CorporateActionError("Candle OHLC values must be positive finite numbers")
+        open_price, high_price, low_price, close_price = prices
+        if high_price < max(open_price, low_price, close_price) or low_price > min(open_price, high_price, close_price):
+            raise CorporateActionError("Candle has invalid OHLC relationships")
+        if "volume" in item:
+            volume_value = item["volume"]
+            if isinstance(volume_value, bool) or not isinstance(volume_value, int) or volume_value < 0:
+                raise CorporateActionError("Candle volume must be a non-negative integer")
         exchange = str(item.get("exchange") or "").upper()
         symbol = str(item.get("symbol") or "").upper()
         isin = str(item.get("isin") or "").upper()
@@ -90,15 +104,9 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
                 raise CorporateActionError("Corporate action already applied: %s" % event["event_id"])
             factor = event["price_factor"]
             for field in ("open", "high", "low", "close"):
-                value = float(item[field])
-                if not math.isfinite(value) or value <= 0:
-                    raise CorporateActionError("Candle %s must be positive and finite" % field)
-                item[field] = round(value * factor, 10)
+                item[field] = round(item[field] * factor, 10)
             if "volume" in item:
-                volume = float(item["volume"])
-                if not math.isfinite(volume) or volume < 0:
-                    raise CorporateActionError("Candle volume must be finite and non-negative")
-                item["volume"] = int(round(volume / factor))
+                item["volume"] = int(round(item["volume"] / factor))
             applied.append(event["event_id"])
         if applied:
             item["corporate_action_adjustments"] = list(item.get("corporate_action_adjustments", [])) + applied
