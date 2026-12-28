@@ -215,3 +215,11 @@ been copied and hashed locally, and the events have not been reconciled to
 month-end snapshots; consequently every row remains explicitly not ready for
 the builder. For the underlying filing references, see the
 `Identity_Source_URL` column in the review queue.
+
+The queue status remains conservative: the NSE filings identify the symbols
+and ISINs, but some identity filings post-date the index effective date.
+Those records are therefore marked
+`NSE_FILING_MATCH_FOUND_EFFECTIVE_DATE_CROSSCHECK_PENDING`, not fully
+verified membership evidence. Before promoting an event, obtain an identity
+record covering the relevant effective date or corroborate the unchanged
+security identity across the period.
