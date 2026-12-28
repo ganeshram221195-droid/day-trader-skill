@@ -67,6 +67,48 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
         self.assertIs(result["live_trading_enabled"], False)
         self.assertEqual(result["source"]["retrieval"]["request_count"], 3)
 
+    def test_fetches_verified_ticker_rename_as_same_isin_history(self):
+        data = {
+            "schema_version": 1,
+            "exchange": "NSE",
+            "instruments": [
+                {
+                    "symbol": "OLD", "isin": "INE000A01011",
+                    "instrument_key": "NSE_EQ|INE000A01011",
+                    "source_url": "https://example.com/old-security-identity",
+                    "effective_from": "2025-01-01", "effective_to": "2025-06-30",
+                    "verified": True,
+                },
+                {
+                    "symbol": "NEW", "isin": "INE000A01011",
+                    "instrument_key": "NSE_EQ|INE000A01011",
+                    "source_url": "https://example.com/new-security-identity",
+                    "effective_from": "2025-07-01", "effective_to": "2025-12-31",
+                    "verified": True,
+                },
+            ],
+        }
+
+        def fake_fetch(key, exchange, start, end, interval, token):
+            return [{
+                "timestamp": start + "T09:15:00+05:30",
+                "open": 100, "high": 101, "low": 99, "close": 100,
+                "volume": 500, "instrument_key": key, "exchange": exchange,
+            }]
+
+        result = module.fetch_dataset(
+            data, b"rename-manifest", "NSE", "2025-06-30", "2025-07-01",
+            interval=5, sleep_seconds=0, fetcher=fake_fetch,
+        )
+        self.assertEqual(
+            [(row["symbol"], row["isin"]) for row in result["candles"]],
+            [("OLD", "INE000A01011"), ("NEW", "INE000A01011")],
+        )
+        self.assertEqual(
+            [row["timestamp"][:10] for row in result["candles"]],
+            ["2025-06-30", "2025-07-01"],
+        )
+
     def test_refuses_before_january_2022(self):
         with self.assertRaisesRegex(module.HistoricalFetchError, "January 2022"):
             module.fetch_dataset(manifest(), b"x", "NSE", "2021-12-01", "2022-01-31",
