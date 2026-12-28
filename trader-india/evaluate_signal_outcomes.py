@@ -60,6 +60,7 @@ def load_candle_dataset(path):
     if not isinstance(rows, list):
         raise OutcomeError("Candle dataset must be a JSON array or an object with a candles array")
     parsed = []
+    seen_candles = set()
     for index, raw in enumerate(rows):
         if not isinstance(raw, dict):
             raise OutcomeError("Candle %s must be an object" % index)
@@ -68,6 +69,11 @@ def load_candle_dataset(path):
         symbol = str(raw.get("symbol") or "").upper()
         if exchange not in ("NSE", "BSE") or not symbol:
             raise OutcomeError("Every candle requires NSE/BSE exchange and symbol")
+        identity = (exchange, symbol, stamp)
+        if identity in seen_candles:
+            raise OutcomeError("Duplicate candle timestamp for %s:%s: %s" % (
+                exchange, symbol, stamp.isoformat()))
+        seen_candles.add(identity)
         try:
             o, h, low, close = [float(raw[key]) for key in ("open", "high", "low", "close")]
             volume = int(raw.get("volume", 0))
