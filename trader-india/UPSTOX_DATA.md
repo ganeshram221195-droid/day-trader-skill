@@ -291,3 +291,39 @@ exchange-specific closed dates and exact timing metadata for special sessions.
 The current-year Upstox holiday response is not a substitute for historical
 holiday archives. The ORB backtester excludes special sessions until their
 date-specific candle grid and close rules have dedicated tests.
+
+
+## Point-in-time universe and survivorship-bias control
+
+The default registry is a current snapshot. A historical backtest without a verified point-in-time membership archive is explicitly labelled as exposed to survivorship and index-reconstitution bias.
+
+The runner accepts an optional --universe JSON file using schema version 1. The file must declare the universe name, exchange, inclusive coverage dates, a verified coverage assertion and an HTTPS source URL. Each membership row must include exchange, symbol, ISIN, verified Upstox instrument key, inclusive effective dates, a verified flag and its own HTTPS source URL. Membership records are not generated from today's constituents. Do not mark coverage or records verified unless the complete historical constituent archive has been checked against authoritative source material.
+
+Example structure (placeholder values only; not a real constituent record):
+
+```json
+{
+  "schema_version": 1,
+  "universe_name": "NIFTY 50",
+  "exchange": "NSE",
+  "coverage_from": "YYYY-MM-DD",
+  "coverage_to": "YYYY-MM-DD",
+  "coverage_verified": true,
+  "coverage_source": "https://www.niftyindices.com/reports/historical-data",
+  "memberships": [{
+    "exchange": "NSE",
+    "symbol": "SYMBOL",
+    "isin": "ISIN",
+    "instrument_key": "NSE_EQ|VERIFIED_IDENTIFIER",
+    "instrument_key_verified": true,
+    "effective_from": "YYYY-MM-DD",
+    "effective_to": "YYYY-MM-DD",
+    "verified": true,
+    "source": "https://official-source.example/record"
+  }]
+}
+```
+
+Run with --universe path/to/verified-memberships.json. The requested backtest dates must be fully within the declared coverage. The validator rejects unverified records, wrong exchange keys, malformed dates, overlapping identity intervals and coverage gaps at the document boundary. Candles are excluded outside each symbol's effective membership dates. Each historical member still needs a separately verified rupee tick size in instrument_tick_sizes or a matching registry entry.
+
+Important limitations: the coverage flag is an operator assertion, not independent proof that the archive is complete. Current Upstox instrument keys may not resolve delisted or renamed securities; ticker reuse and instrument-key changes require identity-specific historical handling. The current runner fails closed when a ticker has multiple instrument identities in the requested period rather than pretending a single key is valid for all dates. Point-in-time membership alone does not solve missing delisted price history, corporate-action adjustment, IPO availability, liquidity filters or survivorship in the underlying price database.
