@@ -47,26 +47,34 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
         raise upstox.UpstoxDataError("Instrument registry must be a JSON array")
     selected, seen = [], set()
     tick_sizes = config.get("instrument_tick_sizes") or {}
-    for row in registry:
-        if not isinstance(row, dict) or str(row.get("exchange", "")).upper() != exchange:
-            continue
+    if not isinstance(tick_sizes, dict):
+        raise upstox.UpstoxDataError("instrument_tick_sizes must be a JSON object")
+    exchange_rows = [row for row in registry
+                     if isinstance(row, dict) and str(row.get("exchange", "")).upper() == exchange]
+    if not exchange_rows:
+        raise upstox.UpstoxDataError("Instrument registry contains no %s rows" % exchange)
+    for row in exchange_rows:
         symbol = str(row.get("symbol") or "").upper()
-        if not symbol or not row.get("instrument_key") or row.get("instrument_key_verified") is not True:
-            continue
+        if not symbol:
+            raise upstox.UpstoxDataError("%s registry row is missing its symbol" % exchange)
         identity = (exchange, symbol)
         if identity in seen:
             raise upstox.UpstoxDataError("Duplicate registry symbol: %s" % symbol)
         seen.add(identity)
+        if not row.get("instrument_key") or row.get("instrument_key_verified") is not True:
+            raise upstox.UpstoxDataError("Unverified or missing instrument key for %s:%s" % identity)
         key = upstox._instrument_key(row["instrument_key"], exchange)
-        tick = row.get("tick_size") or tick_sizes.get("%s:%s" % identity)
+        tick_value = row.get("tick_size")
+        if tick_value is None:
+            tick_value = tick_sizes.get("%s:%s" % identity)
         try:
-            tick = float(tick)
+            tick = float(tick_value)
         except (TypeError, ValueError):
             raise upstox.UpstoxDataError(
                 "Missing verified rupee tick size for %s:%s; configure instrument_tick_sizes" % identity
             )
-        if tick <= 0:
-            raise upstox.UpstoxDataError("Tick size must be positive for %s:%s" % identity)
+        if not __import__("math").isfinite(tick) or tick <= 0:
+            raise upstox.UpstoxDataError("Tick size must be finite and positive for %s:%s" % identity)
         selected.append({"exchange": exchange, "symbol": symbol, "instrument_key": key, "tick_size": tick})
     if limit is not None:
         selected = selected[:limit]
