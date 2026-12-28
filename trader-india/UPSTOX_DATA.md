@@ -520,3 +520,47 @@ date-bounded dataset before passing it to `backtest_imported_prices.py`.
 Slicing does not validate price coverage, repair gaps, adjust corporate
 actions, or certify source/licensing. Use a single-year slice and a matching
 calendar for the current offline ORB replay.
+
+
+## Private-use historical candle downloader
+
+A read-only downloader is now available at
+`fetch_upstox_historical_prices.py`. It retrieves only verified
+NSE_EQ/BSE_EQ instrument keys, splits the requested date range into calendar
+month requests, waits between requests, and writes the canonical imported
+OHLCV dataset schema. It has no order endpoints.
+
+Prepare a manifest from authoritative security identity evidence using
+`templates/upstox-instrument-manifest.example.json`. Do not set
+`verified=true` until the symbol, ISIN, key and effective-date interval have
+been independently checked. The downloader rejects overlapping identity
+periods for a symbol and records the manifest SHA-256.
+
+Example (after replacing the manifest with verified entries and setting the
+Analytics Token only in the local environment):
+
+```bash
+export UPSTOX_ANALYTICS_TOKEN="your-token"
+python3 trader-india/fetch_upstox_historical_prices.py \
+  --manifest trader-india/upstox-instrument-manifest.json \
+  --exchange NSE --from-date 2022-01-01 --to-date 2026-12-28 \
+  --interval 5 --sleep-seconds 1 --confirm-private-use \
+  --out trader-india/upstox-history.json
+```
+
+The downloader defaults to a one-second delay between requests and stops on
+provider errors rather than retrying aggressively. The API documents minute
+history from January 2022 and a one-month maximum request window for 1–15
+minute candles. A verified current instrument key is required; this does not
+guarantee that delisted cash-equity keys remain retrievable.
+
+The output deliberately sets `price_adjustment_status=UNKNOWN`: Upstox's
+historical candle documentation describes OHLCV fields but does not establish
+whether the series is adjusted for splits, bonuses, dividends or other
+corporate actions. The output therefore cannot pass the offline backtest's
+adjustment gate until provider treatment is independently verified.
+
+Upstox's API Usage Policy permits local storage and backtesting only for the
+account holder's own private use and prohibits display to other users or
+redistribution. The CLI requires `--confirm-private-use`; do not use this
+feed in a public or multi-user application. Never commit the Analytics Token.
