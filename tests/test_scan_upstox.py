@@ -14,17 +14,30 @@ spec.loader.exec_module(scanner)
 class UpstoxScannerTests(unittest.TestCase):
     def test_registry_keeps_exchange_specific_keys(self):
         rows = [
-            {"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.01},
-            {"exchange": "BSE", "symbol": "500001", "instrument_key": "BSE_EQ|INE123A01016"},
+            {"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True, "tick_size": 0.01},
+            {"exchange": "BSE", "symbol": "500001", "instrument_key": "BSE_EQ|INE123A01016", "instrument_key_verified": True},
         ]
         loaded = scanner.load_registry_from_rows(rows, ("NSE", "BSE"))
         self.assertEqual(len(loaded), 2)
         self.assertEqual(loaded[0]["tick_size"], 0.01)
 
     def test_rejects_mismatched_exchange_key(self):
-        rows = [{"exchange": "BSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016"}]
+        rows = [{"exchange": "BSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True}]
         with self.assertRaises(scanner.upstox.UpstoxDataError):
             scanner.load_registry_from_rows(rows, ("BSE",))
+
+
+    def test_rejects_unverified_key_even_when_format_looks_valid(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA",
+                 "instrument_key": "NSE_EQ|INE123A01016",
+                 "instrument_key_verified": False}]
+        with self.assertRaises(scanner.upstox.UpstoxDataError):
+            scanner.load_registry_from_rows(rows, ("NSE",))
+
+    def test_rejects_selected_exchange_row_missing_key(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key_verified": False}]
+        with self.assertRaises(scanner.upstox.UpstoxDataError):
+            scanner.load_registry_from_rows(rows, ("NSE",))
 
     def test_orb_requires_five_minute_bars(self):
         with self.assertRaises(scanner.upstox.UpstoxDataError):
@@ -68,7 +81,7 @@ class UpstoxScannerTests(unittest.TestCase):
     def test_daily_risk_gate_blocks_ready_orb_plan(self):
         rows = [{
             "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
-            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05,
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True, "tick_size": 0.05,
         }]
         signal = {
             "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
