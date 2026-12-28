@@ -1,0 +1,114 @@
+import copy
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "backtest_imported_prices", ROOT / "trader-india" / "backtest_imported_prices.py"
+)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+class ImportedPriceBacktestTests(unittest.TestCase):
+    def setUp(self):
+        self.universe = {
+            "schema_version": 1, "universe_name": "TEST INDEX", "exchange": "NSE",
+            "coverage_from": "2026-01-01", "coverage_to": "2026-12-31",
+            "coverage_verified": True, "coverage_source": "https://example.com/universe",
+            "memberships": [{
+                "exchange": "NSE", "symbol": "AAA", "isin": "INE000A01011",
+                "instrument_key": None, "instrument_key_verified": False,
+                "effective_from": "2026-01-01", "effective_to": "2026-12-31",
+                "verified": True, "source": "https://example.com/member"
+            }]
+        }
+        self.dataset = {
+            "schema_version": 1, "dataset_type": "HISTORICAL_CASH_EQUITY_OHLCV",
+            "provider": "Test Vendor", "interval_minutes": 5,
+            "price_adjustment_status": "ADJUSTED_VERIFIED",
+            "source": {"file_name": "prices.csv", "sha256": "a" * 64},
+            "candles": [{
+                "timestamp": "2026-01-05T09:15:00+05:30", "exchange": "NSE",
+                "symbol": "AAA", "isin": "INE000A01011",
+                "open": 100, "high": 101, "low": 99, "close": 100, "volume": 1000
+            }],
+            "identity_validation": {"status": "PASSED"}
+        }
+        self.config = {
+            "paper": True, "live_trading_enabled": False, "capital_inr": 25000,
+            "risk_limits": {"max_loss_per_trade_inr": 250, "max_daily_loss_inr": 500,
+                            "max_trades_per_day": 2, "max_position_value_inr": 25000},
+            "trade_plan_cost_estimates": {"estimated_round_trip_cost_inr": 65,
+                                          "slippage_per_share_inr": 0.05},
+            "instrument_tick_sizes": {"NSE:AAA": 0.05},
+            "corporate_actions_adjustment": {"enabled": False}
+        }
+        self.calendar = {
+            "schema_version": 1, "year": 2026,
+            "exchanges": {"NSE": {"closed_dates": [], "special_sessions": []},
+                          "BSE": {"closed_dates": [], "special_sessions": []}}
+        }
+
+    def run_it(self, **updates):
+        args = dict(dataset=self.dataset, universe=self.universe, config=self.config,
+                    calendar_doc=self.calendar, from_date="2026-01-01",
+                    to_date="2026-01-31", split_date="2026-01-15")
+        args.update(updates)
+        return module.run_imported_backtest(**args)
+
+    def test_refuses_dataset_without_identity_gate(self):
+        data = copy.deepcopy(self.dataset)
+        data.pop("identity_validation")
+        with self.assertRaisesRegex(module.ImportedBacktestError, "must first pass"):
+            self.run_it(dataset=data)
+
+    def test_revalidates_identity_instead_of_trusting_flag(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["isin"] = "INE999Z01011"
+        with self.assertRaisesRegex(module.ImportedBacktestError, "identity revalidation failed"):
+            self.run_it(dataset=data)
+
+    def test_refuses_unknown_adjustment_status(self):
+        data = copy.deepcopy(self.dataset)
+        data["price_adjustment_status"] = "UNKNOWN"
+        with self.assertRaisesRegex(module.ImportedBacktestError, "UNKNOWN"):
+            self.run_it(dataset=data)
+
+    def test_refuses_config_over_project_risk_limits(self):
+        config = copy.deepcopy(self.config)
+        config["risk_limits"]["max_loss_per_trade_inr"] = 251
+        with self.assertRaisesRegex(module.ImportedBacktestError, "exceeds project limits"):
+            self.run_it(config=config)
+
+    def test_refuses_missing_verified_tick_size(self):
+        config = copy.deepcopy(self.config)
+        config["instrument_tick_sizes"] = {}
+        with self.assertRaisesRegex(module.ImportedBacktestError, "verified rupee tick"):
+            self.run_it(config=config)
+
+    def test_refuses_dataset_outside_requested_range(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["timestamp"] = "2026-02-02T09:15:00+05:30"
+        with self.assertRaisesRegex(module.ImportedBacktestError, "outside requested date range"):
+            self.run_it(dataset=data)
+
+    def test_refuses_calendar_from_wrong_year(self):
+        calendar = copy.deepcopy(self.calendar)
+        calendar["year"] = 2025
+        with self.assertRaisesRegex(module.ImportedBacktestError, "matching the requested period"):
+            self.run_it(calendar_doc=calendar)
+
+    def test_returns_paper_only_report_with_evidence_caveats(self):
+        report = self.run_it()
+        self.assertIs(report["paper"], True)
+        self.assertIs(report["live_trading_enabled"], False)
+        self.assertFalse(report["price_history_completeness_verified"])
+        self.assertTrue(report["survivorship_bias_possible"])
+        self.assertEqual(report["research_evidence_status"],
+                         "INCOMPLETE_PRICE_HISTORY_AND_SURVIVORSHIP_EVIDENCE")
+
+
+if __name__ == "__main__":
+    unittest.main()
