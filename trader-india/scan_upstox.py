@@ -30,11 +30,18 @@ def load_registry_from_rows(rows, exchanges):
         raise upstox.UpstoxDataError("Instrument registry must be a JSON array")
     checked, seen = [], set()
     for row in rows:
-        if row.get("exchange") not in exchanges or not row.get("instrument_key"):
+        if not isinstance(row, dict):
+            raise upstox.UpstoxDataError("Instrument registry contains a malformed row")
+        exchange = str(row.get("exchange") or "").upper()
+        if exchange not in exchanges:
             continue
-        exchange = str(row["exchange"]).upper()
+        symbol = str(row.get("symbol") or "").strip().upper()
+        if not symbol:
+            raise upstox.UpstoxDataError("%s registry row is missing its symbol" % exchange)
+        if row.get("instrument_key_verified") is not True or not row.get("instrument_key"):
+            raise upstox.UpstoxDataError("Unverified or missing instrument key for %s:%s" % (exchange, symbol))
         key = upstox._instrument_key(row["instrument_key"], exchange)
-        identity = (exchange, str(row.get("symbol") or "").upper())
+        identity = (exchange, symbol)
         if identity in seen:
             raise upstox.UpstoxDataError("Duplicate listing in registry: %s:%s" % identity)
         seen.add(identity)
