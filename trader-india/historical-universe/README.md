@@ -44,3 +44,36 @@ For a reproducible month-end collection, use the historical-data portal's
 download URL returned by the official site. Direct filename patterns found in
 community posts are discovery hints only; they are not proof that a file
 exists, is official, or covers the requested index/month.
+
+## Current review checkpoint: February–March 2025
+
+The February and March 2025 NIFTY 50 monthly source archives have been inspected
+and their uploaded-byte SHA-256 hashes, sizes, PDF hashes and 50-member counts
+are recorded in `evidence/nse-monthly-archive-source-register.csv`. The
+February-to-March transition is cross-checked against the NSE index-change
+release and effective-date circular, with a secondary SEBI constituent-table
+cross-check recorded in `evidence/sebi-crosscheck-source-register.csv`.
+
+The four transition rows in `review-queue/nifty50-candidate-events.csv`
+currently represent the two removals (BPCL, BRITANNIA) and two additions
+(JIOFIN, ZOMATO), effective 2025-03-28. Their symbol/ISIN identities and
+effective date have been cross-checked against official NSE/issuer records.
+This is a reviewed candidate transition, **not yet a buildable archive**:
+the original evidence uploads remain outside the repository, the SEBI PDFs
+have not been downloaded and hashed locally, and the normalized monthly
+snapshot CSVs plus local evidence-file references have not yet been prepared.
+Do not set any archive coverage or membership verification flag to true on
+the strength of these review notes alone.
+
+ZOMATO is the historical symbol for the March 2025 membership record. Any
+later symbol rename (including the later ETERNAL name) must be represented as
+a separately sourced, effective-dated RENAME event with the same ISIN; do not
+rewrite the 2025 historical snapshot to the current symbol.
+
+The current source register intentionally says
+`USER_UPLOAD_VERIFIED_NOT_COMMITTED`: uploaded source bytes were checked in
+the working session, but originals are not committed to Git. Preserve the
+originals in the private evidence workspace unless redistribution rights are
+confirmed. A source URL, a hash recorded in a register, and a reviewed web
+page are not substitutes for the local evidence files required by the builder.
+
