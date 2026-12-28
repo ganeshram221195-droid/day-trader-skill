@@ -129,6 +129,36 @@ class UpstoxScannerTests(unittest.TestCase):
             )
         self.assertEqual(report["results"][0]["trade_plan"]["status"], "PLAN_READY")
 
+
+    def test_optional_journal_records_complete_orb_scan(self):
+        report = {
+            "strategy": "orb", "paper": True, "live_trading_enabled": False,
+            "interval_minutes": 5, "errors": [],
+            "results": [{
+                "exchange": "NSE", "symbol": "AAA", "status": "TRIGGERED",
+                "latest_bar": {"timestamp": "2026-12-28T09:35:00+05:30"},
+                "signal_check": {"status": "TRIGGERED",
+                    "opening_range_high": 102, "opening_range_low": 98,
+                    "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103}},
+            }],
+        }
+        import tempfile
+        import pathlib
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "signals.jsonl"
+            result = scanner.journal_scan_report(report, path)
+            self.assertEqual(result["new_records"], 1)
+            self.assertTrue(path.exists())
+
+    def test_optional_journal_rejects_partial_scan(self):
+        report = {"strategy": "orb", "errors": [{"symbol": "AAA"}]}
+        with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "partial-universe"):
+            scanner.journal_scan_report(report, "unused.jsonl")
+
+    def test_optional_journal_rejects_non_orb_scan(self):
+        with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "only be used"):
+            scanner.journal_scan_report({"strategy": "data", "errors": []}, "unused.jsonl")
+
     def test_config_rejects_live_trading_flag(self):
         import json
         import tempfile
