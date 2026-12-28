@@ -45,3 +45,29 @@ cost and slippage values in the example config are provisional assumptions,
 not broker quotes. Split historical data chronologically into development and
 untouched out-of-sample periods; do not tune parameters on the test period.
 Review paper-trading results before considering any real-money use.
+
+## Upstox historical-data runner
+
+The optional `backtest_upstox.py` runner fetches 5-minute historical candles
+using the read-only Upstox Analytics Token and runs a chronological split:
+
+```bash
+export UPSTOX_ANALYTICS_TOKEN="..."
+python3 trader-india/backtest_upstox.py \
+  --from-date 2026-07-01 --to-date 2026-12-26 \
+  --split-date 2026-10-31 --out reports/orb-validation.json
+```
+
+The split date is the final development date; later dates form the untouched
+out-of-sample period. Upstox requests are batched into calendar-month chunks
+and paced between requests. Any failed request aborts the report rather than
+silently presenting partial-universe results. Use `--limit` only for a
+deliberately smaller research run.
+
+The runner requires verified instrument keys and a separately verified rupee
+tick size for every selected symbol. Add tick sizes to
+`instrument_tick_sizes` using keys such as `NSE:RELIANCE`; native Upstox
+tick-size values are not assumed to be rupees. It applies the configured
+portfolio-wide daily trade cap and daily loss cap in deterministic
+exchange/symbol order. The daily loss cap is evaluated from completed
+simulated trades; it does not model intraday mark-to-market exposure.
