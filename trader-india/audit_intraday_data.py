@@ -59,11 +59,15 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         symbol = str(raw.get("symbol") or "").upper()
         if exchange not in ("NSE", "BSE") or not symbol:
             raise DataAuditError("Every candle needs NSE/BSE exchange and symbol")
+        isin = str(raw.get("isin") or "").strip().upper()
         local_stamp = stamp.astimezone(IST)
-        grouped[(exchange, symbol, local_stamp.date())].append((local_stamp, volume))
+        # A ticker can be reused by a different security. Keep those
+        # histories separate whenever an ISIN is supplied; legacy datasets
+        # without ISIN remain grouped by symbol.
+        grouped[(exchange, symbol, isin, local_stamp.date())].append((local_stamp, volume))
 
     sessions = []
-    for (exchange, symbol, day), records in sorted(grouped.items()):
+    for (exchange, symbol, isin, day), records in sorted(grouped.items()):
         try:
             exclusion = market_calendar.exclusion_reason(calendar, exchange, day)
         except market_calendar.MarketCalendarError as exc:
@@ -92,12 +96,15 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
             stamp += delta
         missing = [stamp.isoformat() for stamp in expected if stamp not in observed]
         zero_volume = [stamp.isoformat() for stamp, volume in observed.items() if volume == 0]
-        sessions.append({
+        session_report = {
             "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
             "expected_intervals": len(expected), "observed_intervals": len(observed),
             "missing_interval_count": len(missing), "missing_timestamps": missing,
             "zero_volume_count": len(zero_volume), "zero_volume_timestamps": sorted(zero_volume),
-        })
+        }
+        if isin:
+            session_report["isin"] = isin
+        sessions.append(session_report)
     return {
         "schema_version": 1,
         "provider": dataset.get("provider", "unknown"),
