@@ -122,3 +122,67 @@ All tools remain offline research / paper-only. No broker order placement,
 modification or cancellation is implemented. Existing capital and risk limits
 remain in force. Even a clean import or backtest does not establish future
 profitability, complete historical coverage or absence of survivorship bias.
+
+
+## Effective-dated index-change evidence
+
+Use the official NSE Indices press-release archive in addition to monthly
+snapshots:
+
+- Press-release archive: https://www.niftyindices.com/press-release
+- Year-filtered archive example:
+  https://www.niftyindices.com/press-release?date=2026
+- Index reconstitution calendar:
+  https://www.niftyindices.com/resources/index-rebalancing-schedule
+- Equity index methodology:
+  https://www.niftyindices.com/Methodology/Method_NIFTY_Equity_Indices.pdf
+
+The current calendar says NIFTY 50 ordinary reviews are semi-annual, with
+changes effective on the last working day of March and September. The
+methodology describes the review data windows and also allows additional
+reconstitution for events such as merger, demerger, delisting, capital
+restructuring or suspension. Therefore, do not generate events by assuming
+only two changes per year: inspect the press-release archive for exceptional
+changes too.
+
+For each candidate release:
+- Save the original PDF unchanged in the evidence directory.
+- Record the archive publication date separately from the effective date.
+- Record the exact index name and whether it is an addition, deletion,
+  replacement, rename, or a non-membership corporate-action notice.
+- Use the stated effective date (including the stated close-of-day convention)
+  to populate `Effective_Date`; do not use the PDF publication date.
+- Parse only the NIFTY 50 section. A release may list changes for many other
+  indices; events for NIFTY 500 or another index must not enter this archive.
+- Preserve the source URL and evidence filename on every event row.
+- If the PDF names a company but omits a ticker or ISIN, resolve identity only
+  with a separate authoritative security-identity source and retain that
+  evidence. Do not infer ISIN from a company name.
+- A ticker rename is a `RENAME` only when the same security identity is
+  evidenced. A merger, demerger or replacement involving different ISINs
+  must be modelled as the appropriate `REMOVE` and `ADD` events.
+
+Official examples demonstrate why publication and effective dates must be
+separate: the February 23, 2026 release states that changes in its listed
+indices would take effect March 30, 2026 (close of March 27). It also says
+there was no NIFTY 50 replacement in that particular review. Do not create
+NIFTY 50 change rows from a release that only changes other indices.
+
+### Archive coverage and limitations
+
+The official monthly reports page exposes both "Indices Market
+Capitalisation & Weightage" and "Market Capitalisation, Weightage, Beta"
+archives. The official historical-data page separately offers historical
+index values and archives of daily/monthly reports; historical index OHLC
+is not constituent membership.
+
+The official press-release archive is searchable and year-filtered in its web
+interface. The page may paginate or load records dynamically. A manual or
+browser-assisted archive collection must record which years/pages were
+reviewed and the last result date. Absence of a search result is not evidence
+that no exceptional index event occurred.
+
+No official consolidated point-in-time NIFTY 50 membership file has yet been
+downloaded into this repository. The builder still requires manually
+normalized monthly snapshots and effective-dated event rows, each linked to
+original source evidence. The repository's archive remains unpopulated.
