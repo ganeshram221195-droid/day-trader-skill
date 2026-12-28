@@ -54,6 +54,15 @@ current Nifty 50 constituents and applied to earlier years creates
 survivorship and index-reconstitution bias; historical index membership is
 not reconstructed by this runner.
 
+The ORB engine currently assumes the regular NSE session grid of 09:15 to
+15:30 IST and requires the final 15:25 five-minute candle for a session-close
+exit. Special, Muhurat, weekend, and shortened sessions are not calendar-aware
+and must be excluded from research until their date-specific session timings
+are applied. Upstox exposes date-specific market holidays and exchange timings,
+including special timing categories, but this backtester does not yet consume
+those endpoints. Zero-volume candles are accepted by the collector and
+backtester; their provider semantics have not been independently verified.
+
 This module is a deterministic historical simulation, not a live scanner,
 broker integration, or profitability claim. It does not place, modify or
 cancel orders. Input candles must be complete and correctly adjusted for the
