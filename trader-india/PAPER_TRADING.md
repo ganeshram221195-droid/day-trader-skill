@@ -85,9 +85,10 @@ standalone command below to import a previously saved complete report:
 
 The journal records timestamped ORB observations, including triggered and
 no-breakout results, opening-range levels and any generated trade-plan status.
-Repeated scans of the same symbol, candle and status are deduplicated. It
-accepts only paper reports with live trading disabled and does not place,
-modify or cancel orders.
+Repeated scans of the same symbol, candle and status are deduplicated. The
+journal result reports true duplicate observations separately from records
+skipped because a candle timestamp was unavailable. It accepts only paper
+reports with live trading disabled and does not place, modify or cancel orders.
 
 The default journal path is `trader-india/signal_journal.jsonl`; it is local
 state and is ignored by Git. Back it up privately if you want to retain the
