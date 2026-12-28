@@ -130,6 +130,36 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(result["trades"], [])
         self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_INTRADAY_DATA")
 
+    def test_market_holiday_bars_are_excluded_from_performance(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        calendar = {"year": 2026, "exchanges": {
+            "NSE": {"closed_dates": {"2026-12-28"}, "special_sessions": {}},
+            "BSE": {"closed_dates": set(), "special_sessions": {}},
+        }}
+        result = self.run_bt(bars, session_calendar=calendar)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["metrics"]["trade_count"], 0)
+        self.assertEqual(result["skipped"][0]["reason"], "MARKET_HOLIDAY")
+
+    def test_special_session_bars_are_excluded_until_session_model_is_supported(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        calendar = {"year": 2026, "exchanges": {
+            "NSE": {"closed_dates": set(), "special_sessions": {
+                "2026-12-28": {"date": "2026-12-28", "description": "Special session",
+                               "start_time": "14:20", "end_time": "15:30"}}},
+            "BSE": {"closed_dates": set(), "special_sessions": {}},
+        }}
+        result = self.run_bt(bars, session_calendar=calendar)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "SPECIAL_SESSION_EXCLUDED")
+
+    def test_weekend_bars_are_excluded_without_calendar(self):
+        bars = [dict(row, timestamp=row["timestamp"].replace("2026-12-28", "2026-12-27"))
+                for row in session(candle("09:35:00", 103, 108, 102, 107))]
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "NON_TRADING_WEEKEND")
+
     def test_duplicate_candle_timestamps_are_rejected(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         bars.append(dict(bars[-1]))
