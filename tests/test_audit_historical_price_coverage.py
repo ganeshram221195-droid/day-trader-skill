@@ -77,7 +77,7 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
 
     def test_separates_out_of_membership_and_unknown_symbols(self):
         result = audit.audit_price_coverage(universe(), {"candles": [
-            candle(day="2026-02-02"), candle(symbol="ZZZ")
+            candle(symbol="BBB", day="2026-01-05", isin="INE000B01011", key=None), candle(symbol="ZZZ")
         ]})
         self.assertEqual(result["candles_outside_membership_intervals"], 1)
         self.assertEqual(result["candles_for_symbols_outside_archive"], 1)
