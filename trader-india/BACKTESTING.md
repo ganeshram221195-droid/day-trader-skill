@@ -44,10 +44,24 @@ intraday mark-to-market equity.
 
 Upstox's public V3 candle documentation does not specify whether historical
 OHLC prices are adjusted for splits, bonuses, dividends or other corporate
-actions. The adapter therefore treats adjustment status as UNKNOWN. Do not
-assume split-/bonus-adjusted data or rely on a backtest spanning a corporate
-action until the provider's treatment is confirmed or a separately validated
-adjustment process is applied.
+actions. The default adjustment status is UNKNOWN. The runner includes a
+disabled-by-default, verified split/bonus adjustment path; it refuses to
+apply adjustments unless the source is independently confirmed
+UNADJUSTED_VERIFIED and a validated event file is supplied. Dividend
+adjustments remain separate and are not applied to intraday OHLC.
+
+### Corporate-action adjustment
+
+The optional adjustment path is disabled in the example configuration.
+When provider treatment is verified as unadjusted, an operator can enable
+`corporate_actions_adjustment.enabled`, set
+`source_price_adjustment_status` to `UNADJUSTED_VERIFIED`, and supply a
+verified schema-version-1 event file using `--corporate-actions`. Factors
+represent post-action price / pre-action price. Historical OHLC is multiplied
+by the factor and volume by its reciprocal for candles strictly before the
+ex-date. The engine supports split and bonus events only; dividends are
+reported as not applied. Unknown or already-adjusted provider histories are
+rejected to prevent double adjustment. See UPSTOX_DATA.md for the event schema.
 
 The registry is a snapshot of the supplied universe. A registry built from
 current Nifty 50 constituents and applied to earlier years creates
