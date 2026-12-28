@@ -162,22 +162,30 @@ class UpstoxScannerTests(unittest.TestCase):
     def test_cli_wires_successful_orb_scan_to_signal_journal(self):
         import contextlib
         import io
+        import json
         import tempfile
-        from unittest.mock import patch
         report = {
             "strategy": "orb", "paper": True, "live_trading_enabled": False,
-            "results": [{"exchange": "NSE", "symbol": "AAA"}], "errors": [],
+            "interval_minutes": 5, "errors": [],
+            "results": [{
+                "exchange": "NSE", "symbol": "AAA", "status": "TRIGGERED",
+                "latest_bar": {"timestamp": "2026-12-28T09:35:00+05:30"},
+                "signal_check": {
+                    "status": "TRIGGERED", "opening_range_high": 102,
+                    "opening_range_low": 98,
+                    "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103},
+                },
+            }],
         }
         with tempfile.TemporaryDirectory() as folder:
             journal_path = str(pathlib.Path(folder) / "signals.jsonl")
             stdout = io.StringIO()
-            with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \
-                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \
-                 patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \
-                 patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \
-                 patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \
-                 patch.object(scanner, "run_scan", return_value=report), \
-                 patch.object(scanner, "journal_scan_report", return_value={"new_records": 1}) as journal, \
+            with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \\
+                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \\
+                 patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \\
+                 patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \\
+                 patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \\
+                 patch.object(scanner, "run_scan", return_value=report), \\
                  contextlib.redirect_stdout(stdout):
                 status = scanner.main([
                     "--registry", "unused.json", "--config", "unused.json",
@@ -185,8 +193,42 @@ class UpstoxScannerTests(unittest.TestCase):
                     "--journal", journal_path,
                 ])
             self.assertEqual(status, 0)
-            journal.assert_called_once_with(report, journal_path)
-            self.assertEqual(__import__("json").loads(stdout.getvalue())["signal_journal"]["new_records"], 1)
+            records = [json.loads(line) for line in pathlib.Path(journal_path).read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["symbol"], "AAA")
+            self.assertEqual(json.loads(stdout.getvalue())["signal_journal"]["new_records"], 1)
+
+    def test_cli_refuses_to_journal_partial_scan(self):
+        import contextlib
+        import io
+        import tempfile
+        report = {
+            "strategy": "orb", "paper": True, "live_trading_enabled": False,
+            "interval_minutes": 5, "errors": [{"symbol": "BBB", "error": "provider timeout"}],
+            "results": [{
+                "exchange": "NSE", "symbol": "AAA", "status": "TRIGGERED",
+                "latest_bar": {"timestamp": "2026-12-28T09:35:00+05:30"},
+                "signal_check": {"status": "TRIGGERED", "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103}},
+            }],
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            journal_path = str(pathlib.Path(folder) / "signals.jsonl")
+            stderr = io.StringIO()
+            with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \\
+                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \\
+                 patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \\
+                 patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \\
+                 patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \\
+                 patch.object(scanner, "run_scan", return_value=report), \\
+                 contextlib.redirect_stderr(stderr):
+                status = scanner.main([
+                    "--registry", "unused.json", "--config", "unused.json",
+                    "--exchange", "NSE", "--strategy", "orb",
+                    "--journal", journal_path,
+                ])
+            self.assertEqual(status, 1)
+            self.assertIn("partial-universe", stderr.getvalue())
+            self.assertFalse(pathlib.Path(journal_path).exists())
 
     def test_cli_refuses_to_journal_limited_universe_scan(self):
         import contextlib
