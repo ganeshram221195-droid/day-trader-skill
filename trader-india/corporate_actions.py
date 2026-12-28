@@ -36,8 +36,10 @@ def validate_actions(document):
             raise CorporateActionError("Every event needs event_id, NSE/BSE exchange and symbol")
         if action_type not in ("SPLIT", "BONUS"):
             raise CorporateActionError("Only SPLIT and BONUS events are supported for OHLC adjustment")
-        if not math.isfinite(factor) or not 0 < factor < 1:
-            raise CorporateActionError("price_factor must be finite and between 0 and 1")
+        if not math.isfinite(factor) or factor <= 0 or factor == 1:
+            raise CorporateActionError("price_factor must be positive, finite and different from 1")
+        if action_type == "BONUS" and factor >= 1:
+            raise CorporateActionError("BONUS price_factor must be below 1")
         if event.get("verified") is not True or not str(event.get("source") or "").strip():
             raise CorporateActionError("Every event must be verified and identify its source")
         if event_id in seen:
