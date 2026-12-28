@@ -94,6 +94,28 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["expected_final_candle_timestamp"],
                          "2026-12-28T15:25:00+05:30")
 
+    def test_session_close_is_rejected_when_an_intraday_candle_is_missing(self):
+        rows = [bar("09:35:00", 105, 102, 104),
+                bar("09:45:00", 106, 102, 105),
+                bar("15:25:00", 106, 102, 105)]
+        result = outcomes.evaluate_signal(signal(), rows, { "NSE:AAA": 0.05 },
+                                          interval_minutes=5)
+        self.assertEqual(result["outcome_status"], "INCOMPLETE_SESSION_DATA")
+        self.assertEqual(result["reason"], "MISSING_OR_MISALIGNED_INTRADAY_CANDLE")
+        self.assertEqual(result["expected_candle_timestamp"],
+                         "2026-12-28T09:40:00+05:30")
+        self.assertEqual(result["actual_candle_timestamp"],
+                         "2026-12-28T09:45:00+05:30")
+
+    def test_stop_outcome_is_rejected_when_a_prior_candle_is_missing(self):
+        rows = [bar("09:35:00", 105, 102, 104),
+                bar("09:45:00", 105, 97, 99),
+                bar("15:25:00", 106, 102, 105)]
+        result = outcomes.evaluate_signal(signal(), rows, { "NSE:AAA": 0.05 },
+                                          interval_minutes=5)
+        self.assertEqual(result["outcome_status"], "INCOMPLETE_SESSION_DATA")
+        self.assertEqual(result["reason"], "MISSING_OR_MISALIGNED_INTRADAY_CANDLE")
+
     def test_session_close_is_allowed_when_final_bar_is_present(self):
         rows = [bar("09:35:00", 105, 102, 104),
                 bar("15:25:00", 106, 102, 105)]
