@@ -484,3 +484,15 @@ A successful identity gate is not backtest approval: it explicitly keeps
 possible. Run the intraday gap auditor and price coverage audit as separate
 checks. A complete authoritative session calendar and independently verified
 corporate-action/source treatment are still required.
+
+
+## Historical data acquisition decision
+
+See [HISTORICAL_DATA_ACQUISITION.md](HISTORICAL_DATA_ACQUISITION.md) for the
+official-source findings, vendor questions, sample acceptance gates and
+acquisition sequence. In particular, NSE's published 1-minute/5-minute
+snapshot description is a real-time feed specification and must not be
+mistaken for proof of a multi-year historical 5-minute OHLCV archive. The
+historical/EOD page likewise does not, on its own, establish inactive-stock
+intraday retention. Obtain written product coverage, sample data and licence
+terms before relying on or purchasing a feed.
