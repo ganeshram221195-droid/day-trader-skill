@@ -165,7 +165,6 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0, interval_minut
         held_bars = [bar for bar in later
                      if bar["timestamp"] <= exit_bar["timestamp"]]
         expected_next = signal_time + datetime.timedelta(minutes=interval_minutes)
-        previous_time = None
         for bar in held_bars:
             actual_time = bar["timestamp"]
             if actual_time != expected_next:
@@ -175,7 +174,6 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0, interval_minut
                             actual_candle_timestamp=actual_time.isoformat(),
                             entry=entry, stop_loss=stop, target=target,
                             candles_after_signal=len(later))
-            previous_time = actual_time
             expected_next = actual_time + datetime.timedelta(minutes=interval_minutes)
     if exit_reason == "SESSION_CLOSE" and interval_minutes is not None:
         expected_last_start = datetime.datetime.combine(
