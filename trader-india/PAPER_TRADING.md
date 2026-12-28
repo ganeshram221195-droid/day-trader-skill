@@ -242,3 +242,15 @@ placement, modification or cancellation functionality.
 
 
 Analytics integrity checks reject duplicate or missing trade IDs, unsupported statuses, invalid open-trade risk, and closed trades without timezone-aware close timestamps matching their recorded trade date.
+
+## Verify the end-to-end paper workflow
+
+Run the deterministic integration tests for the complete simulated day:
+
+    python -m unittest tests.test_paper_trade_day_integration -v
+
+The test uses synthetic five-minute candles to generate an ORB signal, builds a
+risk-checked MANUAL_ONLY plan, records a simulated entry and exit in a temporary
+ledger, and verifies the read-only performance report. It also checks that an
+oversized actual fill and an entry beyond the daily trade-count limit are
+rejected. No broker credentials, network calls or order endpoints are used.
