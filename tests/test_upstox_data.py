@@ -84,6 +84,32 @@ class UpstoxDataTests(unittest.TestCase):
                 interval=7, token="x"
             )
 
+    def test_market_holiday_endpoint_and_bearer_token(self):
+        payload = {"status": "success", "data": [
+            {"date": "2026-12-25", "holiday_type": "TRADING_HOLIDAY",
+             "closed_exchanges": ["NSE", "BSE"], "open_exchanges": []}
+        ]}
+        with mock.patch.object(upstox.urllib.request, "urlopen",
+                               return_value=FakeResponse(payload)) as mocked:
+            rows = upstox.fetch_market_holidays(token="calendar-token")
+        self.assertEqual(rows[0]["date"], "2026-12-25")
+        self.assertEqual(mocked.call_args.args[0].full_url,
+                         "https://api.upstox.com/v2/market/holidays")
+        self.assertEqual(mocked.call_args.args[0].get_header("Authorization"),
+                         "Bearer calendar-token")
+
+    def test_market_timings_endpoint_and_date_validation(self):
+        payload = {"status": "success", "data": [
+            {"exchange": "NSE", "start_time": 1794127800000, "end_time": 1794133200000}
+        ]}
+        with mock.patch.object(upstox.urllib.request, "urlopen",
+                               return_value=FakeResponse(payload)) as mocked:
+            rows = upstox.fetch_market_timings("2026-11-08", token="calendar-token")
+        self.assertEqual(rows[0]["exchange"], "NSE")
+        self.assertIn("/v2/market/timings/2026-11-08", mocked.call_args.args[0].full_url)
+        with self.assertRaisesRegex(upstox.UpstoxDataError, "YYYY-MM-DD"):
+            upstox.fetch_market_timings("08-11-2026", token="x")
+
     def test_malformed_candle_rejected(self):
         with self.assertRaises(upstox.UpstoxDataError):
             upstox._parse_candles(
