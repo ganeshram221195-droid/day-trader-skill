@@ -98,11 +98,17 @@ def record_report(report, path):
         raise SignalJournalError("Scanner report must contain a results array")
     existing, keys = _read_existing(path)
     additions = []
+    duplicates_skipped = 0
+    observations_skipped = 0
     for result in results:
         if not isinstance(result, dict):
             raise SignalJournalError("Scanner report contains a malformed result")
         observation = _observation(result, report)
-        if observation is None or observation["dedupe_key"] in keys:
+        if observation is None:
+            observations_skipped += 1
+            continue
+        if observation["dedupe_key"] in keys:
+            duplicates_skipped += 1
             continue
         keys.add(observation["dedupe_key"])
         additions.append(observation)
@@ -116,7 +122,8 @@ def record_report(report, path):
         except (OSError, ValueError) as exc:
             raise SignalJournalError("Cannot append signal journal: %s" % exc)
     return {"path": str(path), "existing_records": len(existing),
-            "new_records": len(additions), "duplicates_skipped": len(results) - len(additions)}
+            "new_records": len(additions), "duplicates_skipped": duplicates_skipped,
+            "observations_skipped": observations_skipped}
 
 
 def main(argv=None):
