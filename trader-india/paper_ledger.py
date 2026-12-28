@@ -175,6 +175,33 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         if entry * qty > position_cap:
             raise PaperLedgerError("Actual entry value exceeds maximum position value")
     ledger = load_ledger(path)
+    portfolio_cap = risk_limits.get("max_portfolio_exposure_inr")
+    if portfolio_cap is not None:
+        try:
+            portfolio_cap = float(portfolio_cap)
+        except (TypeError, ValueError):
+            raise PaperLedgerError("Maximum portfolio exposure must be numeric")
+        if not math.isfinite(portfolio_cap) or portfolio_cap <= 0:
+            raise PaperLedgerError("Maximum portfolio exposure must be positive and finite")
+        open_exposure = 0.0
+        for existing in ledger["trades"]:
+            if existing.get("status") != "OPEN":
+                continue
+            try:
+                existing_entry = float(existing["actual_entry"])
+                existing_quantity = float(existing["quantity"])
+            except (TypeError, ValueError, KeyError):
+                raise PaperLedgerError("Open trade has invalid exposure details")
+            if (not math.isfinite(existing_entry) or not math.isfinite(existing_quantity)
+                    or existing_entry <= 0 or existing_quantity <= 0 or not existing_quantity.is_integer()):
+                raise PaperLedgerError("Open trade exposure details must be valid positive values")
+            open_exposure += existing_entry * int(existing_quantity)
+        proposed_exposure = entry * qty
+        if open_exposure + proposed_exposure > portfolio_cap:
+            raise PaperLedgerError(
+                "New entry would exceed maximum portfolio exposure (%.2f + %.2f > %.2f)"
+                % (open_exposure, proposed_exposure, portfolio_cap)
+            )
     gate = check_daily_limits(ledger, risk_limits, day)
     if not gate["allowed"]:
         raise PaperLedgerError("; ".join(gate["reasons"]))
