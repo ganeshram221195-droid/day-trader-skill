@@ -81,7 +81,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                  tick_size, estimated_round_trip_cost_inr=0.0,
                  slippage_per_share_inr=0.0, risk_reward=2.0,
                  max_position_value_inr=None, max_trades_per_day=2,
-                 opening_range_minutes=15, interval_minutes=5):
+                 max_daily_loss_inr=None, opening_range_minutes=15, interval_minutes=5):
     """Replay completed OHLC bars; one ORB trade per symbol/day at most.
 
     A candle touching both stop and target is conservatively exited at stop.
@@ -99,6 +99,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         raise BacktestError("max_trades_per_day must be a positive integer")
     if opening_range_minutes <= 0 or interval_minutes <= 0 or opening_range_minutes % interval_minutes:
         raise BacktestError("Opening range must be a positive multiple of interval")
+    daily_loss_cap = None if max_daily_loss_inr is None else _finite_positive(max_daily_loss_inr, "max_daily_loss_inr")
     position_cap = capital if max_position_value_inr is None else min(
         capital, _finite_positive(max_position_value_inr, "max_position_value_inr"))
     grouped = defaultdict(list)
@@ -128,6 +129,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     trades = []
     skipped = []
     by_day_count = defaultdict(int)
+    by_day_pnl = defaultdict(float)
     for (exchange, symbol, day), session in sorted(grouped.items()):
         session.sort(key=lambda x: x["_stamp"])
         start = datetime.datetime.combine(day, datetime.time(9, 15), IST)
@@ -145,6 +147,10 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         later = [b for b in session if b["_stamp"] >= range_end and b["_stamp"] + delta <= datetime.datetime.combine(day, datetime.time(15, 30), IST)]
         trigger_index = next((i for i, b in enumerate(later) if float(b["close"]) > range_high), None)
         if trigger_index is None:
+            continue
+        if daily_loss_cap is not None and max(0.0, -by_day_pnl[day]) >= daily_loss_cap:
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "DAILY_LOSS_LIMIT"})
             continue
         if by_day_count[day] >= int(max_trades_per_day):
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
@@ -199,6 +205,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             "execution": "HISTORICAL_SIMULATION_ONLY",
         })
         by_day_count[day] += 1
+        by_day_pnl[day] += net
     trades.sort(key=lambda x: (x["date"], x["signal_time"], x["exchange"], x["symbol"]))
     return {
         "strategy": "ORB", "interval_minutes": interval_minutes,
