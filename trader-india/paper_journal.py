@@ -35,7 +35,7 @@ def render_dashboard(ledger):
         body = []
         for t in rows:
             pnl = "Open" if is_open else money(t.get("realized_pnl_inr", 0))
-            status = t.get("status", "—")
+            status = t.get("status", "N/A")
             body.append("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
                 cell(t.get("trade_date")), cell(t.get("symbol")), cell(t.get("strategy")),
                 cell(status), cell(pnl)))
