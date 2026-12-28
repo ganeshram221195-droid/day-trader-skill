@@ -133,7 +133,8 @@ python3 trader-india/build_upstox_registry.py --out trader-india/instruments.nif
 ```
 
 The builder downloads the current Nifty 50 constituent CSV from NSE and the
-NSE BOD JSON.GZ from Upstox. It requires exactly 50 EQ constituents, matches
+NSE BOD JSON.GZ from Upstox. You can optionally pass a dated NSE CM MII
+Security File downloaded from NSE All Reports using `--nse-mii-security-gz`. It requires exactly 50 EQ constituents, matches
 each symbol to an NSE_EQ / EQ instrument, checks ISINs where NSE publishes
 them, and writes the instrument key and source metadata. It fails closed if
 the universe is incomplete or any symbol is missing. Do not commit a daily
@@ -143,10 +144,31 @@ it before each session.
 **Tick-size caution:** Upstox documents `tick_size` as the minimum price
 movement but its examples do not clearly state the unit convention. The
 builder therefore stores it as `tick_size_native` and marks its unit
-unverified. The scanner must not use that raw value as rupees. Until unit
-conversion is independently confirmed, populate
-`instrument_tick_sizes` with verified rupee-denominated tick sizes from an
-authoritative exchange source. A missing mapping blocks a plan.
+unverified. The optional NSE MII parser reads the named `TickSz` field (or
+recognized legacy header aliases), joins records by ISIN, checks the symbol,
+and stores the value as `nse_mii_tick_size_native`. It deliberately does not
+convert that value to rupees or mark it verified. A dated daily CM MII
+security file is available from [NSE All Reports](https://www.nseindia.com/all-reports);
+NSE says the CM MII file is disseminated daily. The published master-data
+specification states that CM price fields are in paise, but we have not yet
+proven that this rule applies to the MII `TickSz` field. Until the field's
+unit is verified against an actual downloaded file and a separate authoritative
+tick-size reference, populate `instrument_tick_sizes` only with independently
+verified rupee values. A missing mapping blocks a plan.
+
+Example with a locally downloaded dated NSE file:
+
+```bash
+python3 trader-india/build_upstox_registry.py \\
+  --nse-mii-security-gz /path/to/NSE_CM_security_ddmmyyyy.csv.gz \\
+  --out trader-india/instruments.nifty50.json
+```
+
+The MII parser requires a header containing ISIN, symbol, and TickSz fields.
+It fails closed on missing columns, invalid/non-positive tick sizes, duplicate
+ISINs, missing Nifty 50 ISIN matches, or symbol mismatches. No MII value is
+currently emitted as the rupee-denominated `tick_size` consumed by the trade
+planner.
 
 The Nifty 50 constituent page is maintained by NSE:
 https://www.nseindia.com/static/products-services/indices-nifty50-index
