@@ -83,6 +83,31 @@ class PointInTimeUniverseTests(unittest.TestCase):
         self.assertEqual([bar["timestamp"][:10] for bar in filtered],
                          ["2025-01-01", "2025-12-31"])
 
+    def test_filters_membership_using_ist_date_not_raw_utc_date(self):
+        doc = self.document()
+        doc["memberships"][0]["effective_from"] = "2025-01-01"
+        doc["memberships"][0]["effective_to"] = "2025-01-01"
+        loaded = universe.validate_universe(doc)
+        bars = [
+            # 20:00 UTC on Dec 31 is 01:30 IST on Jan 1.
+            {"timestamp": "2024-12-31T20:00:00Z", "symbol": "AAA", "exchange": "NSE"},
+            # 18:00 UTC on Jan 1 is 23:30 IST on Jan 1.
+            {"timestamp": "2025-01-01T18:00:00Z", "symbol": "AAA", "exchange": "NSE"},
+            # 19:00 UTC on Jan 1 is 00:30 IST on Jan 2 and is outside.
+            {"timestamp": "2025-01-01T19:00:00Z", "symbol": "AAA", "exchange": "NSE"},
+        ]
+        filtered = universe.filter_bars_to_membership(bars, loaded)
+        self.assertEqual([bar["timestamp"] for bar in filtered],
+                         ["2024-12-31T20:00:00Z", "2025-01-01T18:00:00Z"])
+
+    def test_rejects_naive_timestamp_during_membership_filtering(self):
+        loaded = universe.validate_universe(self.document())
+        with self.assertRaisesRegex(universe.UniverseError, "timezone-naive"):
+            universe.filter_bars_to_membership(
+                [{"timestamp": "2025-01-01T09:15:00", "symbol": "AAA", "exchange": "NSE"}],
+                loaded,
+            )
+
     def test_unverified_manual_archive_has_no_complete_source_evidence_flag(self):
         loaded = universe.validate_universe(self.document())
         self.assertFalse(loaded["source_evidence_complete"])
