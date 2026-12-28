@@ -100,6 +100,18 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         with self.assertRaisesRegex(module.ImportedBacktestError, "matching the requested period"):
             self.run_it(calendar_doc=calendar)
 
+    def test_refuses_universe_that_does_not_cover_requested_period(self):
+        universe = copy.deepcopy(self.universe)
+        universe["coverage_to"] = "2026-01-20"
+        with self.assertRaisesRegex(module.ImportedBacktestError, "does not cover"):
+            self.run_it(universe=universe)
+
+    def test_refuses_portfolio_exposure_above_project_ceiling(self):
+        config = copy.deepcopy(self.config)
+        config["risk_limits"]["max_portfolio_exposure_inr"] = 25001
+        with self.assertRaisesRegex(module.ImportedBacktestError, "exceeds ₹25,000"):
+            self.run_it(config=config)
+
     def test_returns_paper_only_report_with_evidence_caveats(self):
         report = self.run_it()
         self.assertIs(report["paper"], True)
