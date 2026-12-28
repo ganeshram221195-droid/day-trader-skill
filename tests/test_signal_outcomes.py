@@ -1,0 +1,72 @@
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "evaluate_signal_outcomes", ROOT / "trader-india" / "evaluate_signal_outcomes.py"
+)
+outcomes = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(outcomes)
+
+
+def bar(time, high, low, close, symbol="AAA"):
+    return {"timestamp": "2026-12-28T%s+05:30" % time, "exchange": "NSE",
+            "symbol": symbol, "open": close, "high": high, "low": low,
+            "close": close, "volume": 100}
+
+
+def signal(status="TRIGGERED", symbol="AAA"):
+    return {"dedupe_key": "key-" + symbol, "exchange": "NSE", "symbol": symbol,
+            "signal_status": status, "candle_timestamp": "2026-12-28T09:30:00+05:30",
+            "opening_range_low": 98,
+            "trigger": {"time": "2026-12-28T09:30:00+05:30", "close": 103}}
+
+
+class SignalOutcomeTests(unittest.TestCase):
+    def test_target_is_evaluated_on_subsequent_candle(self):
+        result = outcomes.evaluate_signal(signal(), [bar("09:35:00", 110, 102, 108)],
+                                          {"NSE:AAA": 0.05}, risk_reward=1)
+        self.assertEqual(result["outcome_status"], "EVALUATED")
+        self.assertEqual(result["exit_reason"], "TARGET")
+        self.assertEqual(result["entry"], 103)
+        self.assertEqual(result["exit"], 108)
+
+    def test_stop_first_when_same_candle_hits_both_levels(self):
+        result = outcomes.evaluate_signal(signal(), [bar("09:35:00", 110, 97, 104)],
+                                          {"NSE:AAA": 0.05}, risk_reward=1)
+        self.assertEqual(result["exit_reason"], "STOP")
+        self.assertTrue(result["same_candle_stop_target_ambiguous"])
+
+    def test_only_candles_strictly_after_signal_are_used(self):
+        result = outcomes.evaluate_signal(signal(), [bar("09:30:00", 120, 90, 100)],
+                                          {"NSE:AAA": 0.05})
+        self.assertEqual(result["outcome_status"], "NO_POST_SIGNAL_CANDLES")
+
+    def test_no_breakout_is_not_simulated_as_trade(self):
+        result = outcomes.evaluate_signal(signal("NO_BREAKOUT"), [],
+                                          {"NSE:AAA": 0.05})
+        self.assertEqual(result["outcome_status"], "NOT_TRIGGERED")
+
+    def test_missing_tick_size_fails_closed(self):
+        result = outcomes.evaluate_signal(signal(), [bar("09:35:00", 110, 97, 104)], {})
+        self.assertEqual(result["outcome_status"], "CONFIG_REQUIRED")
+
+    def test_other_symbol_and_other_day_candles_are_ignored(self):
+        rows = [bar("09:35:00", 110, 97, 104, "BBB"),
+                {"timestamp": "2026-12-29T09:35:00+05:30", "exchange": "NSE",
+                 "symbol": "AAA", "open": 103, "high": 110, "low": 97,
+                 "close": 104, "volume": 100}]
+        result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05})
+        self.assertEqual(result["outcome_status"], "NO_POST_SIGNAL_CANDLES")
+
+    def test_journal_summary_includes_non_triggered_observations(self):
+        result = outcomes.evaluate_journal([signal(), signal("NO_BREAKOUT", "BBB")],
+                                           [bar("09:35:00", 110, 97, 104)],
+                                           {"NSE:AAA": 0.05}, risk_reward=1)
+        self.assertEqual(result["summary"]["EVALUATED"], 1)
+        self.assertEqual(result["summary"]["NOT_TRIGGERED"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
