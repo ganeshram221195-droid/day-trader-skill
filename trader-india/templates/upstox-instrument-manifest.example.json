@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "exchange": "NSE",
+  "instruments": [
+    {
+      "symbol": "REPLACE_WITH_VERIFIED_SYMBOL",
+      "isin": "REPLACE_WITH_12_CHAR_INDIAN_ISIN",
+      "instrument_key": "NSE_EQ|REPLACE_WITH_VERIFIED_ISIN",
+      "source_url": "https://replace-with-authoritative-security-identity-source",
+      "effective_from": "2022-01-01",
+      "effective_to": "2026-12-28",
+      "verified": false
+    }
+  ]
+}
