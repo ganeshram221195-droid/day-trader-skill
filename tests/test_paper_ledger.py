@@ -102,8 +102,9 @@ class PaperLedgerTests(unittest.TestCase):
                     ledger.record_open_trade(self.path, plan, 100, self.risk, "2026-12-28")
 
     def test_rejects_actual_entry_fill_that_exceeds_risk_budget(self):
+        plan = dict(self.plan, target=200)
         with self.assertRaisesRegex(ledger.PaperLedgerError, "Actual entry fill raises estimated risk"):
-            ledger.record_open_trade(self.path, self.plan, 120.1, self.risk, "2026-12-28")
+            ledger.record_open_trade(self.path, plan, 120.1, self.risk, "2026-12-28")
 
     def test_blocks_new_entry_when_aggregate_open_exposure_exceeds_cap(self):
         risk = dict(self.risk, max_portfolio_exposure_inr=1500)
