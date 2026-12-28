@@ -7,6 +7,9 @@ complete for the named universe and exchange during that interval.
 import datetime
 
 
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
 class UniverseError(ValueError):
     pass
 
@@ -168,9 +171,16 @@ def filter_bars_to_membership(bars, validated):
     output = []
     for bar in bars:
         try:
-            day = datetime.date.fromisoformat(str(bar["timestamp"])[:10])
-        except (KeyError, ValueError):
-            raise UniverseError("Candle has an invalid timestamp for universe membership filtering")
+            stamp = datetime.datetime.fromisoformat(
+                str(bar["timestamp"]).replace("Z", "+00:00")
+            )
+            if stamp.tzinfo is None or stamp.utcoffset() is None:
+                raise ValueError("timezone missing")
+            day = stamp.astimezone(IST).date()
+        except (KeyError, TypeError, ValueError):
+            raise UniverseError(
+                "Candle has an invalid or timezone-naive timestamp for universe membership filtering"
+            )
         symbol = str(bar.get("symbol") or "").upper()
         exchange = str(bar.get("exchange") or validated["exchange"]).upper()
         if any(row["exchange"] == exchange and row["symbol"] == symbol
