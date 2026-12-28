@@ -31,6 +31,16 @@ class PaperLedgerTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_rejects_invalid_trade_dates_for_snapshot_and_open(self):
+        for invalid_day in ("28-12-2026", "2026-02-30", "", None):
+            if invalid_day is None:
+                continue
+            with self.subTest(day=invalid_day):
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.daily_snapshot({"trades": []}, invalid_day)
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.record_open_trade(self.path, self.plan, 100, self.risk, invalid_day)
+
     def test_load_rejects_duplicate_trade_ids(self):
         data = {"trades": [
             {"trade_id": "duplicate", "trade_date": "2026-12-28", "status": "OPEN"},
