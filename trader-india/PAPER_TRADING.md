@@ -37,10 +37,15 @@ prints a trade ID.
 
 After you manually exit, use the trade ID printed by open:
 
-    python trader-india/paper_ledger.py close --trade-id YOUR-TRADE-ID --exit-fill 128.10 --estimated-costs 50
+    python trader-india/paper_ledger.py close --trade-id YOUR-TRADE-ID --exit-fill 128.10
 
-Costs are an operator-entered estimate in INR. Realized P&L is calculated as
-(exit fill - entry fill) x quantity - estimated costs for this long-only strategy.
+By default, the close command deducts the round-trip cost estimate saved with
+the opening plan. This prevents a close without an explicit cost argument from
+silently recording zero costs. If you have a better actual/updated cost figure,
+override the saved estimate with `--estimated-costs 50` (INR). The ledger
+records whether the cost came from the opening-plan estimate or a manual
+override. Realized P&L is calculated as (exit fill - entry fill) x quantity -
+deducted costs for this long-only strategy.
 
 ## Safety and limitations
 
