@@ -151,7 +151,7 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
                 local_day = stamp.astimezone(IST).date()
                 if local_day < chunk_start or local_day > chunk_end:
                     raise HistoricalFetchError("Provider returned candle outside requested chunk")
-                identity = (exchange, instrument["isin"], stamp.isoformat())
+                identity = (exchange, instrument["isin"], stamp.astimezone(datetime.timezone.utc).isoformat())
                 if identity in seen:
                     raise HistoricalFetchError("Duplicate candle returned across chunks or identities")
                 seen.add(identity)
