@@ -128,9 +128,11 @@ class CorporateActionTests(unittest.TestCase):
                 "UNADJUSTED_VERIFIED"
             )
 
-    def test_action_does_not_cross_symbol_or_exchange(self):
+    def test_action_does_not_cross_exchange_even_when_isin_matches(self):
+        bar = candle("2026-05-29")
+        bar["exchange"] = "BSE"
         adjusted, metadata = ca.apply_split_bonus_adjustments(
-            [candle("2026-05-29", symbol="BBB")],
+            [bar],
             {"schema_version": 1, "events": [action()]}, "UNADJUSTED_VERIFIED"
         )
         self.assertEqual(adjusted[0]["open"], 100.0)
