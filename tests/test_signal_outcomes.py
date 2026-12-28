@@ -16,6 +16,20 @@ def bar(time, high, low, close, symbol="AAA"):
             "close": close, "volume": 100}
 
 
+def complete_session_rows(last_time="15:25:00", omit=None):
+    """Create contiguous five-minute bars after the 09:30 signal candle."""
+    rows = []
+    current = outcomes.datetime.datetime.fromisoformat("2026-12-28T09:35:00+05:30")
+    final = outcomes.datetime.datetime.fromisoformat("2026-12-28T" + last_time + "+05:30")
+    omitted = set(omit or ())
+    while current <= final:
+        label = current.strftime("%H:%M:%S")
+        if label not in omitted:
+            rows.append(bar(label, 106, 102, 105))
+        current += outcomes.datetime.timedelta(minutes=5)
+    return rows
+
+
 def signal(status="TRIGGERED", symbol="AAA"):
     return {"dedupe_key": "key-" + symbol, "exchange": "NSE", "symbol": symbol,
             "signal_status": status, "candle_timestamp": "2026-12-28T09:30:00+05:30",
@@ -86,8 +100,7 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["performance"]["total_realised_r"], 1.0)
 
     def test_session_close_is_rejected_when_dataset_ends_before_final_bar(self):
-        rows = [bar("09:35:00", 105, 102, 104),
-                bar("15:20:00", 106, 102, 105)]
+        rows = complete_session_rows(last_time="15:20:00")
         result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05},
                                           interval_minutes=5)
         self.assertEqual(result["outcome_status"], "INCOMPLETE_SESSION_DATA")
@@ -109,7 +122,8 @@ class SignalOutcomeTests(unittest.TestCase):
 
     def test_stop_outcome_is_rejected_when_a_prior_candle_is_missing(self):
         rows = [bar("09:35:00", 105, 102, 104),
-                bar("09:45:00", 105, 97, 99),
+                bar("09:40:00", 105, 102, 104),
+                bar("09:50:00", 105, 97, 99),
                 bar("15:25:00", 106, 102, 105)]
         result = outcomes.evaluate_signal(signal(), rows, { "NSE:AAA": 0.05 },
                                           interval_minutes=5)
@@ -117,8 +131,7 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "MISSING_OR_MISALIGNED_INTRADAY_CANDLE")
 
     def test_session_close_is_allowed_when_final_bar_is_present(self):
-        rows = [bar("09:35:00", 105, 102, 104),
-                bar("15:25:00", 106, 102, 105)]
+        rows = complete_session_rows()
         result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05},
                                           interval_minutes=5)
         self.assertEqual(result["outcome_status"], "EVALUATED")
