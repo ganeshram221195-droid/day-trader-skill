@@ -65,6 +65,31 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(closed["realized_pnl_inr"], 90.0)
         self.assertEqual(ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")["trades_opened"], 1)
 
+    def test_close_defaults_to_round_trip_cost_estimate_from_opening_plan(self):
+        plan = dict(self.plan, estimated_round_trip_cost_inr=25)
+        trade = ledger.record_open_trade(
+            self.path, plan, 100, self.risk, "2026-12-28"
+        )
+        self.assertEqual(trade["planned_round_trip_cost_estimate_inr"], 25)
+        closed = ledger.close_paper_trade(
+            self.path, trade["trade_id"], 110
+        )
+        self.assertEqual(closed["estimated_costs_inr"], 25)
+        self.assertEqual(closed["cost_source"], "OPENING_PLAN_ESTIMATE")
+        self.assertEqual(closed["realized_pnl_inr"], 75)
+
+    def test_close_allows_explicit_cost_override(self):
+        plan = dict(self.plan, estimated_round_trip_cost_inr=25)
+        trade = ledger.record_open_trade(
+            self.path, plan, 100, self.risk, "2026-12-28"
+        )
+        closed = ledger.close_paper_trade(
+            self.path, trade["trade_id"], 110, 7
+        )
+        self.assertEqual(closed["estimated_costs_inr"], 7)
+        self.assertEqual(closed["cost_source"], "MANUALLY_SUPPLIED_EXIT_COST")
+        self.assertEqual(closed["realized_pnl_inr"], 93)
+
     def test_records_timezone_aware_manual_entry_timestamp(self):
         trade = ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
         opened_at = __import__("datetime").datetime.fromisoformat(trade["opened_at"])
