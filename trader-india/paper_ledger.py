@@ -67,9 +67,11 @@ def _validated_trade_date(day=None):
 
 def daily_snapshot(ledger, day=None):
     day = _validated_trade_date(day)
-    trades = [t for t in ledger["trades"] if t.get("trade_date") == day]
-    if any(not isinstance(t, dict) for t in trades):
+    if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
+        raise PaperLedgerError("Paper ledger must contain a trades array")
+    if any(not isinstance(t, dict) for t in ledger["trades"]):
         raise PaperLedgerError("Paper ledger contains a malformed trade record")
+    trades = [t for t in ledger["trades"] if t.get("trade_date") == day]
     closed = [t for t in trades if t.get("status") == "CLOSED"]
     open_trades = [t for t in trades if t.get("status") == "OPEN"]
     if len(closed) + len(open_trades) != len(trades):
@@ -185,7 +187,10 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             raise PaperLedgerError("Maximum portfolio exposure must be positive and finite")
         open_exposure = 0.0
         for existing in ledger["trades"]:
-            if existing.get("status") != "OPEN":
+            status = existing.get("status")
+            if status not in ("OPEN", "CLOSED"):
+                raise PaperLedgerError("Paper ledger contains an unsupported trade status")
+            if status == "CLOSED":
                 continue
             try:
                 existing_entry = float(existing["actual_entry"])
