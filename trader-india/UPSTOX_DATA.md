@@ -327,3 +327,54 @@ Example structure (placeholder values only; not a real constituent record):
 Run with --universe path/to/verified-memberships.json. The requested backtest dates must be fully within the declared coverage. The validator rejects unverified records, wrong exchange keys, malformed dates, overlapping identity intervals and coverage gaps at the document boundary. Candles are excluded outside each symbol's effective membership dates. Each historical member still needs a separately verified rupee tick size in instrument_tick_sizes or a matching registry entry.
 
 Important limitations: the coverage flag is an operator assertion, not independent proof that the archive is complete. Current Upstox instrument keys may not resolve delisted or renamed securities; ticker reuse and instrument-key changes require identity-specific historical handling. The current runner fails closed when a ticker has multiple instrument identities in the requested period rather than pretending a single key is valid for all dates. Point-in-time membership alone does not solve missing delisted price history, corporate-action adjustment, IPO availability, liquidity filters or survivorship in the underlying price database.
+
+
+## Building the historical NIFTY 50 membership archive
+
+The repository now includes `build_historical_universe.py`. It builds a point-in-time archive from two independent evidence streams: consecutive month-end constituent snapshots and effective-dated index change announcements. NSE Indices exposes monthly archive reports, including an `Indices Market Capitalisation & Weightage` ZIP, and a historical-data archive. The NIFTY 50 methodology says ordinary reviews are semi-annual, while exceptional reconstitution can also occur; therefore the builder never infers an effective date from a month-to-month membership difference. Every transition needs a verified ADD, REMOVE or RENAME event with its own official source URL.
+
+Official source entry points:
+- NSE Indices monthly reports: https://www.niftyindices.com/reports/monthly-reports
+- NSE Indices historical data: https://www.niftyindices.com/reports/historical-data
+- NIFTY 50 methodology: https://archives.nseindia.com/content/indices/Method_NIFTY_Equity_Indices.pdf
+- NSE Indices reconstitution calendar: https://www.niftyindices.com/resources/index-rebalancing-schedule
+
+### Input preparation
+
+Save each full month-end constituent list as `snapshots/YYYY-MM.csv`. Each CSV must have these columns:
+
+```csv
+Symbol,ISIN,Source_URL,Verified
+AAA,INE001A01018,https://official-source.example/monthly-report,true
+```
+
+The example row is a placeholder, not a real constituent. The file name identifies the snapshot month; the snapshot date is its calendar month-end. Preserve the original official ZIP/PDF/CSV alongside your working evidence archive, and use the exact source-document URL in `Source_URL`. A row is only `Verified=true` after a human has checked it against the source document. The builder does not OCR or guess names from PDFs.
+
+Create `changes.csv` from official effective-dated change announcements:
+
+```csv
+Effective_Date,Action,Symbol,Old_Symbol,ISIN,Source_URL,Verified
+2025-02-10,REMOVE,OLDCO,,INE001A01018,https://official-source.example/change-notice,true
+2025-02-10,ADD,NEWCO,,INE002A01018,https://official-source.example/change-notice,true
+2025-06-02,RENAME,NEWNAME,OLDNAME,INE003A01018,https://official-source.example/rename-notice,true
+```
+
+These are illustrative rows only. ADD starts membership on the effective date; REMOVE ends membership on the preceding calendar date; RENAME closes the old symbol and opens the new symbol for the same ISIN on the effective date. Use the exchange-published effective date, not the press-release publication date. If a corporate event changes the ISIN, represent the old security as REMOVE and the new security as ADD, backed by the relevant official notices. Do not use RENAME when the legal security identity changes.
+
+### Build command
+
+```bash
+python3 trader-india/build_historical_universe.py \\
+  --snapshots-dir trader-india/historical-universe/snapshots \\
+  --changes-csv trader-india/historical-universe/changes.csv \\
+  --universe-name "NIFTY 50" \\
+  --out trader-india/historical-universe/nifty50-membership.json
+```
+
+The builder requires consecutive monthly snapshots, verified rows and source URLs, verified effective-dated events, unique symbol/ISIN identities, and exact reconciliation of the reconstructed active set against every month-end snapshot. It fails closed on missing months, undocumented membership differences, conflicting identities, duplicate events or invalid event sequences. The output records SHA-256 hashes of every normalized snapshot and the change-event CSV, source URLs, event provenance and membership interval start/end evidence.
+
+### Instrument keys and delisted companies
+
+Membership history is independent from broker instrument identifiers. The archive can retain a historically valid member even when Upstox no longer supplies a current instrument key for a delisted or renamed security. An optional mapping CSV can be passed using `--instrument-map` with columns `Symbol,ISIN,Instrument_Key,Instrument_Key_Verified`; only verified NSE_EQ keys are accepted. The builder never fabricates a key. The existing Upstox backtest refuses to run if any selected historical member lacks a verified key, because current Upstox history cannot be assumed to contain a delisted security's price series. A separate delisted-security price source and identity reconciliation are required before that part of the historical universe can be backtested.
+
+The resulting `coverage_verified` flag means the supplied monthly snapshots and change events reconciled successfully for the stated period; it is not an NSE certification or a guarantee that the input documents were transcribed correctly. Keep original source documents for audit. The current archive does not claim coverage before its first supplied month-end snapshot or after its last supplied month-end snapshot. Never extrapolate today's constituents backwards.
