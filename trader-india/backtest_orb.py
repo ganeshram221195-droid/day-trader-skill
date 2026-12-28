@@ -111,8 +111,9 @@ def _candidate_sort_key(group_key, session, opening_range_minutes, interval_minu
 def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                  tick_size, estimated_round_trip_cost_inr=0.0,
                  slippage_per_share_inr=0.0, risk_reward=2.0,
-                 max_position_value_inr=None, max_trades_per_day=2,
-                 max_daily_loss_inr=None, opening_range_minutes=15, interval_minutes=5):
+                 max_position_value_inr=None, max_portfolio_exposure_inr=None,
+                 max_trades_per_day=2, max_daily_loss_inr=None,
+                 opening_range_minutes=15, interval_minutes=5):
     """Replay completed OHLC bars; one ORB trade per symbol/day at most.
 
     A candle touching both stop and target is conservatively exited at stop.
@@ -129,13 +130,24 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     slip = float(slippage_per_share_inr)
     if not math.isfinite(fixed_cost) or fixed_cost < 0 or not math.isfinite(slip) or slip < 0:
         raise BacktestError("Costs and slippage must be finite and non-negative")
-    if max_trades_per_day is None or int(max_trades_per_day) < 1:
+    try:
+        parsed_trade_limit = float(max_trades_per_day)
+    except (TypeError, ValueError):
         raise BacktestError("max_trades_per_day must be a positive integer")
+    if (not math.isfinite(parsed_trade_limit) or parsed_trade_limit < 1
+            or not parsed_trade_limit.is_integer()):
+        raise BacktestError("max_trades_per_day must be a positive integer")
+    max_trades_per_day = int(parsed_trade_limit)
     if opening_range_minutes <= 0 or interval_minutes <= 0 or opening_range_minutes % interval_minutes:
         raise BacktestError("Opening range must be a positive multiple of interval")
     daily_loss_cap = None if max_daily_loss_inr is None else _finite_positive(max_daily_loss_inr, "max_daily_loss_inr")
-    position_cap = capital if max_position_value_inr is None else min(
-        capital, _finite_positive(max_position_value_inr, "max_position_value_inr"))
+    position_cap = capital
+    if max_position_value_inr is not None:
+        position_cap = min(position_cap, _finite_positive(max_position_value_inr, "max_position_value_inr"))
+    if max_portfolio_exposure_inr is not None:
+        # This backtest deliberately permits only one open portfolio position at a time.
+        position_cap = min(position_cap, _finite_positive(
+            max_portfolio_exposure_inr, "max_portfolio_exposure_inr"))
     grouped = defaultdict(list)
     for raw in bars:
         if not isinstance(raw, dict):
