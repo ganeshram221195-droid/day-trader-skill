@@ -185,6 +185,51 @@ The manual paper ledger is stored locally at `trader-india/paper_ledger.json` (k
 Run `python3 trader-india/build_upstox_registry.py --out trader-india/instruments.nifty50.json` to download the current official NSE constituent CSV and Upstox NSE BOD JSON.GZ, then match all 50 EQ symbols to NSE_EQ/EQ instrument records. The script fails closed if it cannot match exactly 50 listings. It stores instrument keys and native tick-size values, but deliberately does not mark the tick-size unit as verified. Until the unit is confirmed, supply rupee-denominated tick sizes separately in `instrument_tick_sizes`; no plan is generated for a missing mapping.
 
 
+## Corporate-action adjustment (disabled by default)
+
+The historical runner now has an opt-in split/bonus adjustment path. Keep
+`corporate_actions_adjustment.enabled` set to `false` and the provider
+adjustment status at `UNKNOWN` until Upstox's historical-price treatment is
+verified. Enabling the path requires all three: an independently verified
+`UNADJUSTED_VERIFIED` source-price status, a supplied corporate-actions JSON
+file, and individually verified event records. The runner fails closed if
+any prerequisite is missing or if the source may already be adjusted.
+
+The event file uses schema version 1. Each event identifies exchange, symbol,
+action type, ex-date, a verified source, and `price_factor`, defined as
+post-action price divided by pre-action price. For a 1:1 bonus, the factor is
+0.5; for a 1:2 split (one old share becomes two), it is also 0.5. The engine
+adjusts only candles before the ex-date, scales OHLC by the factor, and scales
+historical volume by its reciprocal. Dividends are deliberately not applied
+to intraday OHLC; they require a separate total-return methodology.
+
+Example event file:
+
+```json
+{
+  "schema_version": 1,
+  "events": [{
+    "event_id": "NSE:RELIANCE:BONUS:2026-06-01",
+    "exchange": "NSE",
+    "symbol": "RELIANCE",
+    "action_type": "BONUS",
+    "ex_date": "2026-06-01",
+    "price_factor": 0.5,
+    "verified": true,
+    "source": "Official NSE corporate-action notice"
+  }]
+}
+```
+
+After verifying that the provider data is unadjusted, set
+`corporate_actions_adjustment.enabled` to `true`, set
+`source_price_adjustment_status` to `UNADJUSTED_VERIFIED`, and pass the event
+file with `--corporate-actions`. The report records adjustment status, event
+IDs and the number of adjusted candles. Never infer factors from a price gap
+alone. The current feature is a guarded research path, not an assertion that
+Upstox data is unadjusted or that a complete corporate-action archive is
+already available.
+
 ## Historical adjustment and universe caveats
 
 The adapter does not verify whether Upstox historical OHLC prices are adjusted
