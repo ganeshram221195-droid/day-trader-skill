@@ -1,0 +1,136 @@
+"""Strict point-in-time universe validation for historical equity research.
+
+Membership intervals are inclusive at both ends. The document's coverage
+interval is also inclusive and asserts that the supplied membership list is
+complete for the named universe and exchange during that interval.
+"""
+import datetime
+
+
+class UniverseError(ValueError):
+    pass
+
+
+def _date(value, field):
+    if not isinstance(value, str):
+        raise UniverseError("%s must be an ISO date string" % field)
+    try:
+        parsed = datetime.date.fromisoformat(value)
+    except ValueError:
+        raise UniverseError("%s must be an ISO date string" % field)
+    if parsed.isoformat() != value:
+        raise UniverseError("%s must use YYYY-MM-DD" % field)
+    return parsed
+
+
+def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
+    if not isinstance(document, dict) or document.get("schema_version") != 1:
+        raise UniverseError("Point-in-time universe must use schema_version 1")
+    if document.get("coverage_verified") is not True:
+        raise UniverseError("Universe coverage must be explicitly verified")
+    if not str(document.get("universe_name") or "").strip():
+        raise UniverseError("universe_name is required")
+    if str(document.get("exchange") or "").upper() != exchange:
+        raise UniverseError("Universe exchange does not match requested exchange")
+    source = document.get("coverage_source")
+    if not isinstance(source, str) or not source.startswith("https://"):
+        raise UniverseError("coverage_source must be an HTTPS source URL")
+    coverage_from = _date(document.get("coverage_from"), "coverage_from")
+    coverage_to = _date(document.get("coverage_to"), "coverage_to")
+    if coverage_to < coverage_from:
+        raise UniverseError("coverage_to precedes coverage_from")
+    if start_date is not None and coverage_from > start_date:
+        raise UniverseError("Point-in-time universe does not cover requested start date")
+    if end_date is not None and coverage_to < end_date:
+        raise UniverseError("Point-in-time universe does not cover requested end date")
+    entries = document.get("memberships")
+    if not isinstance(entries, list) or not entries:
+        raise UniverseError("memberships must be a non-empty array")
+
+    parsed = []
+    for index, row in enumerate(entries):
+        prefix = "memberships[%d]" % index
+        if not isinstance(row, dict):
+            raise UniverseError("%s must be an object" % prefix)
+        row_exchange = str(row.get("exchange") or "").upper()
+        symbol = str(row.get("symbol") or "").strip().upper()
+        isin = str(row.get("isin") or "").strip().upper()
+        key = str(row.get("instrument_key") or "").strip()
+        if row_exchange != exchange or not symbol or not isin or not key:
+            raise UniverseError("%s requires matching exchange, symbol, ISIN and instrument_key" % prefix)
+        if row.get("verified") is not True:
+            raise UniverseError("%s membership must be verified" % prefix)
+        row_source = row.get("source")
+        if not isinstance(row_source, str) or not row_source.startswith("https://"):
+            raise UniverseError("%s source must be an HTTPS URL" % prefix)
+        if row.get("instrument_key_verified") is not True:
+            raise UniverseError("%s instrument key must be verified" % prefix)
+        if not key.startswith("NSE_EQ|" if exchange == "NSE" else "BSE_EQ|"):
+            raise UniverseError("%s instrument_key has the wrong exchange prefix" % prefix)
+        first = _date(row.get("effective_from"), prefix + ".effective_from")
+        last = _date(row.get("effective_to"), prefix + ".effective_to")
+        if last < first or first < coverage_from or last > coverage_to:
+            raise UniverseError("%s membership dates fall outside declared coverage" % prefix)
+        parsed.append({
+            "exchange": exchange, "symbol": symbol, "isin": isin,
+            "instrument_key": key, "instrument_key_verified": True,
+            "effective_from": first, "effective_to": last,
+            "source": row_source, "verified": True,
+        })
+
+    # A symbol cannot identify two issuers at the same time; nor can one ISIN
+    # have overlapping membership intervals that create duplicate records.
+    by_symbol, by_isin = {}, {}
+    for row in parsed:
+        by_symbol.setdefault(row["symbol"], []).append(row)
+        by_isin.setdefault(row["isin"], []).append(row)
+    for symbol, rows in by_symbol.items():
+        rows.sort(key=lambda item: item["effective_from"])
+        for previous, current in zip(rows, rows[1:]):
+            if previous["effective_to"] >= current["effective_from"] and previous["isin"] != current["isin"]:
+                raise UniverseError("Overlapping symbol identity for %s" % symbol)
+    for isin, rows in by_isin.items():
+        rows.sort(key=lambda item: item["effective_from"])
+        for previous, current in zip(rows, rows[1:]):
+            if previous["effective_to"] >= current["effective_from"]:
+                raise UniverseError("Overlapping membership intervals for ISIN %s" % isin)
+    return {
+        "schema_version": 1, "universe_name": document["universe_name"],
+        "exchange": exchange, "coverage_from": coverage_from,
+        "coverage_to": coverage_to, "coverage_source": source,
+        "memberships": parsed,
+    }
+
+
+def rows_for_period(validated, start_date, end_date):
+    if start_date < validated["coverage_from"] or end_date > validated["coverage_to"]:
+        raise UniverseError("Point-in-time universe does not cover requested backtest period")
+    active = [row for row in validated["memberships"]
+              if row["effective_from"] <= end_date and row["effective_to"] >= start_date]
+    if not active:
+        raise UniverseError("No point-in-time universe members overlap requested period")
+    return [{
+        "exchange": row["exchange"], "symbol": row["symbol"],
+        "instrument_key": row["instrument_key"],
+        "instrument_key_verified": True, "isin": row["isin"],
+        "effective_from": row["effective_from"].isoformat(),
+        "effective_to": row["effective_to"].isoformat(),
+        "membership_verified": True, "membership_source": row["source"],
+    } for row in active]
+
+
+def filter_bars_to_membership(bars, validated):
+    memberships = validated["memberships"]
+    output = []
+    for bar in bars:
+        try:
+            day = datetime.date.fromisoformat(str(bar["timestamp"])[:10])
+        except (KeyError, ValueError):
+            raise UniverseError("Candle has an invalid timestamp for universe membership filtering")
+        symbol = str(bar.get("symbol") or "").upper()
+        exchange = str(bar.get("exchange") or validated["exchange"]).upper()
+        if any(row["exchange"] == exchange and row["symbol"] == symbol
+               and row["effective_from"] <= day <= row["effective_to"]
+               for row in memberships):
+            output.append(bar)
+    return output
