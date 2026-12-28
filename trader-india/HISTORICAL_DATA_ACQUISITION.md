@@ -223,3 +223,48 @@ Those records are therefore marked
 verified membership evidence. Before promoting an event, obtain an identity
 record covering the relevant effective date or corroborate the unchanged
 security identity across the period.
+
+
+## Vendor acquisition decision (28 December 2026)
+
+A separate procurement specification is now maintained in
+`DATA_VENDOR_REQUIREMENTS.md`, with two ready-to-send official enquiries in
+`DATA_VENDOR_ENQUIRY_TEMPLATE.md` and a response/quote tracker in
+`data-vendor-quote-matrix.csv`.
+
+The acquisition is deliberately split into two products:
+
+1. NSE Indices point-in-time NIFTY 50 constituent snapshots and effective-dated
+   changes, requested from January 2010 onward.
+2. NSE cash-equity 5-minute OHLCV, requested from January 2022 onward,
+   including inactive/delisted securities and security identifiers.
+
+The public NSE Indices monthly-report page lists both the
+`Indices Market Capitalisation & Weightage` ZIP and
+`Market Capitalisation, Weightage, Beta` ZIP. Its data-subscription page
+states that constituent data includes names, identifiers, market
+capitalisation, weights and prices, and provides
+`indices@nseids.co.in` for end-of-day constituent data. This does not itself
+confirm that the downloadable archives provide a complete point-in-time
+membership history for every requested month; obtain samples and written
+coverage confirmation.
+
+NSE Data & Analytics' paid historical-data page lists EOD bhavcopy and
+historical trade-data products and gives `marketdata@nse.co.in` for
+subscription enquiries. It does not establish that 5-minute OHLCV or
+delisted-equity coverage is included. The request therefore asks for a
+separate intraday product specification and sample.
+
+Upstox V3 documents 1–15 minute historical candles from January 2022 with a
+maximum one-month retrieval range per request. Its current API usage policy
+permits private local storage and backtesting for the account holder's own
+private use, but prohibits displaying or redistributing the market data to
+other users. Upstox is therefore not an acceptable feed for a multi-user
+public product; use only for private single-user research unless written
+permission changes.
+
+No automated scraping or bulk downloading of exchange reports is part of
+this acquisition workflow. Do not accept a quote or purchase a data package
+until its exact symbol universe, inactive-security coverage, interval,
+licence, adjustment semantics, zero-volume policy, price and retention terms
+are documented in the quote matrix.
