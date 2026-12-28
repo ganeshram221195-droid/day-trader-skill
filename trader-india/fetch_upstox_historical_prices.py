@@ -77,6 +77,8 @@ def _validate_manifest(manifest, exchange, start, end):
             upstox_data._instrument_key(key, exchange)
         except upstox_data.UpstoxDataError as exc:
             raise HistoricalFetchError("Manifest instrument %d: %s" % (number, exc))
+        if key.split("|", 1)[1] != isin:
+            raise HistoricalFetchError("Manifest instrument %d instrument_key suffix must match its ISIN" % number)
         effective_from = _date(item.get("effective_from"), "instrument %d effective_from" % number)
         effective_to = _date(item.get("effective_to"), "instrument %d effective_to" % number)
         if effective_to < effective_from:
