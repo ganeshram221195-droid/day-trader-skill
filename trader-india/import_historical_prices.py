@@ -102,7 +102,6 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
 
     candles = []
     seen = set()
-    identity_by_symbol = {}
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         if not reader.fieldnames:
@@ -134,10 +133,6 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
             o, h, low, close = (prices[name] for name in ("open", "high", "low", "close"))
             if min(o, h, low, close) <= 0 or h < max(o, low, close) or low > min(o, h, close):
                 raise PriceImportError("Row %d has invalid OHLC relationships" % row_number)
-            identity = (exchange, symbol)
-            prior_isin = identity_by_symbol.setdefault(identity, isin)
-            if prior_isin != isin:
-                raise PriceImportError("Symbol identity changes ISIN in this CSV; split the data by effective-dated identity")
             duplicate_key = (exchange, isin, stamp.isoformat())
             if duplicate_key in seen:
                 raise PriceImportError("Duplicate candle for %s/%s at %s" % duplicate_key)
@@ -181,7 +176,7 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
             "Import does not verify source authenticity or data licensing.",
             "Import does not establish complete session or interval coverage.",
             "Import does not adjust prices or infer corporate actions.",
-            "A symbol with multiple ISINs must be split into separate identity-specific files and reconciled to effective dates.",
+            "A reused symbol may carry different ISINs; downstream point-in-time validation must reconcile each row to effective-dated identity evidence.",
             "Historical instrument keys are preserved as supplied but are not independently verified by this importer."
         ]
     }
