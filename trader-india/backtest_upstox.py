@@ -21,6 +21,7 @@ def _load(name, filename):
 upstox = _load("upstox_data", "upstox_data.py")
 backtest = _load("backtest_orb", "backtest_orb.py")
 market_calendar = _load("market_calendar", "market_calendar.py")
+corporate_actions = _load("corporate_actions", "corporate_actions.py")
 
 
 def month_chunks(start, end):
@@ -174,7 +175,7 @@ def validation_summary(development, out_of_sample):
 
 
 def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
-                       pause_seconds=0.25, session_calendar=None):
+                       pause_seconds=0.25, session_calendar=None, corporate_actions_doc=None):
     if not (from_date <= split_date < to_date):
         raise upstox.UpstoxDataError("--split-date must be within the range and leave at least one out-of-sample day")
     bars, errors = fetch_period(rows, from_date, to_date, interval, pause_seconds)
@@ -182,6 +183,31 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         raise upstox.UpstoxDataError(
             "Historical data retrieval incomplete (%s failed requests); refusing partial-universe performance report" % len(errors)
         )
+    action_config = config.get("corporate_actions_adjustment") or {}
+    if not isinstance(action_config, dict):
+        raise upstox.UpstoxDataError("corporate_actions_adjustment must be a JSON object")
+    adjustment_enabled = action_config.get("enabled", False)
+    if not isinstance(adjustment_enabled, bool):
+        raise upstox.UpstoxDataError("corporate_actions_adjustment.enabled must be boolean")
+    adjustment_metadata = {
+        "status": "DISABLED",
+        "event_count": 0,
+        "adjusted_candle_count": 0,
+        "adjusted_event_ids": [],
+        "dividend_adjustments": "NOT_APPLIED",
+    }
+    if adjustment_enabled:
+        if corporate_actions_doc is None:
+            raise upstox.UpstoxDataError("Corporate-action adjustment is enabled but no --corporate-actions file was supplied")
+        try:
+            bars, adjustment_metadata = corporate_actions.apply_split_bonus_adjustments(
+                bars, corporate_actions_doc,
+                action_config.get("source_price_adjustment_status", "UNKNOWN")
+            )
+        except corporate_actions.CorporateActionError as exc:
+            raise upstox.UpstoxDataError(str(exc))
+    elif corporate_actions_doc is not None:
+        raise upstox.UpstoxDataError("A corporate-actions file was supplied while adjustment is disabled")
     risk = config.get("risk_limits") or {}
     costs = config.get("trade_plan_cost_estimates") or {}
     required = (config.get("capital_inr"), risk.get("max_loss_per_trade_inr"),
@@ -227,8 +253,9 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         "cost_sensitivity": sensitivity,
         "validation": validation_summary(development_report, holdout_report),
         "data_quality": {
-            "price_adjustment_status": "UNKNOWN",
-            "corporate_actions_modeled": False,
+            "price_adjustment_status": "SPLIT_BONUS_ADJUSTED_BY_PROJECT" if adjustment_enabled else "UNKNOWN",
+            "corporate_actions_modeled": adjustment_enabled,
+            "corporate_actions_adjustment": adjustment_metadata,
             "universe_source": "SUPPLIED_REGISTRY_SNAPSHOT",
             "historical_universe_membership_reconstructed": False,
             "survivorship_bias_possible": True,
@@ -255,6 +282,7 @@ def main(argv=None):
     parser.add_argument("--limit", type=int)
     parser.add_argument("--pause-seconds", type=float, default=0.25)
     parser.add_argument("--calendar", help="Validated Upstox calendar JSON from fetch_market_calendar.py")
+    parser.add_argument("--corporate-actions", help="Verified split/bonus events JSON; requires config opt-in")
     parser.add_argument("--out")
     args = parser.parse_args(argv)
     try:
@@ -276,8 +304,16 @@ def main(argv=None):
                     "The supplied Upstox calendar covers %s only; date range must remain within that year" %
                     calendar["year"]
                 )
+        corporate_actions_doc = None
+        if args.corporate_actions:
+            try:
+                corporate_actions_doc = json.loads(
+                    pathlib.Path(args.corporate_actions).read_text(encoding="utf-8")
+                )
+            except (OSError, ValueError) as exc:
+                raise upstox.UpstoxDataError("Cannot read corporate-actions file: %s" % exc)
         report = run_split_backtest(rows, config, start, end, split, args.interval,
-                                    args.pause_seconds, calendar)
+                                    args.pause_seconds, calendar, corporate_actions_doc)
         rendered = json.dumps(report, indent=2)
         if args.out:
             pathlib.Path(args.out).write_text(rendered + "\n", encoding="utf-8")
