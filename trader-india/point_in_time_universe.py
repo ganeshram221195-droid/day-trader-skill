@@ -55,25 +55,29 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
         row_exchange = str(row.get("exchange") or "").upper()
         symbol = str(row.get("symbol") or "").strip().upper()
         isin = str(row.get("isin") or "").strip().upper()
-        key = str(row.get("instrument_key") or "").strip()
-        if row_exchange != exchange or not symbol or not isin or not key:
-            raise UniverseError("%s requires matching exchange, symbol, ISIN and instrument_key" % prefix)
+        key = str(row.get("instrument_key") or "").strip() or None
+        if row_exchange != exchange or not symbol or not isin:
+            raise UniverseError("%s requires matching exchange, symbol and ISIN" % prefix)
         if row.get("verified") is not True:
             raise UniverseError("%s membership must be verified" % prefix)
         row_source = row.get("source")
         if not isinstance(row_source, str) or not row_source.startswith("https://"):
             raise UniverseError("%s source must be an HTTPS URL" % prefix)
-        if row.get("instrument_key_verified") is not True:
-            raise UniverseError("%s instrument key must be verified" % prefix)
-        if not key.startswith("NSE_EQ|" if exchange == "NSE" else "BSE_EQ|"):
-            raise UniverseError("%s instrument_key has the wrong exchange prefix" % prefix)
+        if key is None:
+            if row.get("instrument_key_verified") is True:
+                raise UniverseError("%s cannot verify a missing instrument key" % prefix)
+        else:
+            if row.get("instrument_key_verified") is not True:
+                raise UniverseError("%s instrument key must be verified" % prefix)
+            if not key.startswith("NSE_EQ|" if exchange == "NSE" else "BSE_EQ|"):
+                raise UniverseError("%s instrument_key has the wrong exchange prefix" % prefix)
         first = _date(row.get("effective_from"), prefix + ".effective_from")
         last = _date(row.get("effective_to"), prefix + ".effective_to")
         if last < first or first < coverage_from or last > coverage_to:
             raise UniverseError("%s membership dates fall outside declared coverage" % prefix)
         parsed.append({
             "exchange": exchange, "symbol": symbol, "isin": isin,
-            "instrument_key": key, "instrument_key_verified": True,
+            "instrument_key": key, "instrument_key_verified": row.get("instrument_key_verified") is True,
             "effective_from": first, "effective_to": last,
             "source": row_source, "verified": True,
         })
@@ -112,7 +116,7 @@ def rows_for_period(validated, start_date, end_date):
     return [{
         "exchange": row["exchange"], "symbol": row["symbol"],
         "instrument_key": row["instrument_key"],
-        "instrument_key_verified": True, "isin": row["isin"],
+        "instrument_key_verified": row["instrument_key_verified"], "isin": row["isin"],
         "effective_from": row["effective_from"].isoformat(),
         "effective_to": row["effective_to"].isoformat(),
         "membership_verified": True, "membership_source": row["source"],
