@@ -283,6 +283,30 @@ class OrbBacktestTests(unittest.TestCase):
         with self.assertRaises(bt.BacktestError):
             self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)), tick_size=0)
 
+    def test_rejects_fractional_volume_without_truncating(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[0]["volume"] = 1000.5
+        with self.assertRaisesRegex(bt.BacktestError, "non-negative integer"):
+            self.run_bt(bars)
+
+    def test_rejects_boolean_volume(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[0]["volume"] = True
+        with self.assertRaisesRegex(bt.BacktestError, "non-negative integer"):
+            self.run_bt(bars)
+
+    def test_rejects_numeric_string_volume(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[0]["volume"] = "1000"
+        with self.assertRaisesRegex(bt.BacktestError, "non-negative integer"):
+            self.run_bt(bars)
+
+    def test_rejects_boolean_ohlc_values(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[0]["open"] = True
+        with self.assertRaisesRegex(bt.BacktestError, "invalid OHLCV"):
+            self.run_bt(bars)
+
     def test_daily_trade_limit_applies_across_symbols(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         bars += [dict(row, symbol="BBB") for row in session(candle("09:35:00", 103, 108, 102, 107))]
