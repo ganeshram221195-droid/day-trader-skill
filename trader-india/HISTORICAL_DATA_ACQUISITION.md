@@ -198,12 +198,13 @@ https://nsearchives.nseindia.com/web/sites/default/files/2025-02/ind_prs21022025
 
 The release states that the changes take effect March 28, 2025 (close of
 March 27): BPCL and BRITANNIA are excluded; JIOFIN and ZOMATO are included.
-The queue deliberately marks all four rows
-`NEEDS_INDEPENDENT_ISIN_MATCH`, `ORIGINAL_PDF_NOT_YET_STORED`, and
-`NOT_READY_FOR_ARCHIVE`. These are candidate events only, not verified
-builder input. Before promotion, store and hash the original PDF, verify each
-symbol-to-ISIN identity using authoritative security records, and reconcile
-the event stream against the monthly constituent snapshots.
+The official PDF has now been reviewed directly: it identifies the NIFTY 50
+section, names all four symbols, and states the effective date as March 28,
+2025 (close of March 27). The release content and effective date are therefore
+verified, but the original PDF has not yet been stored and hashed in the repo.
+The four queue rows remain not-ready builder input until the original evidence
+is preserved, each symbol-to-ISIN identity is independently verified for the
+effective date, and the event stream is reconciled against monthly snapshots.
 
 
 The review queue has since been enriched with NSE-hosted corporate filing
@@ -216,13 +217,17 @@ month-end snapshots; consequently every row remains explicitly not ready for
 the builder. For the underlying filing references, see the
 `Identity_Source_URL` column in the review queue.
 
-The queue status remains conservative: the NSE filings identify the symbols
-and ISINs, but some identity filings post-date the index effective date.
-Those records are therefore marked
-`NSE_FILING_MATCH_FOUND_EFFECTIVE_DATE_CROSSCHECK_PENDING`, not fully
-verified membership evidence. Before promoting an event, obtain an identity
-record covering the relevant effective date or corroborate the unchanged
-security identity across the period.
+The queue status remains conservative: the release's four symbols and
+March 28, 2025 effective date are verified from the original official online
+PDF, while the local original-file hash and effective-date identity evidence
+are still pending. The NSE corporate filings identify the symbols and ISINs,
+but some identity filings post-date the index effective date. The rows are
+therefore marked
+`NSE_RELEASE_SYMBOL_AND_EFFECTIVE_DATE_VERIFIED_IDENTITY_CROSSCHECK_PENDING`,
+not fully verified membership evidence. Before promoting an event, preserve
+and hash the original release and obtain an identity record covering the
+relevant effective date or corroborate unchanged security identity across the
+period.
 
 
 ## Vendor acquisition decision (28 December 2026)
