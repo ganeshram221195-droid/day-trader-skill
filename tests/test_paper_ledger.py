@@ -37,6 +37,12 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(closed["realized_pnl_inr"], 90.0)
         self.assertEqual(ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")["trades_opened"], 1)
 
+    def test_records_timezone_aware_manual_entry_timestamp(self):
+        trade = ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+        opened_at = __import__("datetime").datetime.fromisoformat(trade["opened_at"])
+        self.assertIsNotNone(opened_at.tzinfo)
+        self.assertEqual(opened_at.utcoffset().total_seconds(), 19800)
+
     def test_blocks_after_daily_trade_limit(self):
         for _ in range(2):
             ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
