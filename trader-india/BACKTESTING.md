@@ -64,6 +64,15 @@ and paced between requests. Any failed request aborts the report rather than
 silently presenting partial-universe results. Use `--limit` only for a
 deliberately smaller research run.
 
+The report also includes a cost-sensitivity section for both development
+and out-of-sample periods. It replays the same candles and unchanged ORB/risk
+rules at the configured baseline cost, 1.5x costs and 2x costs. Both the
+estimated round-trip cost and per-share slippage are multiplied; the report
+shows scenario assumptions, trade records and metrics. These multipliers are
+stress-test assumptions, not broker fee quotes. Do not select a strategy or
+tune parameters based on the out-of-sample scenarios; use them only to assess
+how sensitive the fixed strategy is to higher execution costs.
+
 The runner requires verified instrument keys and a separately verified rupee
 tick size for every exchange row in the registry. It fails closed if any row
 for the selected exchange has a missing/unverified key, duplicate symbol, or
