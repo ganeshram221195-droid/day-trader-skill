@@ -18,7 +18,9 @@ operator-supplied assumptions:
   per-side slippage, capital and optional position-value cap.
 - Exit evaluation begins only on the candle after the entry signal candle.
   A candle touching both stop and target exits at the stop (conservative
-  stop-first assumption). Trades with no later completed candle are skipped.
+  stop-first assumption). If a candle opens below the long stop, the simulation
+  uses that adverse open rather than assuming a fill at the stop price. Trades
+  with no later completed candle are skipped.
 - For every triggered trade, timestamps must be continuous from the first
   post-opening-range candle through the simulated exit. Missing/misaligned
   candles invalidate that candidate. A session-close exit additionally requires
