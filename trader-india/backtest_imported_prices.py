@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Offline ORB replay for imported prices that passed the identity gate.
+
+No network access, broker account access, or order endpoints are used.
+"""
+import argparse
+import datetime
+import importlib.util
+import json
+import math
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def _load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, HERE / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+backtest = _load("backtest_orb", "backtest_orb.py")
+calendar_module = _load("market_calendar", "market_calendar.py")
+identity_module = _load("validate_historical_price_identity", "validate_historical_price_identity.py")
+corporate_actions = _load("corporate_actions", "corporate_actions.py")
+
+
+class ImportedBacktestError(ValueError):
+    pass
+
+
+def _read_json(path, label):
+    try:
+        return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ImportedBacktestError("Cannot read %s JSON: %s" % (label, exc))
+
+
+def _positive(value, label):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ImportedBacktestError("%s must be numeric" % label)
+    if not math.isfinite(number) or number <= 0:
+        raise ImportedBacktestError("%s must be positive and finite" % label)
+    return number
+
+
+def run_imported_backtest(dataset, universe, config, calendar_doc,
+                          from_date, to_date, split_date,
+                          corporate_actions_doc=None):
+    if not isinstance(config, dict) or config.get("paper") is not True or config.get("live_trading_enabled") is not False:
+        raise ImportedBacktestError("Backtest requires paper=true and live_trading_enabled=false")
+    capital = _positive(config.get("capital_inr"), "capital_inr")
+    risk = config.get("risk_limits")
+    costs = config.get("trade_plan_cost_estimates")
+    if not isinstance(risk, dict) or not isinstance(costs, dict):
+        raise ImportedBacktestError("risk_limits and trade_plan_cost_estimates must be objects")
+    max_risk = _positive(risk.get("max_loss_per_trade_inr"), "max_loss_per_trade_inr")
+    daily_loss = _positive(risk.get("max_daily_loss_inr"), "max_daily_loss_inr")
+    if capital > 25000 or max_risk > 250 or daily_loss > 500:
+        raise ImportedBacktestError("Config exceeds project limits: capital ₹25,000, per-trade risk ₹250, daily loss ₹500")
+    if risk.get("max_position_value_inr") is not None and _positive(
+            risk["max_position_value_inr"], "max_position_value_inr") > 25000:
+        raise ImportedBacktestError("max_position_value_inr exceeds ₹25,000 project ceiling")
+
+    if not isinstance(dataset, dict) or dataset.get("identity_validation", {}).get("status") != "PASSED":
+        raise ImportedBacktestError("Dataset must first pass validate_historical_price_identity.py")
+    if dataset.get("interval_minutes") != 5:
+        raise ImportedBacktestError("This ORB replay currently supports only 5-minute imported candles")
+    report, validated_dataset = identity_module.validate_price_dataset(universe, dataset)
+    if not report["identity_validation_passed"] or validated_dataset is None:
+        raise ImportedBacktestError("Price identity revalidation failed; refusing to backtest")
+
+    try:
+        start = datetime.date.fromisoformat(str(from_date))
+        end = datetime.date.fromisoformat(str(to_date))
+        split = datetime.date.fromisoformat(str(split_date))
+    except ValueError:
+        raise ImportedBacktestError("from_date, to_date and split_date must use YYYY-MM-DD")
+    if end <= start or not (start <= split < end):
+        raise ImportedBacktestError("Date range must be valid and split_date must leave an out-of-sample period")
+
+    validated_calendar = calendar_module.validate_calendar(calendar_doc)
+    if start.year != end.year or validated_calendar["year"] != start.year:
+        raise ImportedBacktestError("A single-year authoritative exchange calendar matching the requested period is required")
+    exchange = report["exchange"]
+    bars = []
+    seen_symbols = set()
+    for index, candle in enumerate(validated_dataset["candles"]):
+        stamp = datetime.datetime.fromisoformat(candle["timestamp"])
+        day = stamp.astimezone(backtest.IST).date()
+        if day < start or day > end:
+            raise ImportedBacktestError(
+                "Dataset candle %d falls outside requested date range; create a range-specific validated dataset rather than silently dropping rows" % (index + 1)
+            )
+        if candle.get("exchange") != exchange:
+            raise ImportedBacktestError("Mixed exchanges are not supported")
+        if not all(field in candle for field in ("open", "high", "low", "close", "volume")):
+            raise ImportedBacktestError("Candle %d is missing OHLCV fields" % (index + 1))
+        seen_symbols.add(candle["symbol"])
+        bars.append(dict(candle))
+    if not bars:
+        raise ImportedBacktestError("No candles fall within the requested backtest period")
+
+    tick_map = config.get("instrument_tick_sizes")
+    if not isinstance(tick_map, dict):
+        raise ImportedBacktestError("instrument_tick_sizes must be a JSON object")
+    ticks = {}
+    for symbol in sorted(seen_symbols):
+        key = "%s:%s" % (exchange, symbol)
+        ticks[key] = _positive(tick_map.get(key), "verified rupee tick size for " + key)
+
+    adjustment_status = dataset.get("price_adjustment_status", "UNKNOWN")
+    action_config = config.get("corporate_actions_adjustment") or {}
+    if not isinstance(action_config, dict):
+        raise ImportedBacktestError("corporate_actions_adjustment must be an object")
+    adjustment_enabled = action_config.get("enabled", False)
+    if not isinstance(adjustment_enabled, bool):
+        raise ImportedBacktestError("corporate_actions_adjustment.enabled must be boolean")
+    adjustment_metadata = {"status": "PROVIDER_ADJUSTED_VERIFIED", "event_count": 0}
+    if adjustment_status == "UNKNOWN":
+        raise ImportedBacktestError("Price adjustment status is UNKNOWN; independently verify provider treatment before backtesting")
+    if adjustment_status == "ADJUSTED_VERIFIED":
+        if adjustment_enabled or corporate_actions_doc is not None:
+            raise ImportedBacktestError("Do not apply project adjustments to provider-adjusted data")
+    elif adjustment_status == "UNADJUSTED_VERIFIED":
+        if not adjustment_enabled or corporate_actions_doc is None:
+            raise ImportedBacktestError("Verified unadjusted prices require enabled, verified split/bonus corporate-action data")
+        try:
+            bars, adjustment_metadata = corporate_actions.apply_split_bonus_adjustments(
+                bars, corporate_actions_doc,
+                action_config.get("source_price_adjustment_status", "UNKNOWN")
+            )
+        except corporate_actions.CorporateActionError as exc:
+            raise ImportedBacktestError(str(exc))
+    else:
+        raise ImportedBacktestError("Unsupported price_adjustment_status")
+
+    required_costs = {
+        "estimated_round_trip_cost_inr": costs.get("estimated_round_trip_cost_inr"),
+        "slippage_per_share_inr": costs.get("slippage_per_share_inr"),
+    }
+    fixed_cost = required_costs["estimated_round_trip_cost_inr"]
+    slippage = required_costs["slippage_per_share_inr"]
+    try:
+        fixed_cost, slippage = float(fixed_cost), float(slippage)
+    except (TypeError, ValueError):
+        raise ImportedBacktestError("Cost assumptions must be numeric")
+    if not math.isfinite(fixed_cost) or fixed_cost < 0 or not math.isfinite(slippage) or slippage < 0:
+        raise ImportedBacktestError("Cost assumptions must be finite and non-negative")
+
+    base = {
+        "capital_inr": capital,
+        "max_loss_per_trade_inr": max_risk,
+        "max_daily_loss_inr": daily_loss,
+        "max_trades_per_day": risk.get("max_trades_per_day", 2),
+        "max_position_value_inr": risk.get("max_position_value_inr", 25000),
+        "max_portfolio_exposure_inr": risk.get("max_portfolio_exposure_inr"),
+        "estimated_round_trip_cost_inr": fixed_cost,
+        "slippage_per_share_inr": slippage,
+        "interval_minutes": 5,
+    }
+    def replay(period_bars, cost_multiplier=1.0):
+        args = dict(base)
+        args["estimated_round_trip_cost_inr"] *= cost_multiplier
+        args["slippage_per_share_inr"] *= cost_multiplier
+        return backtest.run_backtest(
+            period_bars, tick_size=ticks, session_calendar=validated_calendar, **args
+        )
+
+    development = [bar for bar in bars
+                   if datetime.datetime.fromisoformat(bar["timestamp"]).astimezone(backtest.IST).date() <= split]
+    holdout = [bar for bar in bars
+               if datetime.datetime.fromisoformat(bar["timestamp"]).astimezone(backtest.IST).date() > split]
+    dev_report = replay(development)
+    holdout_report = replay(holdout)
+    sensitivity = {}
+    for label, multiplier in (("BASELINE", 1.0), ("COSTS_1_5X", 1.5), ("COSTS_2X", 2.0)):
+        sensitivity[label] = {
+            "development": replay(development, multiplier)["metrics"],
+            "out_of_sample": replay(holdout, multiplier)["metrics"],
+            "cost_multiplier": multiplier,
+        }
+    return {
+        "schema_version": 1,
+        "strategy": "ORB",
+        "provider": dataset.get("provider", "unknown"),
+        "exchange": exchange,
+        "interval_minutes": 5,
+        "date_range": {"from": start.isoformat(), "to": end.isoformat()},
+        "split": {"development_through": split.isoformat(),
+                  "out_of_sample_from": (split + datetime.timedelta(days=1)).isoformat()},
+        "assumptions": base,
+        "development": dev_report,
+        "out_of_sample": holdout_report,
+        "cost_sensitivity": sensitivity,
+        "data_provenance": dataset.get("source"),
+        "identity_validation": report,
+        "universe": {"name": report["universe_name"], "coverage_verified": True},
+        "price_adjustment_status": adjustment_status,
+        "corporate_actions": adjustment_metadata,
+        "session_calendar": {"year": validated_calendar["year"], "verified": True,
+                             "special_sessions_excluded": True},
+        "price_history_completeness_verified": False,
+        "survivorship_bias_possible": True,
+        "research_evidence_status": "INCOMPLETE_PRICE_HISTORY_AND_SURVIVORSHIP_EVIDENCE",
+        "paper": True,
+        "live_trading_enabled": False,
+        "execution": "HISTORICAL_SIMULATION_ONLY",
+        "warning": "Exploratory historical simulation only. Identity validation and an exchange calendar do not prove complete price history, source authenticity, or absence of survivorship bias. This is not a profitability forecast."
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Offline ORB replay from identity-validated imported historical prices")
+    parser.add_argument("--dataset", required=True, help="Identity-validated historical price JSON")
+    parser.add_argument("--universe", required=True, help="Verified point-in-time membership archive")
+    parser.add_argument("--config", required=True, help="Paper-only research config with verified tick sizes")
+    parser.add_argument("--calendar", required=True, help="Verified single-year exchange calendar JSON")
+    parser.add_argument("--from-date", required=True)
+    parser.add_argument("--to-date", required=True)
+    parser.add_argument("--split-date", required=True)
+    parser.add_argument("--corporate-actions", help="Verified split/bonus event file when source prices are unadjusted")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    try:
+        dataset = _read_json(args.dataset, "dataset")
+        universe = _read_json(args.universe, "universe")
+        config = _read_json(args.config, "config")
+        calendar_doc = _read_json(args.calendar, "calendar")
+        action_doc = _read_json(args.corporate_actions, "corporate-actions") if args.corporate_actions else None
+        report = run_imported_backtest(
+            dataset, universe, config, calendar_doc,
+            args.from_date, args.to_date, args.split_date, action_doc
+        )
+        output = pathlib.Path(args.out)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        print(json.dumps({"status": "success", "development_trades": report["development"]["metrics"]["trade_count"],
+                          "out_of_sample_trades": report["out_of_sample"]["metrics"]["trade_count"],
+                          "price_history_completeness_verified": False,
+                          "survivorship_bias_possible": True, "output": str(output)}, indent=2))
+        return 0
+    except (OSError, ValueError) as exc:
+        print("backtest_imported_prices.py: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
