@@ -193,6 +193,22 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
     }
 
 
+
+def journal_scan_report(report, journal_path):
+    """Append a complete, successful ORB report to the local signal journal."""
+    if str(report.get("strategy", "")).lower() != "orb":
+        raise upstox.UpstoxDataError("--journal can only be used with --strategy orb")
+    if report.get("errors"):
+        raise upstox.UpstoxDataError(
+            "Scan contains data errors; refusing to journal a partial-universe report"
+        )
+    try:
+        return signal_journal.record_report(report, journal_path)
+    except signal_journal.SignalJournalError as exc:
+        raise upstox.UpstoxDataError(str(exc))
+
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Read-only Upstox NSE/BSE scanner")
     parser.add_argument("--registry", default=str(HERE / "instruments.example.json"))
