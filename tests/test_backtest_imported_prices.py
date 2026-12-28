@@ -91,7 +91,7 @@ class ImportedPriceBacktestTests(unittest.TestCase):
     def test_refuses_missing_candle_isin_for_tick_size_lookup(self):
         data = copy.deepcopy(self.dataset)
         data["candles"][0].pop("isin")
-        with self.assertRaisesRegex(module.ImportedBacktestError, "requires a verified ISIN"):
+        with self.assertRaisesRegex(module.ImportedBacktestError, "identity revalidation failed"):
             self.run_it(dataset=data)
 
     def test_refuses_missing_verified_tick_size(self):
