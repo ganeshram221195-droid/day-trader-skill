@@ -181,12 +181,17 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             raise BacktestError("Candles must be objects")
         stamp = _stamp(raw)
         try:
-            values = [float(raw[k]) for k in ("open", "high", "low", "close")]
-            volume = int(raw.get("volume", 0))
+            raw_prices = [raw[k] for k in ("open", "high", "low", "close")]
+            values = [float(value) for value in raw_prices]
         except (KeyError, TypeError, ValueError, OverflowError):
             raise BacktestError("Candles require numeric OHLC and volume")
+        volume = raw.get("volume", 0)
+        if (any(isinstance(value, bool) for value in raw_prices)
+                or not all(math.isfinite(value) and value > 0 for value in values)
+                or isinstance(volume, bool) or not isinstance(volume, int) or volume < 0):
+            raise BacktestError("Candle has invalid OHLCV values; volume must be a non-negative integer")
         o, h, l, c = values
-        if not all(math.isfinite(x) and x > 0 for x in values) or h < max(o, l, c) or l > min(o, h, c) or volume < 0:
+        if h < max(o, l, c) or l > min(o, h, c):
             raise BacktestError("Candle has invalid OHLCV values")
         if volume == 0:
             zero_volume_candle_count += 1
