@@ -48,6 +48,24 @@ Costs are an operator-entered estimate in INR. Realized P&L is calculated as
 - Back up the ledger; do not edit it while a command is running.
 - Planned-risk reservation is an estimate, not a guaranteed maximum loss.
 
+## Review paper-trading performance
+
+Generate a read-only performance report from closed trades in the local ledger:
+
+    python trader-india/paper_analytics.py
+    python trader-india/paper_analytics.py --ledger trader-india/paper_ledger.json --out reports/paper-performance.json
+
+The report includes win/loss/breakeven counts, net realized P&L, average win/loss,
+profit factor, expectancy, chronological realized-equity drawdown, and breakdowns
+by trading day, strategy and symbol. Open trades are counted but excluded from
+performance calculations until manually closed in the ledger.
+
+All calculations use manually entered fills and operator-entered estimated
+costs. Drawdown is based on cumulative closed-trade P&L, not intraday
+mark-to-market equity. Treat the output as a descriptive paper-trading sample,
+not a forecast or proof of a durable trading edge. The tool is read-only and
+does not contact the broker or send orders.
+
 ## Monitor open paper trades (read-only)
 
 After manually recording an entry with the `open` command, the monitor can
