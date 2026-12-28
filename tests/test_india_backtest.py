@@ -72,6 +72,50 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(result["breakdowns"]["by_symbol"]["AAA"]["net_pnl_inr"],
                          result["metrics"]["net_pnl_inr"])
 
+    def test_daily_trade_limit_resets_on_next_trading_day(self):
+        day_two = [
+            {"timestamp": "2026-12-29T%s+05:30" % t, "exchange": "NSE",
+             "symbol": "AAA", "open": o, "high": h, "low": l, "close": c, "volume": 1000}
+            for t, o, h, l, c in [
+                ("09:15:00", 100, 101, 99, 100),
+                ("09:20:00", 100, 102, 99, 101),
+                ("09:25:00", 101, 102, 100, 101.5),
+                ("09:30:00", 102, 104, 101, 103),
+                ("09:35:00", 103, 108, 102, 107),
+            ]
+        ]
+        result = self.run_bt(
+            session(candle("09:35:00", 103, 108, 102, 107)) + day_two,
+            max_trades_per_day=1,
+        )
+        self.assertEqual(len(result["trades"]), 2)
+        self.assertEqual([trade["date"] for trade in result["trades"]],
+                         ["2026-12-28", "2026-12-29"])
+        self.assertEqual(result["metrics"]["trade_count"], 2)
+
+    def test_daily_loss_cap_blocks_later_symbol_after_realized_loss(self):
+        first = [
+            candle("09:15:00", 100, 101, 99, 100, "AAA"),
+            candle("09:20:00", 100, 102, 99, 101, "AAA"),
+            candle("09:25:00", 101, 102, 100, 101.5, "AAA"),
+            candle("09:30:00", 102, 104, 101, 103, "AAA"),
+            candle("09:35:00", 103, 104, 98, 99, "AAA"),
+        ]
+        later = [
+            candle("09:15:00", 100, 101, 99, 100, "BBB"),
+            candle("09:20:00", 100, 102, 99, 101, "BBB"),
+            candle("09:25:00", 101, 102, 100, 101.5, "BBB"),
+            candle("09:35:00", 101, 102, 100, 101, "BBB"),
+            candle("09:40:00", 102, 104, 101, 103, "BBB"),
+            candle("09:45:00", 103, 104, 98, 99, "BBB"),
+        ]
+        result = self.run_bt(
+            first + later, max_trades_per_day=2, max_daily_loss_inr=1
+        )
+        self.assertEqual([trade["symbol"] for trade in result["trades"]], ["AAA"])
+        self.assertLess(result["trades"][0]["net_pnl_inr"], -1)
+        self.assertIn("DAILY_LOSS_LIMIT", [item["reason"] for item in result["skipped"]])
+
     def test_empty_backtest_has_empty_breakdowns(self):
         result = self.run_bt([])
         self.assertEqual(result["breakdowns"], {"by_symbol": {}, "by_day": {}})
