@@ -1,0 +1,75 @@
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "paper_analytics", ROOT / "trader-india" / "paper_analytics.py"
+)
+analytics = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(analytics)
+
+
+class PaperAnalyticsTests(unittest.TestCase):
+    def setUp(self):
+        self.ledger = {"trades": [
+            {"trade_id": "a", "trade_date": "2026-12-01", "closed_at": "2026-12-01T10:00:00+05:30",
+             "status": "CLOSED", "realized_pnl_inr": 100, "strategy": "ORB", "symbol": "AAA"},
+            {"trade_id": "b", "trade_date": "2026-12-01", "closed_at": "2026-12-01T11:00:00+05:30",
+             "status": "CLOSED", "realized_pnl_inr": -40, "strategy": "ORB", "symbol": "BBB"},
+            {"trade_id": "c", "trade_date": "2026-12-02", "closed_at": "2026-12-02T10:00:00+05:30",
+             "status": "CLOSED", "realized_pnl_inr": 0, "strategy": "VWAP", "symbol": "AAA"},
+            {"trade_id": "d", "trade_date": "2026-12-02", "status": "OPEN",
+             "planned_risk_inr": 100, "strategy": "ORB", "symbol": "CCC"},
+        ]}
+
+    def test_summary_win_loss_expectancy_profit_factor(self):
+        report = analytics.build_report(self.ledger)
+        summary = report["summary"]
+        self.assertEqual(summary["closed_trade_count"], 3)
+        self.assertEqual(summary["open_trade_count"], 1)
+        self.assertEqual(summary["net_pnl_inr"], 60)
+        self.assertEqual(summary["win_rate_pct"], 33.33)
+        self.assertEqual(summary["average_win_inr"], 100)
+        self.assertEqual(summary["average_loss_inr"], -40)
+        self.assertEqual(summary["profit_factor"], 2.5)
+        self.assertEqual(summary["expectancy_inr"], 20)
+
+    def test_drawdown_uses_chronological_realized_equity(self):
+        report = analytics.build_report(self.ledger)
+        self.assertEqual(report["summary"]["max_drawdown_inr"], 40)
+
+    def test_grouped_day_strategy_and_symbol_stats(self):
+        report = analytics.build_report(self.ledger)
+        self.assertEqual(report["by_day"]["2026-12-01"]["net_pnl_inr"], 60)
+        self.assertEqual(report["by_strategy"]["ORB"]["trade_count"], 2)
+        self.assertEqual(report["by_symbol"]["AAA"]["trade_count"], 2)
+
+    def test_open_trades_excluded_from_performance(self):
+        report = analytics.build_report(self.ledger)
+        self.assertNotIn("CCC", report["by_symbol"])
+        self.assertEqual(report["summary"]["trade_count"], 3)
+
+    def test_no_losses_has_explicit_infinite_profit_factor(self):
+        report = analytics.build_report({"trades": [
+            {"trade_id": "x", "trade_date": "2026-12-01", "closed_at": "2026-12-01T10:00:00+05:30",
+             "status": "CLOSED", "realized_pnl_inr": 25}
+        ]})
+        self.assertEqual(report["summary"]["profit_factor"], "INF")
+
+    def test_invalid_closed_trade_data_fails_closed(self):
+        with self.assertRaisesRegex(analytics.AnalyticsError, "invalid realized_pnl"):
+            analytics.build_report({"trades": [
+                {"trade_id": "x", "trade_date": "2026-12-01", "status": "CLOSED",
+                 "realized_pnl_inr": "not-a-number"}
+            ]})
+
+    def test_empty_ledger_returns_zero_metrics(self):
+        summary = analytics.build_report({"trades": []})["summary"]
+        self.assertEqual(summary["trade_count"], 0)
+        self.assertEqual(summary["net_pnl_inr"], 0)
+        self.assertEqual(summary["profit_factor"], None)
+
+
+if __name__ == "__main__":
+    unittest.main()
