@@ -1,0 +1,154 @@
+import datetime
+import importlib.util
+import json
+import pathlib
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "backtest_upstox", ROOT / "trader-india" / "backtest_upstox.py"
+)
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+
+
+class UpstoxBacktestRunnerTests(unittest.TestCase):
+    def write_json(self, folder, name, value):
+        path = pathlib.Path(folder) / name
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return str(path)
+
+    def registry_row(self, **updates):
+        row = {
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE002A01018",
+            "instrument_key_verified": True, "tick_size": 0.05,
+        }
+        row.update(updates)
+        return row
+
+    def config(self, **updates):
+        value = {
+            "paper": True, "live_trading_enabled": False, "capital_inr": 25000,
+            "risk_limits": {"max_loss_per_trade_inr": 250, "max_daily_loss_inr": 500,
+                            "max_trades_per_day": 2, "max_position_value_inr": 25000},
+            "trade_plan_cost_estimates": {
+                "estimated_round_trip_cost_inr": 50, "slippage_per_share_inr": 0.05
+            },
+            "instrument_tick_sizes": {},
+        }
+        value.update(updates)
+        return value
+
+    def test_month_chunks_cross_month_boundaries(self):
+        chunks = list(runner.month_chunks(
+            datetime.date(2026, 1, 30), datetime.date(2026, 3, 2)
+        ))
+        self.assertEqual(chunks, [
+            (datetime.date(2026, 1, 30), datetime.date(2026, 1, 31)),
+            (datetime.date(2026, 2, 1), datetime.date(2026, 2, 28)),
+            (datetime.date(2026, 3, 1), datetime.date(2026, 3, 2)),
+        ])
+
+    def test_load_inputs_requires_verified_instrument_and_rupee_tick(self):
+        with tempfile.TemporaryDirectory() as folder:
+            registry = self.write_json(folder, "registry.json", [
+                self.registry_row(instrument_key_verified=False)
+            ])
+            config = self.write_json(folder, "config.json", self.config())
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "No verified"):
+                runner.load_inputs(registry, config)
+
+            registry = self.write_json(folder, "registry.json", [
+                self.registry_row(tick_size=None, tick_size_native=5)
+            ])
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "Missing verified rupee tick"):
+                runner.load_inputs(registry, config)
+
+    def test_load_inputs_rejects_unsafe_config_and_bad_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            registry = self.write_json(folder, "registry.json", [self.registry_row()])
+            config = self.write_json(folder, "config.json",
+                                     self.config(live_trading_enabled=True))
+            with self.assertRaises(runner.upstox.UpstoxDataError):
+                runner.load_inputs(registry, config)
+            config = self.write_json(folder, "config.json", self.config())
+            registry = self.write_json(folder, "registry.json", [
+                self.registry_row(instrument_key="BSE_EQ|INE002A01018")
+            ])
+            with self.assertRaises(runner.upstox.UpstoxDataError):
+                runner.load_inputs(registry, config)
+
+    def test_load_inputs_uses_configured_tick_and_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rows = [self.registry_row(symbol="AAA", tick_size=None),
+                    self.registry_row(symbol="BBB", instrument_key="NSE_EQ|INE003A01018",
+                                      tick_size=None)]
+            registry = self.write_json(folder, "registry.json", rows)
+            config = self.write_json(folder, "config.json", self.config(
+                instrument_tick_sizes={"NSE:AAA": 0.05, "NSE:BBB": 0.1}
+            ))
+            selected, _ = runner.load_inputs(registry, config, limit=1)
+            self.assertEqual(len(selected), 1)
+            self.assertEqual(selected[0]["tick_size"], 0.05)
+
+    def test_fetch_period_chunks_and_attaches_symbol(self):
+        row = {"exchange": "NSE", "symbol": "AAA",
+               "instrument_key": "NSE_EQ|INE002A01018"}
+        candle = {"timestamp": "2026-01-30T09:15:00+05:30",
+                  "open": 100, "high": 101, "low": 99, "close": 100, "volume": 10}
+        with mock.patch.object(runner.upstox, "fetch_historical_candles",
+                               return_value=[dict(candle)]) as fetch, \
+             mock.patch.object(runner.time, "sleep"):
+            bars, errors = runner.fetch_period(
+                [row], datetime.date(2026, 1, 30), datetime.date(2026, 2, 1),
+                pause_seconds=0.1
+            )
+        self.assertEqual(len(fetch.call_args_list), 2)
+        self.assertEqual(errors, [])
+        self.assertEqual(bars[0]["symbol"], "AAA")
+
+    def test_split_backtest_refuses_partial_data(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE002A01018",
+                 "tick_size": 0.05}]
+        with mock.patch.object(runner, "fetch_period", return_value=([], [
+            {"symbol": "AAA", "error": "provider error"}
+        ])):
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "refusing partial-universe"):
+                runner.run_split_backtest(
+                    rows, self.config(), datetime.date(2026, 1, 1),
+                    datetime.date(2026, 1, 10), datetime.date(2026, 1, 5),
+                    pause_seconds=0
+                )
+
+    def test_split_backtest_separates_development_and_holdout(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE002A01018",
+                 "tick_size": 0.05}]
+        bars = [
+            {"timestamp": "2026-01-05T09:15:00+05:30", "open": 100, "high": 101,
+             "low": 99, "close": 100, "volume": 10, "exchange": "NSE", "symbol": "AAA"}
+        ]
+        with mock.patch.object(runner, "fetch_period", return_value=(bars, [])):
+            report = runner.run_split_backtest(
+                rows, self.config(), datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 10), datetime.date(2026, 1, 5),
+                pause_seconds=0
+            )
+        self.assertEqual(report["development"]["metrics"]["trade_count"], 0)
+        self.assertEqual(report["out_of_sample"]["metrics"]["trade_count"], 0)
+        self.assertTrue(report["paper"])
+        self.assertFalse(report["live_trading_enabled"])
+
+    def test_split_date_must_leave_holdout_period(self):
+        with self.assertRaises(runner.upstox.UpstoxDataError):
+            runner.run_split_backtest(
+                [], self.config(), datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 5), datetime.date(2026, 1, 5),
+                pause_seconds=0
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
