@@ -171,10 +171,30 @@ def evaluate_journal(journal, candles, tick_sizes, risk_reward=2.0):
         key = item["outcome_status"]
         counts[key] = counts.get(key, 0) + 1
     evaluated = [item for item in outcomes if item["outcome_status"] == "EVALUATED"]
+    returns_r = [item["realised_r"] for item in evaluated]
+    wins = sum(value > 0 for value in returns_r)
+    losses = sum(value < 0 for value in returns_r)
+    total_r = sum(returns_r)
+    aggregate = {
+        "evaluated_trades": len(evaluated),
+        "wins": wins,
+        "losses": losses,
+        "breakeven": len(returns_r) - wins - losses,
+        "win_rate_pct": round(100.0 * wins / len(returns_r), 2) if returns_r else None,
+        "average_realised_r": round(total_r / len(returns_r), 4) if returns_r else None,
+        "total_realised_r": round(total_r, 4),
+        "average_mfe_per_share": round(sum(item["max_favourable_excursion_per_share"] for item in evaluated) / len(evaluated), 4) if evaluated else None,
+        "average_mae_per_share": round(sum(item["max_adverse_excursion_per_share"] for item in evaluated) / len(evaluated), 4) if evaluated else None,
+        "stop_exits": sum(item["exit_reason"] == "STOP" for item in evaluated),
+        "target_exits": sum(item["exit_reason"] == "TARGET" for item in evaluated),
+        "session_close_exits": sum(item["exit_reason"] == "SESSION_CLOSE" for item in evaluated),
+        "ambiguous_stop_target": sum(item["same_candle_stop_target_ambiguous"] for item in evaluated),
+    }
     return {"strategy": "ORB", "research_only": True, "live_trading_enabled": False,
             "entry_assumption": "Trigger candle close rounded up to verified tick",
             "exit_policy": "First subsequent completed candle touching stop or target; stop first if both touched; otherwise final session candle close",
             "risk_reward": risk_reward, "summary": counts, "evaluated_count": len(evaluated),
+            "performance": aggregate,
             "outcomes": outcomes,
             "warning": "Hypothetical candle-based outcomes, not executable fills. No fees, slippage, liquidity or intrabar path are inferred."}
 
