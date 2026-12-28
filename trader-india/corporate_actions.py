@@ -22,6 +22,7 @@ def validate_actions(document):
     if not isinstance(events, list):
         raise CorporateActionError("Corporate-actions events must be an array")
     seen = set()
+    seen_actions = set()
     normalized = []
     for event in events:
         if not isinstance(event, dict):
@@ -32,7 +33,10 @@ def validate_actions(document):
         isin = str(event.get("isin") or "").upper()
         action_type = str(event.get("action_type") or "").upper()
         try:
-            ex_date = datetime.date.fromisoformat(str(event.get("ex_date")))
+            ex_date_text = str(event.get("ex_date"))
+            ex_date = datetime.date.fromisoformat(ex_date_text)
+            if ex_date.isoformat() != ex_date_text:
+                raise ValueError("ex_date must use YYYY-MM-DD")
             factor = float(event.get("price_factor"))
         except (TypeError, ValueError):
             raise CorporateActionError("Every event needs a valid ex_date and numeric price_factor")
@@ -49,6 +53,13 @@ def validate_actions(document):
         if event_id in seen:
             raise CorporateActionError("Duplicate corporate-action event_id: %s" % event_id)
         seen.add(event_id)
+        action_identity = (exchange, isin, action_type, ex_date)
+        if action_identity in seen_actions:
+            raise CorporateActionError(
+                "Duplicate corporate action for %s:%s %s on %s"
+                % (exchange, isin, action_type, ex_date.isoformat())
+            )
+        seen_actions.add(action_identity)
         normalized.append({
             "event_id": event_id, "exchange": exchange, "symbol": symbol, "isin": isin,
             "action_type": action_type, "ex_date": ex_date,
