@@ -40,6 +40,8 @@ def run_cycle(ledger_path, registry_path, config_path, state_path, interval=1, n
         raise WatchError("Cannot load watcher input: %s" % exc)
     if not isinstance(config, dict):
         raise WatchError("Config must be a JSON object")
+    if config.get("paper") is not True or config.get("live_trading_enabled") is not False:
+        raise WatchError("Watcher requires paper=true and live_trading_enabled=false")
     if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
         raise WatchError("Ledger must contain a trades array")
     if not isinstance(registry, list):
