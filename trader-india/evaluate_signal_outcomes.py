@@ -50,9 +50,13 @@ def _load_json(path, label):
         raise OutcomeError("Cannot read %s: %s" % (label, exc))
 
 
-def load_candles(path):
+def load_candle_dataset(path):
     payload = _load_json(path, "candle dataset")
     rows = payload.get("candles") if isinstance(payload, dict) else payload
+    interval = payload.get("interval_minutes") if isinstance(payload, dict) else None
+    if interval is not None:
+        if isinstance(interval, bool) or not isinstance(interval, int) or interval not in (1, 2, 3, 5, 10, 15):
+            raise OutcomeError("Dataset interval_minutes must be one of 1, 2, 3, 5, 10 or 15")
     if not isinstance(rows, list):
         raise OutcomeError("Candle dataset must be a JSON array or an object with a candles array")
     parsed = []
@@ -74,7 +78,12 @@ def load_candles(path):
             raise OutcomeError("Candle %s has invalid OHLCV values" % index)
         parsed.append({"timestamp": stamp, "exchange": exchange, "symbol": symbol,
                        "open": o, "high": h, "low": low, "close": close})
-    return parsed
+    return parsed, interval
+
+
+def load_candles(path):
+    """Compatibility helper returning only parsed candle rows."""
+    return load_candle_dataset(path)[0]
 
 
 def load_journal(path):
@@ -96,7 +105,7 @@ def load_journal(path):
     return records
 
 
-def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0):
+def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0, interval_minutes=None):
     status = str(signal.get("signal_status") or "").upper()
     base = {"dedupe_key": signal.get("dedupe_key"), "exchange": signal.get("exchange"),
             "symbol": signal.get("symbol"), "signal_status": status,
@@ -146,6 +155,17 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0):
             else:
                 exit_price, exit_reason = target, "TARGET"
             break
+    if exit_reason == "SESSION_CLOSE" and interval_minutes is not None:
+        expected_last_start = datetime.datetime.combine(
+            day, datetime.time(15, 30), tzinfo=signal_time.tzinfo
+        ) - datetime.timedelta(minutes=interval_minutes)
+        if exit_bar["timestamp"] < expected_last_start:
+            return dict(base, outcome_status="INCOMPLETE_SESSION_DATA",
+                        reason="LAST_CANDLE_BEFORE_EXPECTED_SESSION_FINAL_BAR",
+                        last_candle_timestamp=exit_bar["timestamp"].isoformat(),
+                        expected_final_candle_timestamp=expected_last_start.isoformat(),
+                        entry=entry, stop_loss=stop, target=target,
+                        candles_after_signal=len(later))
     risk_per_share = entry - stop
     # Excursions are measured only through the exit candle; later prices were
     # not available while the hypothetical position was open.
@@ -164,7 +184,7 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0):
                 ambiguity_policy="STOP_FIRST")
 
 
-def evaluate_journal(journal, candles, tick_sizes, risk_reward=2.0):
+def evaluate_journal(journal, candles, tick_sizes, risk_reward=2.0, interval_minutes=None):
     outcomes = [evaluate_signal(item, candles, tick_sizes, risk_reward) for item in journal]
     counts = {}
     for item in outcomes:
@@ -216,8 +236,9 @@ def main(argv=None):
         tick_sizes = config.get("instrument_tick_sizes", {})
         if not isinstance(tick_sizes, dict):
             raise OutcomeError("instrument_tick_sizes must be an object")
-        result = evaluate_journal(load_journal(args.journal), load_candles(args.candles),
-                                  tick_sizes, args.risk_reward)
+        candles, interval_minutes = load_candle_dataset(args.candles)
+        result = evaluate_journal(load_journal(args.journal), candles,
+                                  tick_sizes, args.risk_reward, interval_minutes)
         target = pathlib.Path(args.out)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
