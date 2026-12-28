@@ -91,13 +91,15 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
     if plan.get("execution") != "MANUAL_ONLY":
         raise PaperLedgerError("Only MANUAL_ONLY plans can enter the paper ledger")
     try:
-        entry, qty = float(entry_fill), int(plan["quantity"])
+        entry = float(entry_fill)
+        raw_quantity = float(plan["quantity"])
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Entry fill and plan quantity must be valid")
-    if not all(map(math.isfinite, (entry,))):
-        raise PaperLedgerError("Entry fill must be finite")
-    if entry <= 0 or qty <= 0:
-        raise PaperLedgerError("Entry fill and quantity must be positive")
+    if not math.isfinite(entry) or not math.isfinite(raw_quantity):
+        raise PaperLedgerError("Entry fill and quantity must be finite")
+    if entry <= 0 or raw_quantity <= 0 or not raw_quantity.is_integer():
+        raise PaperLedgerError("Entry fill must be positive and quantity must be a positive whole number")
+    qty = int(raw_quantity)
     try:
         planned_risk = float(plan["max_planned_loss_inr"])
         max_trade_risk = float(risk_limits["max_loss_per_trade_inr"])
