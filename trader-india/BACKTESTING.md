@@ -71,3 +71,7 @@ tick-size values are not assumed to be rupees. It applies the configured
 portfolio-wide daily trade cap and daily loss cap in deterministic
 exchange/symbol order. The daily loss cap is evaluated from completed
 simulated trades; it does not model intraday mark-to-market exposure.
+
+### Portfolio sequencing
+
+The portfolio replay processes eligible ORB signals in chronological signal-time order across the selected symbols. It permits only one open simulated position at a time: a later signal is skipped with `PORTFOLIO_POSITION_ALREADY_OPEN` when the preceding simulated trade has not yet exited. This conservative single-position assumption makes daily trade-count and realized daily-loss checks sequential rather than applying future trade outcomes to earlier signals. It is a simulation constraint, not a claim that the live market cannot produce overlapping signals.
