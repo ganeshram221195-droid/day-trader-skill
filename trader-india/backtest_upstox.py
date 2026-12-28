@@ -323,7 +323,7 @@ def main(argv=None):
         split = datetime.date.fromisoformat(args.split_date)
         if end < start or args.pause_seconds < 0 or (args.limit is not None and args.limit < 1):
             raise upstox.UpstoxDataError("Invalid date range, pause, or symbol limit")
-        rows, config = load_inputs(args.registry, args.config, args.exchange, args.limit)
+        rows, config = load_inputs(args.registry, args.config, args.exchange, None if args.universe else args.limit)
         calendar = None
         if args.calendar:
             try:
