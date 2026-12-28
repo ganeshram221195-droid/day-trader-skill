@@ -23,6 +23,42 @@ def _date(value, field):
     return parsed
 
 
+def _source_manifest_complete(document):
+    manifest = document.get("source_manifest")
+    if not isinstance(manifest, dict):
+        return False
+    snapshots = manifest.get("snapshots")
+    changes = manifest.get("changes_file")
+    if not isinstance(snapshots, list) or not snapshots or not isinstance(changes, dict):
+        return False
+    def valid_hash(value):
+        return isinstance(value, str) and len(value) == 64 and all(ch in "0123456789abcdef" for ch in value.lower())
+    for snapshot in snapshots:
+        if not isinstance(snapshot, dict) or not valid_hash(snapshot.get("sha256")):
+            return False
+        if not snapshot.get("file") or not isinstance(snapshot.get("source_urls"), list) or not snapshot["source_urls"]:
+            return False
+        if not all(isinstance(url, str) and url.startswith("https://") for url in snapshot["source_urls"]):
+            return False
+        evidence = snapshot.get("evidence_files")
+        if not isinstance(evidence, dict) or not evidence or not all(valid_hash(value) for value in evidence.values()):
+            return False
+    if not valid_hash(changes.get("sha256")) or not changes.get("file"):
+        return False
+    event_evidence = changes.get("evidence_files")
+    if not isinstance(event_evidence, dict) or not all(valid_hash(value) for value in event_evidence.values()):
+        return False
+    events = document.get("change_events", [])
+    if not isinstance(events, list):
+        return False
+    for event in events:
+        if not isinstance(event, dict) or not str(event.get("source") or "").startswith("https://"):
+            return False
+        if not event.get("evidence_file") or not valid_hash(event.get("evidence_sha256")):
+            return False
+    return document.get("coverage_method") == "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS"
+
+
 def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
     if not isinstance(document, dict) or document.get("schema_version") != 1:
         raise UniverseError("Point-in-time universe must use schema_version 1")
@@ -105,6 +141,7 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
         "coverage_method": document.get("coverage_method"),
         "coverage_note": document.get("coverage_note"),
         "source_manifest": document.get("source_manifest"),
+        "source_evidence_complete": _source_manifest_complete(document),
         "memberships": parsed,
     }
 
