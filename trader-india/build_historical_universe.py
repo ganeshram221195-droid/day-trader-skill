@@ -189,7 +189,7 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
                 if event_date <= current["effective_from"]:
                     raise ArchiveBuildError("REMOVE occurs before or on membership start for %s" % isin)
                 intervals.append({**current, "effective_to": event_date - dt.timedelta(days=1),
-                                  "change_action": "REMOVE"})
+                                  "end_source": event["source"], "change_action": "REMOVE"})
                 del active[isin]
             else:  # RENAME
                 current = active.get(isin)
@@ -201,7 +201,7 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
                 if event_date <= current["effective_from"]:
                     raise ArchiveBuildError("RENAME occurs before or on membership start for %s" % isin)
                 intervals.append({**current, "effective_to": event_date - dt.timedelta(days=1),
-                                  "change_action": "RENAME"})
+                                  "end_source": event["source"], "change_action": "RENAME"})
                 active[isin] = {"symbol": symbol, "isin": isin, "effective_from": event_date,
                                 "source": event["source"]}
 
@@ -249,6 +249,8 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
             "effective_from": item["effective_from"].isoformat(),
             "effective_to": item["effective_to"].isoformat(),
             "verified": True, "source": item["source"],
+            "effective_from_source": item["source"],
+            "effective_to_source": item.get("end_source", snapshots[-1]["source_urls"][0]),
             "membership_evidence_type": item["change_action"],
         })
 
