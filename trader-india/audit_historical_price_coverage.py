@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Audit historical price coverage against a verified point-in-time universe.
+
+This is a local JSON-only audit. It never infers why a symbol has no candles
+and never certifies price-history completeness from observed rows alone.
+"""
+import argparse
+import datetime
+import importlib.util
+import json
+import pathlib
+import sys
+from collections import defaultdict
+
+HERE = pathlib.Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("point_in_time_universe", HERE / "point_in_time_universe.py")
+point_in_time_universe = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(point_in_time_universe)
+
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+class PriceCoverageError(ValueError):
+    pass
+
+
+def _day(value, field):
+    try:
+        parsed = datetime.date.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        raise PriceCoverageError("%s must be YYYY-MM-DD" % field)
+    if parsed.isoformat() != str(value):
+        raise PriceCoverageError("%s must be YYYY-MM-DD" % field)
+    return parsed
+
+
+def audit_price_coverage(universe_document, dataset, start_date=None, end_date=None):
+    if not isinstance(dataset, dict) or not isinstance(dataset.get("candles"), list):
+        raise PriceCoverageError("Price dataset must be an object with a candles array")
+    try:
+        coverage_from = _day(universe_document.get("coverage_from"), "coverage_from")
+        coverage_to = _day(universe_document.get("coverage_to"), "coverage_to")
+        start = _day(start_date, "start_date") if start_date else coverage_from
+        end = _day(end_date, "end_date") if end_date else coverage_to
+        validated = point_in_time_universe.validate_universe(
+            universe_document, exchange=str(universe_document.get("exchange") or "NSE").upper(),
+            start_date=start, end_date=end
+        )
+    except (point_in_time_universe.UniverseError, AttributeError) as exc:
+        raise PriceCoverageError(str(exc))
+    if end < start:
+        raise PriceCoverageError("end_date precedes start_date")
+
+    memberships = []
+    for row in validated["memberships"]:
+        first = max(row["effective_from"], start)
+        last = min(row["effective_to"], end)
+        if first <= last:
+            memberships.append({
+                **row, "audit_from": first, "audit_to": last,
+                "candle_count": 0, "observed_dates": set(),
+                "first_candle": None, "last_candle": None,
+                "identity_unverified_candle_count": 0,
+            })
+    by_symbol = defaultdict(list)
+    for item in memberships:
+        by_symbol[(item["exchange"], item["symbol"])].append(item)
+
+    seen = set()
+    mismatch_examples = []
+    mismatch_count = 0
+    unmatched_count = 0
+    out_of_membership_count = 0
+    irrelevant_count = 0
+    for index, raw in enumerate(dataset["candles"]):
+        if not isinstance(raw, dict):
+            raise PriceCoverageError("candles[%d] must be an object" % index)
+        try:
+            stamp = datetime.datetime.fromisoformat(str(raw["timestamp"]))
+        except (KeyError, TypeError, ValueError):
+            raise PriceCoverageError("candles[%d] requires an ISO timestamp" % index)
+        if stamp.tzinfo is None:
+            raise PriceCoverageError("candles[%d] timestamp must include a timezone" % index)
+        local = stamp.astimezone(IST)
+        day = local.date()
+        exchange = str(raw.get("exchange") or "").upper()
+        symbol = str(raw.get("symbol") or "").strip().upper()
+        if exchange != validated["exchange"] or not symbol:
+            raise PriceCoverageError("candles[%d] needs matching exchange and non-empty symbol" % index)
+        if day < start or day > end:
+            irrelevant_count += 1
+            continue
+        candidates = [item for item in by_symbol.get((exchange, symbol), [])
+                      if item["audit_from"] <= day <= item["audit_to"]]
+        if not candidates:
+            historical_identity = [item for item in by_symbol.get((exchange, symbol), [])]
+            if historical_identity:
+                out_of_membership_count += 1
+            else:
+                unmatched_count += 1
+            continue
+        if len(candidates) != 1:
+            raise PriceCoverageError("Ambiguous active membership for %s:%s on %s" % (exchange, symbol, day))
+        member = candidates[0]
+        candle_isin = str(raw.get("isin") or "").strip().upper() or None
+        candle_key = str(raw.get("instrument_key") or "").strip() or None
+        reasons = []
+        if candle_isin and candle_isin != member["isin"]:
+            reasons.append("ISIN_MISMATCH")
+        if candle_key and member["instrument_key"] and candle_key != member["instrument_key"]:
+            reasons.append("INSTRUMENT_KEY_MISMATCH")
+        if reasons:
+            mismatch_count += 1
+            if len(mismatch_examples) < 50:
+                mismatch_examples.append({
+                    "timestamp": local.isoformat(), "exchange": exchange,
+                    "symbol": symbol, "archive_isin": member["isin"],
+                    "candle_isin": candle_isin, "archive_instrument_key": member["instrument_key"],
+                    "candle_instrument_key": candle_key, "reasons": reasons,
+                })
+            continue
+        if not candle_isin and not candle_key:
+            member["identity_unverified_candle_count"] += 1
+        member["candle_count"] += 1
+        member["observed_dates"].add(day.isoformat())
+        iso = local.isoformat()
+        if member["first_candle"] is None or iso < member["first_candle"]:
+            member["first_candle"] = iso
+        if member["last_candle"] is None or iso > member["last_candle"]:
+            member["last_candle"] = iso
+        key = (exchange, symbol, stamp.isoformat())
+        if key in seen:
+            raise PriceCoverageError("Duplicate candle identity/timestamp: %s %s %s" % key)
+        seen.add(key)
+
+    rows = []
+    for item in sorted(memberships, key=lambda row: (row["symbol"], row["isin"], row["audit_from"])):
+        observed_dates = sorted(item["observed_dates"])
+        rows.append({
+            "exchange": item["exchange"], "symbol": item["symbol"], "isin": item["isin"],
+            "membership_from": item["audit_from"].isoformat(),
+            "membership_to": item["audit_to"].isoformat(),
+            "instrument_key": item["instrument_key"],
+            "instrument_key_verified": item["instrument_key_verified"],
+            "instrument_mapping_status": "VERIFIED" if item["instrument_key_verified"] else "MISSING_VERIFIED_CURRENT_KEY",
+            "candle_count": item["candle_count"],
+            "observed_session_count": len(observed_dates),
+            "first_observed_candle": item["first_candle"],
+            "last_observed_candle": item["last_candle"],
+            "identity_unverified_candle_count": item["identity_unverified_candle_count"],
+            "price_observation_status": "NO_CANDLES_OBSERVED" if not item["candle_count"] else "CANDLES_OBSERVED_COMPLETENESS_UNKNOWN",
+        })
+
+    no_candles = [row for row in rows if row["candle_count"] == 0]
+    missing_keys = [row for row in rows if not row["instrument_key_verified"]]
+    unverified_identity = sum(row["identity_unverified_candle_count"] for row in rows)
+    safe = not mismatch_count and not missing_keys and not no_candles and not unverified_identity
+    return {
+        "schema_version": 1,
+        "audit_type": "POINT_IN_TIME_MEMBERSHIP_VS_HISTORICAL_PRICE_OBSERVATIONS",
+        "provider": dataset.get("provider", "unknown"),
+        "universe_name": validated["universe_name"],
+        "exchange": validated["exchange"],
+        "requested_from": start.isoformat(), "requested_to": end.isoformat(),
+        "membership_archive_coverage_verified": True,
+        "membership_source_evidence_complete": validated["source_evidence_complete"],
+        "membership_records_overlapping_period": len(rows),
+        "members_with_any_observed_candles": sum(1 for row in rows if row["candle_count"]),
+        "members_with_no_observed_candles": len(no_candles),
+        "members_missing_verified_current_instrument_key": len(missing_keys),
+        "identity_mismatch_candle_count": mismatch_count,
+        "identity_mismatch_examples": mismatch_examples,
+        "candles_outside_membership_intervals": out_of_membership_count,
+        "candles_for_symbols_outside_archive": unmatched_count,
+        "candles_outside_requested_date_range": irrelevant_count,
+        "candles_without_isin_or_instrument_key": unverified_identity,
+        "price_history_completeness_verified": False,
+        "price_history_survivorship_bias_possible": True,
+        "safe_to_use_for_point_in_time_backtest": safe,
+        "members": rows,
+        "no_candle_members": no_candles,
+        "missing_key_members": missing_keys,
+        "interpretation": (
+            "This audit counts observed rows only. A member with no observed candles, a gap in observed dates, "
+            "an invalid or missing broker key, or an identity mismatch is not proof of delisting, suspension, "
+            "halt, no trading, or provider omission. Expected trading sessions are not inferred without a "
+            "complete authoritative historical exchange calendar. Candle presence does not prove intraday "
+            "interval completeness, corporate-action adjustment, or source authenticity. Price-history "
+            "completeness and survivorship bias remain unverified."
+        ),
+        "paper": True, "live_trading_enabled": False,
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Audit historical price observations against point-in-time membership")
+    parser.add_argument("--universe", required=True, help="Verified point-in-time membership JSON")
+    parser.add_argument("--input", required=True, help="Local collected candle dataset JSON")
+    parser.add_argument("--from-date", help="Optional audit start date; defaults to archive coverage start")
+    parser.add_argument("--to-date", help="Optional audit end date; defaults to archive coverage end")
+    parser.add_argument("--out", required=True, help="Output report JSON")
+    args = parser.parse_args(argv)
+    try:
+        universe = json.loads(pathlib.Path(args.universe).read_text(encoding="utf-8"))
+        dataset = json.loads(pathlib.Path(args.input).read_text(encoding="utf-8"))
+        report = audit_price_coverage(universe, dataset, args.from_date, args.to_date)
+        destination = pathlib.Path(args.out)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        print(json.dumps({
+            "status": "success", "members": report["membership_records_overlapping_period"],
+            "members_with_candles": report["members_with_any_observed_candles"],
+            "members_without_candles": report["members_with_no_observed_candles"],
+            "identity_mismatches": report["identity_mismatch_candle_count"],
+            "safe_to_use_for_point_in_time_backtest": report["safe_to_use_for_point_in_time_backtest"],
+            "output": str(destination),
+        }, indent=2))
+        return 0
+    except (OSError, ValueError) as exc:
+        print("audit_historical_price_coverage.py: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
