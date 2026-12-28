@@ -21,7 +21,7 @@ def format_alert(alert):
         "Status: %s\n"
         "Stop: %s | Target: %s\n"
         "Latest candle: %s (low %s / high %s)\n"
-        "MANUAL ACTION ONLY — verify live price. No order was sent."
+        "MANUAL ACTION ONLY - verify live price. No order was sent."
     ) % (
         symbol, alert.get("trade_id", "?"), alert.get("status", "UNKNOWN"),
         alert.get("stop_loss", "?"), alert.get("target", "?"),
