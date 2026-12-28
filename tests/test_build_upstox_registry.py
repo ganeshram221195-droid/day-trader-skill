@@ -47,7 +47,7 @@ class BuildUpstoxRegistryTests(unittest.TestCase):
     def test_parses_mii_tick_size_by_named_columns_without_unit_conversion(self):
         parsed = builder.parse_nse_mii_security_master(self.mii_fixture())
         self.assertEqual(parsed["INE000000001"]["symbol"], "SYM00")
-        self.assertEqual(parsed["INE00000001"]["tick_size_native"], 0.05)
+        self.assertEqual(parsed["INE000000001"]["tick_size_native"], 0.05)
 
     def test_registry_joins_mii_tick_size_by_isin_and_keeps_it_unverified(self):
         constituents, bod = self.fixtures()
