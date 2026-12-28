@@ -138,5 +138,13 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
                                  interval=30, fetcher=lambda *a, **k: [])
 
 
+
+    def test_refuses_key_suffix_that_disagrees_with_isin(self):
+        data = manifest()
+        data["instruments"][0]["instrument_key"] = "NSE_EQ|INE999Z01011"
+        with self.assertRaisesRegex(module.HistoricalFetchError, "suffix must match its ISIN"):
+            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=lambda *a, **k: [])
+
 if __name__ == "__main__":
     unittest.main()
