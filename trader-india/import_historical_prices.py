@@ -133,7 +133,7 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
             o, h, low, close = (prices[name] for name in ("open", "high", "low", "close"))
             if min(o, h, low, close) <= 0 or h < max(o, low, close) or low > min(o, h, close):
                 raise PriceImportError("Row %d has invalid OHLC relationships" % row_number)
-            duplicate_key = (exchange, isin, stamp.isoformat())
+            duplicate_key = (exchange, isin, stamp.astimezone(datetime.timezone.utc).isoformat())
             if duplicate_key in seen:
                 raise PriceImportError("Duplicate candle for %s/%s at %s" % duplicate_key)
             seen.add(duplicate_key)
