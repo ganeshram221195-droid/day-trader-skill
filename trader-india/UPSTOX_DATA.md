@@ -204,3 +204,13 @@ The historical collector rejects duplicate candle timestamps for the same
 exchange, symbol and timezone-aware timestamp. It records the duplicate as a
 failed symbol/month request; the command-line collector refuses to save a
 dataset if any request or data-validation error occurred.
+
+
+## Exchange calendar export
+
+The optional `fetch_market_calendar.py` utility uses the read-only
+`/v2/market/holidays` and `/v2/market/timings/{date}` endpoints. It writes
+exchange-specific closed dates and exact timing metadata for special sessions.
+The current-year Upstox holiday response is not a substitute for historical
+holiday archives. The ORB backtester excludes special sessions until their
+date-specific candle grid and close rules have dedicated tests.
