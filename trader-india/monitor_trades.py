@@ -99,6 +99,10 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
                 raise MonitorError("Trade opened_at timestamp is invalid")
             if opened_at.tzinfo is None:
                 raise MonitorError("Trade opened_at timestamp must include a timezone")
+            if opened_at.astimezone(IST).date() != now_ist.date():
+                raise MonitorError(
+                    "Trade entry is from a different trading day; reconcile or close it manually before monitoring"
+                )
             session_bars = [
                 bar for bar in session_bars
                 if datetime.datetime.fromisoformat(bar["timestamp"]) >= opened_at
