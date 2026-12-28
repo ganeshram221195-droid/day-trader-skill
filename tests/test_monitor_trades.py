@@ -15,6 +15,7 @@ class TradeMonitorTests(unittest.TestCase):
         self.trade = {
             "trade_id": "paper-1", "exchange": "NSE", "symbol": "AAA",
             "status": "OPEN", "stop_loss": 95, "target": 110,
+            "opened_at": "2026-12-28T09:59:00+05:30",
         }
 
     def candle(self, low=98, high=105):
@@ -90,6 +91,35 @@ class TradeMonitorTests(unittest.TestCase):
             report = monitor.monitor_open_trades(ledger, registry, now=now)
         self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
         self.assertEqual(report["alerts"][0]["candle_timestamp"], bars[1]["timestamp"])
+
+    def test_ignores_price_touches_before_manual_entry(self):
+        ledger = {"trades": [dict(self.trade, opened_at="2026-12-28T10:01:00+05:30")]}
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016",
+        }]
+        bars = [
+            {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
+            {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
+        ]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades(ledger, registry, now=now)
+        self.assertEqual(report["alerts"][0]["status"], "IN_RANGE")
+        self.assertEqual(report["alerts"][0]["candle_timestamp"], bars[1]["timestamp"])
+
+    def test_missing_entry_timestamp_fails_closed(self):
+        trade = dict(self.trade)
+        trade.pop("opened_at")
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016",
+        }]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle()]):
+            report = monitor.monitor_open_trades({"trades": [trade]}, registry, now=now)
+        self.assertEqual(report["alerts"], [])
+        self.assertIn("no recorded opened_at", report["errors"][0]["error"])
 
     def test_missing_registry_mapping_is_reported(self):
         report = monitor.monitor_open_trades({"trades": [self.trade]}, [], now=datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30"))
