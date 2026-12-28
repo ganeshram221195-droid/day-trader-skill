@@ -20,6 +20,7 @@ def _load(name, filename):
 
 upstox = _load("upstox_data", "upstox_data.py")
 backtest = _load("backtest_orb", "backtest_orb.py")
+market_calendar = _load("market_calendar", "market_calendar.py")
 
 
 def month_chunks(start, end):
@@ -107,7 +108,7 @@ def fetch_period(rows, start, end, interval=5, pause_seconds=0.25):
     return bars, errors
 
 
-def cost_sensitivity(bars, rows, base, scenarios=None):
+def cost_sensitivity(bars, rows, base, scenarios=None, session_calendar=None):
     """Replay identical bars with cost-only stress multipliers; strategy stays fixed."""
     scenarios = scenarios or (("BASELINE", 1.0), ("COSTS_1_5X", 1.5), ("COSTS_2X", 2.0))
     tick_sizes = {"%s:%s" % (row["exchange"], row["symbol"]): row["tick_size"] for row in rows}
@@ -126,7 +127,8 @@ def cost_sensitivity(bars, rows, base, scenarios=None):
         assumptions = dict(base)
         assumptions["estimated_round_trip_cost_inr"] *= multiplier
         assumptions["slippage_per_share_inr"] *= multiplier
-        report = backtest.run_backtest(bars, tick_size=tick_sizes, **assumptions)
+        report = backtest.run_backtest(bars, tick_size=tick_sizes,
+                                       session_calendar=session_calendar, **assumptions)
         results.append({
             "scenario": name,
             "cost_multiplier": multiplier,
@@ -172,7 +174,7 @@ def validation_summary(development, out_of_sample):
 
 
 def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
-                       pause_seconds=0.25):
+                       pause_seconds=0.25, session_calendar=None):
     if not (from_date <= split_date < to_date):
         raise upstox.UpstoxDataError("--split-date must be within the range and leave at least one out-of-sample day")
     bars, errors = fetch_period(rows, from_date, to_date, interval, pause_seconds)
@@ -201,14 +203,14 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
     def evaluate(period_bars):
         tick_sizes = {"%s:%s" % (row["exchange"], row["symbol"]): row["tick_size"] for row in rows}
         args = dict(base, tick_size=tick_sizes)
-        return backtest.run_backtest(period_bars, **args)
+        return backtest.run_backtest(period_bars, session_calendar=session_calendar, **args)
     development = [b for b in bars if datetime.date.fromisoformat(b["timestamp"][:10]) <= split_date]
     holdout = [b for b in bars if datetime.date.fromisoformat(b["timestamp"][:10]) > split_date]
     sensitivity = {
         "method": "Re-run identical historical bars; multiply only round-trip cost and per-share slippage assumptions.",
         "scenarios": ["BASELINE", "COSTS_1_5X", "COSTS_2X"],
-        "development": cost_sensitivity(development, rows, base),
-        "out_of_sample": cost_sensitivity(holdout, rows, base),
+        "development": cost_sensitivity(development, rows, base, session_calendar=session_calendar),
+        "out_of_sample": cost_sensitivity(holdout, rows, base, session_calendar=session_calendar),
         "warning": "Stress multipliers are scenario analysis, not broker fee quotes or parameter optimization. Strategy and risk limits remain unchanged.",
     }
     development_report = evaluate(development)
@@ -230,9 +232,9 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
             "universe_source": "SUPPLIED_REGISTRY_SNAPSHOT",
             "historical_universe_membership_reconstructed": False,
             "survivorship_bias_possible": True,
-            "session_calendar_policy": "FIXED_09:15_15:30_IST",
+            "session_calendar_policy": "UPSTOX_CALENDAR_EXCLUSIONS" if session_calendar else "WEEKENDS_ONLY_NO_HOLIDAY_CALENDAR",
             "special_or_shortened_sessions_modeled": False,
-            "exchange_holiday_calendar_verified": False,
+            "exchange_holiday_calendar_verified": bool(session_calendar),
             "zero_volume_candle_policy": "ACCEPTED_UNVERIFIED",
         },
         "paper": True, "live_trading_enabled": False,
@@ -252,6 +254,7 @@ def main(argv=None):
     parser.add_argument("--interval", type=int, choices=(5,), default=5)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--pause-seconds", type=float, default=0.25)
+    parser.add_argument("--calendar", help="Validated Upstox calendar JSON from fetch_market_calendar.py")
     parser.add_argument("--out")
     args = parser.parse_args(argv)
     try:
@@ -261,7 +264,20 @@ def main(argv=None):
         if end < start or args.pause_seconds < 0 or (args.limit is not None and args.limit < 1):
             raise upstox.UpstoxDataError("Invalid date range, pause, or symbol limit")
         rows, config = load_inputs(args.registry, args.config, args.exchange, args.limit)
-        report = run_split_backtest(rows, config, start, end, split, args.interval, args.pause_seconds)
+        calendar = None
+        if args.calendar:
+            try:
+                calendar_doc = json.loads(pathlib.Path(args.calendar).read_text(encoding="utf-8"))
+                calendar = market_calendar.validate_calendar(calendar_doc)
+            except (OSError, ValueError) as exc:
+                raise upstox.UpstoxDataError("Cannot read or validate market calendar: %s" % exc)
+            if calendar["year"] != start.year or calendar["year"] != end.year:
+                raise upstox.UpstoxDataError(
+                    "The supplied Upstox calendar covers %s only; date range must remain within that year" %
+                    calendar["year"]
+                )
+        report = run_split_backtest(rows, config, start, end, split, args.interval,
+                                    args.pause_seconds, calendar)
         rendered = json.dumps(report, indent=2)
         if args.out:
             pathlib.Path(args.out).write_text(rendered + "\n", encoding="utf-8")
