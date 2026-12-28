@@ -132,7 +132,7 @@ def main(argv=None):
         report = build_report(ledger_module.load_ledger(args.ledger))
         rendered = json.dumps(report, indent=2)
         if args.out:
-            pathlib.Path(args.out).write_text(rendered + "\\n", encoding="utf-8")
+            pathlib.Path(args.out).write_text(rendered + "\n", encoding="utf-8")
         print(rendered)
         return 0
     except (ledger_module.PaperLedgerError, AnalyticsError, OSError) as exc:
