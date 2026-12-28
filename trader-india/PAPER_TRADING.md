@@ -189,3 +189,30 @@ marked as sent, the next cycle can retry. Keep the terminal/process running
 during the session. This is not a guaranteed real-time feed: REST candles can
 be delayed, incomplete, unavailable or rate-limited. Verify the live quote and
 make all trade decisions and exits manually. No order endpoints are used.
+
+
+## Collect private historical candles from Upstox
+
+After generating the verified Nifty 50 instrument registry and setting
+`UPSTOX_ANALYTICS_TOKEN` locally, collect historical candles for the
+signal-outcome evaluator:
+
+    python trader-india/collect_upstox_history.py --registry trader-india/instruments.nifty50.json --config trader-india/india_config.json --exchange NSE --from-date 2026-11-01 --to-date 2026-12-26 --interval 5 --out data/nifty50-5m.json
+
+The collector requires every selected registry row to have a verified
+exchange-specific instrument key. It does not require tick-size configuration,
+because candle collection is independent of trade-plan sizing. Requests are
+split into calendar-month chunks to respect the provider's historical API
+range. The collector attaches the registry symbol to each candle, validates
+timestamps and OHLCV, removes duplicate symbol/timestamp rows and sorts the
+dataset chronologically.
+
+If any symbol/month request fails or returns invalid candles, the command
+refuses to save a partial-universe dataset. Use `--limit 2` for a small
+connectivity test before requesting the full Nifty 50. The output format is
+accepted directly by `evaluate_signal_outcomes.py`.
+
+Historical market data and derived reports should remain private. Keep the
+Analytics Token in your local environment only; never commit it or the
+collected candle dataset. The collector is read-only and has no order
+placement, modification or cancellation functionality.
