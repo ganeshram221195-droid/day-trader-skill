@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Collect private, read-only Upstox historical candles for verified instruments."""
+import argparse
+import datetime
+import importlib.util
+import json
+import math
+import pathlib
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("upstox_data", HERE / "upstox_data.py")
+upstox = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(upstox)
+
+
+def month_chunks(start, end):
+    """Yield inclusive calendar-month chunks."""
+    cursor = start
+    while cursor <= end:
+        if cursor.month == 12:
+            next_month = datetime.date(cursor.year + 1, 1, 1)
+        else:
+            next_month = datetime.date(cursor.year, cursor.month + 1, 1)
+        chunk_end = min(end, next_month - datetime.timedelta(days=1))
+        yield cursor, chunk_end
+        cursor = chunk_end + datetime.timedelta(days=1)
+
+
+def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
+    try:
+        registry = json.loads(pathlib.Path(registry_path).read_text(encoding="utf-8"))
+        config = json.loads(pathlib.Path(config_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise upstox.UpstoxDataError("Cannot read registry/config JSON: %s" % exc)
+    exchange = str(exchange).upper()
+    if exchange not in ("NSE", "BSE"):
+        raise upstox.UpstoxDataError("Exchange must be NSE or BSE")
+    if not isinstance(config, dict) or config.get("paper") is not True or config.get("live_trading_enabled") is not False:
+        raise upstox.UpstoxDataError("Collection requires paper=true and live_trading_enabled=false")
+    if not isinstance(registry, list):
+        raise upstox.UpstoxDataError("Instrument registry must be a JSON array")
+    rows, seen = [], set()
+    exchange_rows = [row for row in registry
+                     if isinstance(row, dict) and str(row.get("exchange", "")).upper() == exchange]
+    if not exchange_rows:
+        raise upstox.UpstoxDataError("Registry contains no %s instruments" % exchange)
+    for row in exchange_rows:
+        symbol = str(row.get("symbol") or "").strip().upper()
+        if not symbol:
+            raise upstox.UpstoxDataError("%s registry row is missing its symbol" % exchange)
+        if symbol in seen:
+            raise upstox.UpstoxDataError("Duplicate registry symbol: %s" % symbol)
+        seen.add(symbol)
+        if row.get("instrument_key_verified") is not True:
+            raise upstox.UpstoxDataError("Unverified instrument key for %s:%s" % (exchange, symbol))
+        key = upstox._instrument_key(row.get("instrument_key"), exchange)
+        rows.append({"exchange": exchange, "symbol": symbol, "instrument_key": key})
+    if limit is not None:
+        if limit < 1:
+            raise upstox.UpstoxDataError("Symbol limit must be at least 1")
+        rows = rows[:limit]
+    return rows, config
+
+
+def collect(rows, start, end, interval=5, pause_seconds=0.25):
+    candles, errors, seen = [], [], set()
+    for row in rows:
+        for chunk_start, chunk_end in month_chunks(start, end):
+            try:
+                fetched = upstox.fetch_historical_candles(
+                    row["instrument_key"], row["exchange"],
+                    chunk_start.isoformat(), chunk_end.isoformat(), interval
+                )
+                for candle in fetched:
+                    item = dict(candle)
+                    item["symbol"] = row["symbol"]
+                    item["exchange"] = row["exchange"]
+                    try:
+                        stamp = datetime.datetime.fromisoformat(item["timestamp"])
+                    except (KeyError, TypeError, ValueError):
+                        raise upstox.UpstoxDataError("Invalid candle timestamp for %s" % row["symbol"])
+                    if stamp.tzinfo is None:
+                        raise upstox.UpstoxDataError("Naive candle timestamp for %s" % row["symbol"])
+                    values = [float(item[k]) for k in ("open", "high", "low", "close")]
+                    volume = int(item["volume"])
+                    if (not all(math.isfinite(v) and v > 0 for v in values) or volume < 0 or
+                            values[1] < max(values[0], values[2], values[3]) or
+                            values[2] > min(values[0], values[1], values[3])):
+                        raise upstox.UpstoxDataError("Invalid OHLCV values for %s" % row["symbol"])
+                    item["timestamp"] = stamp.isoformat()
+                    identity = (row["exchange"], row["symbol"], stamp.isoformat())
+                    if identity not in seen:
+                        seen.add(identity)
+                        candles.append(item)
+            except (upstox.UpstoxDataError, KeyError, TypeError, ValueError, OverflowError) as exc:
+                errors.append({"exchange": row["exchange"], "symbol": row["symbol"],
+                               "from": chunk_start.isoformat(), "to": chunk_end.isoformat(),
+                               "error": str(exc)})
+            if pause_seconds:
+                time.sleep(pause_seconds)
+    candles.sort(key=lambda item: (item["timestamp"], item["exchange"], item["symbol"]))
+    return candles, errors
+
+
+def build_report(rows, candles, start, end, interval):
+    return {
+        "provider": "Upstox historical candles",
+        "exchange": rows[0]["exchange"],
+        "interval_minutes": interval,
+        "date_range": {"from": start.isoformat(), "to": end.isoformat()},
+        "symbols_requested": len(rows),
+        "candles_collected": len(candles),
+        "candles": candles,
+        "paper": True,
+        "live_trading_enabled": False,
+        "execution": "READ_ONLY_HISTORICAL_DATA",
+        "warning": "Private research dataset. Retrieval must complete for every requested symbol and month; this file is not a guaranteed complete exchange record or a real-time feed. Do not redistribute provider data.",
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Collect private Upstox historical candles (read-only)")
+    parser.add_argument("--registry", default=str(HERE / "instruments.nifty50.json"))
+    parser.add_argument("--config", default=str(HERE / "india_config.json"))
+    parser.add_argument("--exchange", choices=("NSE", "BSE"), default="NSE")
+    parser.add_argument("--from-date", required=True)
+    parser.add_argument("--to-date", required=True)
+    parser.add_argument("--interval", type=int, choices=(1, 2, 3, 5, 10, 15), default=5)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--pause-seconds", type=float, default=0.25)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    try:
+        start, end = datetime.date.fromisoformat(args.from_date), datetime.date.fromisoformat(args.to_date)
+        if end < start or args.pause_seconds < 0:
+            raise upstox.UpstoxDataError("Invalid date range or pause")
+        rows, _ = load_inputs(args.registry, args.config, args.exchange, args.limit)
+        candles, errors = collect(rows, start, end, args.interval, args.pause_seconds)
+        if errors:
+            raise upstox.UpstoxDataError(
+                "Collection incomplete (%s failed symbol/month requests); refusing to save partial data" % len(errors)
+            )
+        report = build_report(rows, candles, start, end, args.interval)
+        destination = pathlib.Path(args.out)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        print(json.dumps({"status": "success", "symbols": len(rows),
+                          "candles": len(candles), "output": str(destination)}, indent=2))
+        return 0
+    except (upstox.UpstoxDataError, OSError, ValueError) as exc:
+        print("collect_upstox_history.py: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
