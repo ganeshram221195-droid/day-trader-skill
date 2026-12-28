@@ -49,6 +49,8 @@ class SignalJournalTests(unittest.TestCase):
             second = journal.record_report(self.report(), path)
             self.assertEqual(first["new_records"], 2)
             self.assertEqual(second["new_records"], 0)
+            self.assertEqual(second["duplicates_skipped"], 2)
+            self.assertEqual(second["observations_skipped"], 0)
             self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 2)
 
     def test_live_enabled_or_non_paper_report_rejected(self):
@@ -73,6 +75,8 @@ class SignalJournalTests(unittest.TestCase):
             path = pathlib.Path(folder) / "signals.jsonl"
             result = journal.record_report(report, path)
             self.assertEqual(result["new_records"], 1)
+            self.assertEqual(result["duplicates_skipped"], 0)
+            self.assertEqual(result["observations_skipped"], 1)
 
     def test_malformed_existing_journal_fails_closed(self):
         with tempfile.TemporaryDirectory() as folder:
