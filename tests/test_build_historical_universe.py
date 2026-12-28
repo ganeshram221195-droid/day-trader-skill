@@ -170,5 +170,18 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(builder.ArchiveBuildError, "Index_Name must match"):
             self.build()
 
+
+    def test_rejects_change_file_without_index_name_column(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [A])
+        with self.changes.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=[
+                "Effective_Date", "Action", "Symbol", "ISIN",
+                "Source_URL", "Evidence_File", "Verified"
+            ])
+            writer.writeheader()
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "requires Index_Name"):
+            self.build()
+
 if __name__ == "__main__":
     unittest.main()
