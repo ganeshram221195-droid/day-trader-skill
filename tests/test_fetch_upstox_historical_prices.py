@@ -1,0 +1,141 @@
+import datetime
+import importlib.util
+import pathlib
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+upstox_spec = importlib.util.spec_from_file_location(
+    "upstox_data", ROOT / "trader-india" / "upstox_data.py"
+)
+upstox_data = importlib.util.module_from_spec(upstox_spec)
+sys.modules["upstox_data"] = upstox_data
+upstox_spec.loader.exec_module(upstox_data)
+
+spec = importlib.util.spec_from_file_location(
+    "fetch_upstox_historical_prices",
+    ROOT / "trader-india" / "fetch_upstox_historical_prices.py"
+)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+def manifest():
+    return {
+        "schema_version": 1,
+        "exchange": "NSE",
+        "instruments": [{
+            "symbol": "AAA", "isin": "INE000A01011",
+            "instrument_key": "NSE_EQ|INE000A01011",
+            "source_url": "https://example.com/security-master",
+            "effective_from": "2022-01-01", "effective_to": "2026-12-31",
+            "verified": True,
+        }]
+    }
+
+
+class UpstoxHistoricalFetcherTests(unittest.TestCase):
+    def test_month_chunks_and_normalized_output(self):
+        calls = []
+        sleeps = []
+
+        def fake_fetch(key, exchange, start, end, interval, token):
+            calls.append((key, exchange, start, end, interval, token))
+            stamp = start + "T09:15:00+05:30"
+            return [{
+                "timestamp": stamp, "open": 100, "high": 101, "low": 99,
+                "close": 100, "volume": 500, "instrument_key": key,
+                "exchange": exchange,
+            }]
+
+        result = module.fetch_dataset(
+            manifest(), b"manifest-source", "NSE", "2026-01-15", "2026-03-02",
+            interval=5, token="secret-token", sleep_seconds=0.5,
+            fetcher=fake_fetch, sleeper=sleeps.append,
+        )
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[0][2:4], ("2026-01-15", "2026-01-31"))
+        self.assertEqual(calls[1][2:4], ("2026-02-01", "2026-02-28"))
+        self.assertEqual(calls[2][2:4], ("2026-03-01", "2026-03-02"))
+        self.assertEqual(sleeps, [0.5, 0.5])
+        self.assertEqual(result["record_count"], 3)
+        self.assertEqual(result["candles"][0]["symbol"], "AAA")
+        self.assertEqual(result["candles"][0]["isin"], "INE000A01011")
+        self.assertEqual(result["price_adjustment_status"], "UNKNOWN")
+        self.assertEqual(result["rights_status"], "LICENSED_FOR_RESEARCH")
+        self.assertIs(result["paper"], True)
+        self.assertIs(result["live_trading_enabled"], False)
+        self.assertEqual(result["source"]["retrieval"]["request_count"], 3)
+
+    def test_refuses_before_january_2022(self):
+        with self.assertRaisesRegex(module.HistoricalFetchError, "January 2022"):
+            module.fetch_dataset(manifest(), b"x", "NSE", "2021-12-01", "2022-01-31",
+                                 fetcher=lambda *a, **k: [])
+
+    def test_refuses_unverified_manifest_identity(self):
+        data = manifest()
+        data["instruments"][0]["verified"] = False
+        with self.assertRaisesRegex(module.HistoricalFetchError, "not explicitly verified"):
+            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=lambda *a, **k: [])
+
+    def test_refuses_manifest_exchange_mismatch(self):
+        data = manifest()
+        data["exchange"] = "BSE"
+        with self.assertRaisesRegex(module.HistoricalFetchError, "must match"):
+            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=lambda *a, **k: [])
+
+    def test_refuses_invalid_instrument_key(self):
+        data = manifest()
+        data["instruments"][0]["instrument_key"] = "BSE_EQ|INE000A01011"
+        with self.assertRaisesRegex(module.HistoricalFetchError, "Instrument key"):
+            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=lambda *a, **k: [])
+
+    def test_refuses_overlapping_symbol_identity_periods(self):
+        data = manifest()
+        second = dict(data["instruments"][0])
+        second["isin"] = "INE999Z01011"
+        second["instrument_key"] = "NSE_EQ|INE999Z01011"
+        data["instruments"].append(second)
+        with self.assertRaisesRegex(module.HistoricalFetchError, "Overlapping effective-dated"):
+            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=lambda *a, **k: [])
+
+    def test_refuses_duplicate_candle_across_chunks(self):
+        def duplicate_fetch(key, exchange, start, end, interval, token):
+            return [{
+                "timestamp": "2026-01-31T09:15:00+05:30",
+                "open": 100, "high": 101, "low": 99, "close": 100,
+                "volume": 500,
+            }]
+        with self.assertRaisesRegex(module.HistoricalFetchError, "outside requested chunk|Duplicate"):
+            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-02-28",
+                                 fetcher=duplicate_fetch, sleep_seconds=0,
+                                 sleeper=lambda _: None)
+
+    def test_rejects_provider_rows_outside_requested_chunk(self):
+        def bad_fetch(key, exchange, start, end, interval, token):
+            return [{
+                "timestamp": "2026-02-01T09:15:00+05:30",
+                "open": 100, "high": 101, "low": 99, "close": 100,
+                "volume": 500,
+            }]
+        with self.assertRaisesRegex(module.HistoricalFetchError, "outside requested chunk"):
+            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=bad_fetch)
+
+    def test_refuses_empty_provider_response(self):
+        with self.assertRaisesRegex(module.HistoricalFetchError, "no candles"):
+            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=lambda *a, **k: [])
+
+    def test_refuses_unsupported_interval(self):
+        with self.assertRaisesRegex(module.HistoricalFetchError, "Supported Upstox"):
+            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 interval=30, fetcher=lambda *a, **k: [])
+
+
+if __name__ == "__main__":
+    unittest.main()
