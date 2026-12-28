@@ -89,7 +89,10 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     """
     capital = _finite_positive(capital_inr, "capital_inr")
     risk_budget = _finite_positive(max_loss_per_trade_inr, "max_loss_per_trade_inr")
-    tick = _finite_positive(tick_size, "tick_size")
+    if isinstance(tick_size, dict):
+        ticks = {str(k).upper(): _finite_positive(v, "tick_size[%s]" % k) for k, v in tick_size.items()}
+    else:
+        ticks = {"*": _finite_positive(tick_size, "tick_size")}
     rr = _finite_positive(risk_reward, "risk_reward")
     fixed_cost = float(estimated_round_trip_cost_inr)
     slip = float(slippage_per_share_inr)
@@ -131,6 +134,9 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     by_day_count = defaultdict(int)
     by_day_pnl = defaultdict(float)
     for (exchange, symbol, day), session in sorted(grouped.items()):
+        tick = ticks.get("%s:%s" % (exchange, symbol), ticks.get(symbol, ticks.get("*")))
+        if tick is None:
+            raise BacktestError("Missing verified tick size for %s:%s" % (exchange, symbol))
         session.sort(key=lambda x: x["_stamp"])
         start = datetime.datetime.combine(day, datetime.time(9, 15), IST)
         range_end = start + datetime.timedelta(minutes=opening_range_minutes)
