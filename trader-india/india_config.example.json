@@ -36,6 +36,12 @@
     "slippage_per_share_inr": 0.05
   },
   "instrument_tick_sizes": {},
+  "corporate_actions_adjustment": {
+    "enabled": false,
+    "source_price_adjustment_status": "UNKNOWN",
+    "supported_price_actions": ["SPLIT", "BONUS"],
+    "dividend_adjustments_enabled": false
+  },
   "nse_holidays": [],
   "bse_holidays": [],
   "instrument_registry": "trader-india/instruments.nifty50.json",
