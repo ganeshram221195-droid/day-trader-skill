@@ -88,6 +88,23 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
             # Walk candles chronologically. A later recovery must not hide an
             # earlier stop/target touch. If both levels trade in one candle,
             # the available OHLC data cannot establish which happened first.
+            opened_at_raw = trade.get("opened_at")
+            if not opened_at_raw:
+                raise MonitorError(
+                    "Trade has no recorded opened_at timestamp; re-log the manual entry before monitoring"
+                )
+            try:
+                opened_at = datetime.datetime.fromisoformat(opened_at_raw)
+            except (TypeError, ValueError):
+                raise MonitorError("Trade opened_at timestamp is invalid")
+            if opened_at.tzinfo is None:
+                raise MonitorError("Trade opened_at timestamp must include a timezone")
+            session_bars = [
+                bar for bar in session_bars
+                if datetime.datetime.fromisoformat(bar["timestamp"]) >= opened_at
+            ]
+            if not session_bars:
+                raise MonitorError("No candles available at or after the recorded trade entry time")
             ordered_bars = sorted(
                 session_bars,
                 key=lambda item: datetime.datetime.fromisoformat(item["timestamp"]),
