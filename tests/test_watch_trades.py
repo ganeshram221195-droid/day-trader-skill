@@ -55,6 +55,15 @@ class WatchTradesTests(unittest.TestCase):
         monitor.assert_called_once()
         dispatch.assert_called_once_with(report, self.state)
 
+    def test_telegram_failure_is_reported_without_stopping_monitor_cycle(self):
+        now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
+        report = {"alerts": [{"status": "STOP_TOUCHED"}], "errors": []}
+        with patch.object(watch.monitor, "monitor_open_trades", return_value=report), \
+             patch.object(watch.alerts, "dispatch_telegram", side_effect=watch.alerts.AlertError("offline")):
+            result = watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
+        self.assertEqual(result["status"], "MONITORED")
+        self.assertEqual(result["notification_error"], "offline")
+
     def test_invalid_exchange_is_rejected(self):
         self.config.write_text(json.dumps({"exchange_selection": "BOTH"}))
         now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
