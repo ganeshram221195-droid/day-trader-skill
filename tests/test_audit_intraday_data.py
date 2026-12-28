@@ -53,6 +53,24 @@ class IntradayAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.DataAuditError, "timezone"):
             audit.audit_report({"candles": [row]}, 5)
 
+    def test_rejects_boolean_volume_instead_of_treating_it_as_one(self):
+        row = candle("09:15:00")
+        row["volume"] = True
+        with self.assertRaisesRegex(audit.DataAuditError, "non-negative integer"):
+            audit.audit_report({"candles": [row]}, 5)
+
+    def test_rejects_fractional_volume_instead_of_truncating_it(self):
+        row = candle("09:15:00")
+        row["volume"] = 12.5
+        with self.assertRaisesRegex(audit.DataAuditError, "non-negative integer"):
+            audit.audit_report({"candles": [row]}, 5)
+
+    def test_rejects_string_volume_instead_of_coercing_it(self):
+        row = candle("09:15:00")
+        row["volume"] = "100"
+        with self.assertRaisesRegex(audit.DataAuditError, "non-negative integer"):
+            audit.audit_report({"candles": [row]}, 5)
+
     def test_rejects_misaligned_timestamp(self):
         with self.assertRaisesRegex(audit.DataAuditError, "Misaligned"):
             audit.audit_report({"candles": [candle("09:16:00")]}, 5)
