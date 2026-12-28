@@ -20,7 +20,10 @@ class WatchTradesTests(unittest.TestCase):
         self.ledger = self.root / "ledger.json"
         self.registry = self.root / "registry.json"
         self.state = self.root / "state.json"
-        self.config.write_text(json.dumps({"exchange_selection": "NSE", "nse_holidays": []}))
+        self.config.write_text(json.dumps({
+            "exchange_selection": "NSE", "nse_holidays": [],
+            "paper": True, "live_trading_enabled": False,
+        }))
         self.ledger.write_text(json.dumps({"trades": []}))
         self.registry.write_text("[]")
 
@@ -37,7 +40,8 @@ class WatchTradesTests(unittest.TestCase):
         dispatch.assert_not_called()
 
     def test_holiday_does_not_call_monitor(self):
-        self.config.write_text(json.dumps({"exchange_selection": "NSE", "nse_holidays": ["2026-12-28"]}))
+        self.config.write_text(json.dumps({"exchange_selection": "NSE", "nse_holidays": ["2026-12-28"],
+            "paper": True, "live_trading_enabled": False}))
         now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
         with patch.object(watch.monitor, "monitor_open_trades") as monitor:
             result = watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
@@ -79,7 +83,9 @@ class WatchTradesTests(unittest.TestCase):
             watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
 
     def test_invalid_exchange_is_rejected(self):
-        self.config.write_text(json.dumps({"exchange_selection": "BOTH"}))
+        self.config.write_text(json.dumps({
+            "exchange_selection": "BOTH", "paper": True, "live_trading_enabled": False,
+        }))
         now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
         with self.assertRaises(watch.WatchError):
             watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
