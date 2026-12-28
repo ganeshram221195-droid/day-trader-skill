@@ -35,14 +35,18 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         if not isinstance(raw, dict):
             raise DataAuditError("Every candle must be an object")
         try:
-            stamp = datetime.datetime.fromisoformat(str(raw["timestamp"]))
-            volume = int(raw["volume"])
+            stamp = datetime.datetime.fromisoformat(
+                str(raw["timestamp"]).replace("Z", "+00:00")
+            )
         except (KeyError, TypeError, ValueError, OverflowError):
-            raise DataAuditError("Every candle needs an ISO timestamp and integer volume")
-        if stamp.tzinfo is None:
+            raise DataAuditError("Every candle needs an ISO timestamp")
+        volume = raw.get("volume")
+        if isinstance(volume, bool) or not isinstance(volume, int):
+            raise DataAuditError("Candle volume must be a non-negative integer")
+        if stamp.tzinfo is None or stamp.utcoffset() is None:
             raise DataAuditError("Candle timestamps must include a timezone")
         if volume < 0:
-            raise DataAuditError("Candle volume cannot be negative")
+            raise DataAuditError("Candle volume must be a non-negative integer")
         exchange = str(raw.get("exchange") or "").upper()
         symbol = str(raw.get("symbol") or "").upper()
         if exchange not in ("NSE", "BSE") or not symbol:
