@@ -55,7 +55,7 @@ def save_ledger(path, ledger):
 
 
 def _validated_trade_date(day=None):
-    value = day or datetime.datetime.now(IST).date().isoformat()
+    value = datetime.datetime.now(IST).date().isoformat() if day is None else day
     try:
         parsed = datetime.date.fromisoformat(value)
     except (TypeError, ValueError):
