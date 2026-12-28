@@ -102,6 +102,30 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertFalse(result["allowed"])
         self.assertTrue(result["reasons"])
 
+    def test_daily_snapshot_rejects_corrupt_open_or_closed_accounting(self):
+        cases = [
+            {"status": "OPEN", "planned_risk_inr": float("nan")},
+            {"status": "OPEN", "planned_risk_inr": -1},
+            {"status": "CLOSED", "realized_pnl_inr": float("inf")},
+            {"status": "CLOSED", "realized_pnl_inr": "bad"},
+            {"status": "UNKNOWN"},
+        ]
+        for trade in cases:
+            with self.subTest(trade=trade):
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.daily_snapshot({"trades": [dict(trade, trade_date="2026-12-28")]}, "2026-12-28")
+
+    def test_close_rejects_corrupt_stored_entry_without_mutating_ledger(self):
+        opened = ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+        data = ledger.load_ledger(self.path)
+        data["trades"][0]["quantity"] = 1.5
+        ledger.save_ledger(self.path, data)
+        with self.assertRaises(ledger.PaperLedgerError):
+            ledger.close_paper_trade(self.path, opened["trade_id"], 110, 0)
+        still_open = ledger.load_ledger(self.path)["trades"][0]
+        self.assertEqual(still_open["status"], "OPEN")
+        self.assertNotIn("actual_exit", still_open)
+
     def test_rejects_non_finite_exit_fill_or_costs(self):
         trade = ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
         for exit_fill, costs in ((float("nan"), 0), (float("inf"), 0),
