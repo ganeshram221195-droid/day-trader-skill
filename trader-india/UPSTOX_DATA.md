@@ -185,6 +185,26 @@ The manual paper ledger is stored locally at `trader-india/paper_ledger.json` (k
 Run `python3 trader-india/build_upstox_registry.py --out trader-india/instruments.nifty50.json` to download the current official NSE constituent CSV and Upstox NSE BOD JSON.GZ, then match all 50 EQ symbols to NSE_EQ/EQ instrument records. The script fails closed if it cannot match exactly 50 listings. It stores instrument keys and native tick-size values, but deliberately does not mark the tick-size unit as verified. Until the unit is confirmed, supply rupee-denominated tick sizes separately in `instrument_tick_sizes`; no plan is generated for a missing mapping.
 
 
+## Intraday data-quality audit
+
+After collecting a dataset, run `audit_intraday_data.py` to produce a
+per-symbol/per-session report of expected regular-session intervals, observed
+intervals, missing timestamps, and zero-volume timestamps. Example:
+
+```bash
+python3 trader-india/audit_intraday_data.py \
+  --input trader-india/history.json \
+  --interval 5 \
+  --calendar trader-india/market-calendar-2026.json \
+  --out trader-india/history-audit.json
+```
+
+The calendar is optional; without it the audit excludes weekends only and
+cannot verify exchange holidays. The audit intentionally does not impute bars
+or attribute a gap to no trading, a suspension, a halt, or a provider omission.
+It reports gaps as observations requiring investigation. The utility reads
+local JSON only and makes no broker/API requests.
+
 ## Zero-volume candles and missing intervals
 
 Upstox documents candle volume as the quantity traded during the interval, but
