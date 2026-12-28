@@ -158,6 +158,25 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
                                  fetcher=duplicate_fetch, sleep_seconds=0,
                                  sleeper=lambda _: None)
 
+    def test_refuses_duplicate_candle_with_equivalent_timezone_offsets(self):
+        rows = [
+            {
+                "timestamp": "2026-01-15T09:15:00+05:30",
+                "open": 100, "high": 101, "low": 99, "close": 100,
+                "volume": 500,
+            },
+            {
+                "timestamp": "2026-01-15T03:45:00+00:00",
+                "open": 100, "high": 101, "low": 99, "close": 100,
+                "volume": 500,
+            },
+        ]
+        with self.assertRaisesRegex(module.HistoricalFetchError, "Duplicate candle"):
+            module.fetch_dataset(
+                manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                fetcher=lambda *a, **k: rows, sleep_seconds=0,
+            )
+
     def test_rejects_provider_rows_outside_requested_chunk(self):
         def bad_fetch(key, exchange, start, end, interval, token):
             return [{
