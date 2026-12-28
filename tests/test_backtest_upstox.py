@@ -182,6 +182,38 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertFalse(report["data_quality"]["exchange_holiday_calendar_verified"])
         self.assertEqual(report["data_quality"]["zero_volume_candle_policy"], "PRESERVED_UNVERIFIED_BACKTEST_REJECTS_AFFECTED_CANDIDATES")
 
+    def test_split_backtest_filters_bars_to_verified_point_in_time_membership(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE002A01018",
+                 "tick_size": 0.05}]
+        doc = {
+            "schema_version": 1, "universe_name": "Test universe", "exchange": "NSE",
+            "coverage_from": "2026-01-01", "coverage_to": "2026-01-10",
+            "coverage_verified": True,
+            "coverage_source": "https://www.niftyindices.com/reports/historical-data",
+            "memberships": [{
+                "exchange": "NSE", "symbol": "AAA", "isin": "INE002A01018",
+                "instrument_key": "NSE_EQ|INE002A01018", "instrument_key_verified": True,
+                "effective_from": "2026-01-06", "effective_to": "2026-01-10",
+                "verified": True, "source": "https://www.niftyindices.com/reports/historical-data"
+            }]
+        }
+        bars = [
+            {"timestamp": "2026-01-05T09:15:00+05:30", "open": 100, "high": 101,
+             "low": 99, "close": 100, "volume": 10, "exchange": "NSE", "symbol": "AAA"},
+            {"timestamp": "2026-01-06T09:15:00+05:30", "open": 100, "high": 101,
+             "low": 99, "close": 100, "volume": 10, "exchange": "NSE", "symbol": "AAA"},
+        ]
+        with mock.patch.object(runner, "fetch_period", return_value=(bars, [])):
+            report = runner.run_split_backtest(
+                rows, self.config(), datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 10), datetime.date(2026, 1, 5),
+                pause_seconds=0, universe_doc=doc
+            )
+        self.assertEqual(report["data_quality"]["universe"]["mode"],
+                         "VERIFIED_POINT_IN_TIME_MEMBERSHIP")
+        self.assertFalse(report["data_quality"]["survivorship_bias_possible"])
+        self.assertTrue(report["data_quality"]["historical_universe_membership_reconstructed"])
+
     def test_corporate_action_adjustment_is_opt_in_and_reported(self):
         rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE002A01018",
                  "tick_size": 0.05}]
