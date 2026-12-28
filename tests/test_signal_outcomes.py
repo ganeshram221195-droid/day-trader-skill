@@ -64,7 +64,7 @@ class SignalOutcomeTests(unittest.TestCase):
     def test_excursions_stop_at_exit_candle_and_ignore_later_prices(self):
         rows = [
             bar("09:35:00", 105, 102, 104),
-            bar("09:40:00", 110, 97, 100),  # stop is reached here
+            bar("09:40:00", 100, 97, 99),  # stop is reached here
             bar("09:45:00", 150, 80, 120),  # must not affect open-trade excursions
         ]
         result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05})
