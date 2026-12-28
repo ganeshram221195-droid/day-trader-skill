@@ -24,6 +24,7 @@ def _load(name, filename):
 backtest = _load("backtest_orb", "backtest_orb.py")
 calendar_module = _load("market_calendar", "market_calendar.py")
 identity_module = _load("validate_historical_price_identity", "validate_historical_price_identity.py")
+point_in_time_universe = _load("point_in_time_universe", "point_in_time_universe.py")
 corporate_actions = _load("corporate_actions", "corporate_actions.py")
 
 
@@ -65,8 +66,12 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
     if risk.get("max_position_value_inr") is not None and _positive(
             risk["max_position_value_inr"], "max_position_value_inr") > 25000:
         raise ImportedBacktestError("max_position_value_inr exceeds ₹25,000 project ceiling")
+    if risk.get("max_portfolio_exposure_inr") is not None and _positive(
+            risk["max_portfolio_exposure_inr"], "max_portfolio_exposure_inr") > 25000:
+        raise ImportedBacktestError("max_portfolio_exposure_inr exceeds ₹25,000 project ceiling")
 
-    if not isinstance(dataset, dict) or dataset.get("identity_validation", {}).get("status") != "PASSED":
+    identity_marker = dataset.get("identity_validation") if isinstance(dataset, dict) else None
+    if not isinstance(identity_marker, dict) or identity_marker.get("status") != "PASSED":
         raise ImportedBacktestError("Dataset must first pass validate_historical_price_identity.py")
     if dataset.get("interval_minutes") != 5:
         raise ImportedBacktestError("This ORB replay currently supports only 5-minute imported candles")
@@ -82,6 +87,12 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         raise ImportedBacktestError("from_date, to_date and split_date must use YYYY-MM-DD")
     if end <= start or not (start <= split < end):
         raise ImportedBacktestError("Date range must be valid and split_date must leave an out-of-sample period")
+    try:
+        point_in_time_universe.validate_universe(
+            universe, exchange=report["exchange"], start_date=start, end_date=end
+        )
+    except point_in_time_universe.UniverseError as exc:
+        raise ImportedBacktestError("Point-in-time universe does not cover the requested backtest: %s" % exc)
 
     validated_calendar = calendar_module.validate_calendar(calendar_doc)
     if start.year != end.year or validated_calendar["year"] != start.year:
