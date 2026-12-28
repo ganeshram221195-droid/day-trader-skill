@@ -102,6 +102,15 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["outcome_status"], "EVALUATED")
         self.assertEqual(result["exit_reason"], "SESSION_CLOSE")
 
+    def test_journal_evaluation_enforces_dataset_interval_coverage(self):
+        rows = [bar("09:35:00", 105, 102, 104),
+                bar("15:20:00", 106, 102, 105)]
+        result = outcomes.evaluate_journal(
+            [signal()], rows, {"NSE:AAA": 0.05}, interval_minutes=5
+        )
+        self.assertEqual(result["summary"]["INCOMPLETE_SESSION_DATA"], 1)
+        self.assertEqual(result["performance"]["evaluated_trades"], 0)
+
     def test_dataset_loader_preserves_interval_metadata(self):
         import json
         import tempfile
