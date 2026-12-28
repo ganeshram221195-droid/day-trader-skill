@@ -87,9 +87,9 @@ def parse_nse_mii_security_master(gzip_bytes):
         raise RegistryBuildError("NSE MII security file could not be decompressed/decoded: %s" % exc)
 
     try:
-        sample = text[:8192]
-        dialect = csv.Sniffer().sniff(sample, delimiters=",|")
-        reader = csv.DictReader(text.splitlines(), dialect=dialect)
+        header = text.splitlines()[0] if text.splitlines() else ""
+        delimiter = "|" if header.count("|") > header.count(",") else ","
+        reader = csv.DictReader(text.splitlines(), delimiter=delimiter)
         if not reader.fieldnames:
             raise RegistryBuildError("NSE MII security file has no named header")
         fields = {str(name or "").strip().lstrip("\ufeff").lower(): name for name in reader.fieldnames}
