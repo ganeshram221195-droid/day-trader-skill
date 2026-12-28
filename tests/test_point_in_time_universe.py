@@ -83,6 +83,10 @@ class PointInTimeUniverseTests(unittest.TestCase):
         self.assertEqual([bar["timestamp"][:10] for bar in filtered],
                          ["2025-01-01", "2025-12-31"])
 
+    def test_unverified_manual_archive_has_no_complete_source_evidence_flag(self):
+        loaded = universe.validate_universe(self.document())
+        self.assertFalse(loaded["source_evidence_complete"])
+
     def test_accepts_verified_membership_without_current_broker_key(self):
         doc = self.document()
         member = doc["memberships"][0]
