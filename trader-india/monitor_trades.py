@@ -85,9 +85,23 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
                     session_bars.append(bar)
             if not session_bars:
                 raise MonitorError("No current-session candles available")
-            latest = max(session_bars, key=lambda item: item["timestamp"])
-            alert = evaluate_trade(trade, latest)
-            alerts.append(alert)
+            # Walk candles chronologically. A later recovery must not hide an
+            # earlier stop/target touch. If both levels trade in one candle,
+            # the available OHLC data cannot establish which happened first.
+            ordered_bars = sorted(
+                session_bars,
+                key=lambda item: datetime.datetime.fromisoformat(item["timestamp"]),
+            )
+            first_touch = None
+            for bar in ordered_bars:
+                candidate = evaluate_trade(trade, bar)
+                if candidate["action_required"]:
+                    first_touch = candidate
+                    break
+            if first_touch is not None:
+                alerts.append(first_touch)
+            else:
+                alerts.append(evaluate_trade(trade, ordered_bars[-1]))
         except (upstox.UpstoxDataError, MonitorError) as exc:
             errors.append({"trade_id": trade.get("trade_id"), "error": str(exc)})
     return {
