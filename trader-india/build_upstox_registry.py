@@ -6,6 +6,7 @@ broker order APIs. Review the output before using it in any paper workflow.
 """
 import argparse
 import csv
+import decimal
 import gzip
 import json
 import pathlib
@@ -71,9 +72,73 @@ def parse_upstox_bod(gzip_bytes):
     return result
 
 
-def build_registry(constituent_bytes, bod_bytes):
+
+def parse_nse_mii_security_master(gzip_bytes):
+    """Parse a downloaded NSE CM MII security CSV by its named fields.
+
+    TickSz is retained as an exchange-native decimal. This parser deliberately
+    does not convert it to INR until the MII file's unit convention is
+    independently confirmed for the downloaded format.
+    """
+    try:
+        raw = gzip.decompress(gzip_bytes)
+        text = raw.decode("utf-8-sig")
+    except Exception as exc:
+        raise RegistryBuildError("NSE MII security file could not be decompressed/decoded: %s" % exc)
+
+    try:
+        sample = text[:8192]
+        dialect = csv.Sniffer().sniff(sample, delimiters=",|")
+        reader = csv.DictReader(text.splitlines(), dialect=dialect)
+        if not reader.fieldnames:
+            raise RegistryBuildError("NSE MII security file has no named header")
+        fields = {str(name or "").strip().lstrip("\ufeff").lower(): name for name in reader.fieldnames}
+        def field(*names):
+            for name in names:
+                if name.lower() in fields:
+                    return fields[name.lower()]
+            raise RegistryBuildError("NSE MII security file is missing required column: " + "/".join(names))
+
+        symbol_col = field("TckrSymb", "Symbol")
+        isin_col = field("ISIN", "ISIN No.", "ISINNumber")
+        tick_col = field("TickSz", "TickSize", "Tick Size")
+        series_col = fields.get("sctysrs") or fields.get("series")
+        result = {}
+        for row in reader:
+            symbol = str(row.get(symbol_col) or "").strip().upper()
+            isin = str(row.get(isin_col) or "").strip().upper()
+            raw_tick = str(row.get(tick_col) or "").strip()
+            series = str(row.get(series_col) or "EQ").strip().upper() if series_col else "EQ"
+            if not symbol or not isin or series != "EQ":
+                continue
+            try:
+                tick = decimal.Decimal(raw_tick)
+            except decimal.InvalidOperation:
+                raise RegistryBuildError("Invalid NSE MII tick size for %s: %r" % (symbol, raw_tick))
+            if not tick.is_finite() or tick <= 0:
+                raise RegistryBuildError("Non-positive NSE MII tick size for %s" % symbol)
+            if isin in result:
+                raise RegistryBuildError("Duplicate ISIN in NSE MII security file: " + isin)
+            result[isin] = {
+                "symbol": symbol,
+                "isin": isin,
+                "series": series,
+                "tick_size_native": float(tick),
+            }
+    except RegistryBuildError:
+        raise
+    except Exception as exc:
+        raise RegistryBuildError("NSE MII security CSV could not be parsed: %s" % exc)
+
+    if not result:
+        raise RegistryBuildError("NSE MII security file contained no usable EQ records")
+    return result
+
+
+def build_registry(constituent_bytes, bod_bytes, mii_security_bytes=None):
     symbols, constituent_rows = parse_constituents(constituent_bytes)
     instruments = parse_upstox_bod(bod_bytes)
+    mii_by_isin = parse_nse_mii_security_master(mii_security_bytes) if mii_security_bytes else {}
     missing = sorted(symbols - set(instruments))
     if missing:
         raise RegistryBuildError("Missing Upstox EQ instrument records for: " + ", ".join(missing))
@@ -89,7 +154,7 @@ def build_registry(constituent_bytes, bod_bytes):
         isin = str(instrument["isin"]).upper()
         if isins.get(symbol) and isins[symbol] != isin:
             raise RegistryBuildError("ISIN mismatch for %s between NSE constituent and Upstox BOD files" % symbol)
-        output.append({
+        row = {
             "exchange": "NSE",
             "symbol": symbol,
             "name": str(instrument.get("name") or names.get(symbol) or symbol),
@@ -102,7 +167,18 @@ def build_registry(constituent_bytes, bod_bytes):
             "tick_size_unit": "UPSTOX_NATIVE_UNIT_UNVERIFIED",
             "tick_size_verified": False,
             "source": "NSE Nifty 50 constituent CSV + Upstox NSE BOD JSON",
-        })
+        }
+        if mii_by_isin:
+            mii = mii_by_isin.get(isin)
+            if not mii:
+                raise RegistryBuildError("Missing NSE MII security record for %s (%s)" % (symbol, isin))
+            if mii["symbol"] != symbol:
+                raise RegistryBuildError("Symbol mismatch for %s between NSE constituent and MII security files" % symbol)
+            row["nse_mii_tick_size_native"] = mii["tick_size_native"]
+            row["nse_mii_tick_size_unit"] = "NSE_MII_UNIT_UNVERIFIED"
+            row["tick_size_verified"] = False
+            row["tick_size_source"] = "NSE CM MII Security File TickSz"
+        output.append(row)
     return output
 
 
@@ -110,12 +186,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Build verified Nifty 50 Upstox instrument registry")
     parser.add_argument("--constituents-csv", help="Local NSE Nifty 50 constituents CSV; downloads official file if omitted")
     parser.add_argument("--upstox-bod-gz", help="Local Upstox NSE BOD JSON.GZ; downloads official file if omitted")
+    parser.add_argument("--nse-mii-security-gz", help="Optional dated NSE CM MII Security File (.csv.gz); tick-size unit remains unverified")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     try:
         constituents = pathlib.Path(args.constituents_csv).read_bytes() if args.constituents_csv else download(NIFTY50_CSV_URL)
         bod = pathlib.Path(args.upstox_bod_gz).read_bytes() if args.upstox_bod_gz else download(UPSTOX_NSE_BOD_URL)
-        rows = build_registry(constituents, bod)
+        mii = pathlib.Path(args.nse_mii_security_gz).read_bytes() if args.nse_mii_security_gz else None
+        rows = build_registry(constituents, bod, mii)
         out = pathlib.Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
