@@ -269,3 +269,8 @@ signal becomes a manual-only plan when the daily gate is open, and is marked
 candles and make no network requests.
 
 The end-to-end integration suite also checks competing symbol signals, open exposure carried across trading dates, exposure released after a manual close, daily trade-count gating, and that the daily realised-loss gate is evaluated per trading date while the portfolio exposure cap continues to apply across dates.
+
+
+### Portfolio limits in historical simulation
+
+The historical ORB backtester applies the configured `max_portfolio_exposure_inr` as an additional position-size ceiling, alongside capital and per-position limits. The current portfolio replay is deliberately conservative: it permits only one open portfolio position at a time, so it does not model simultaneous holdings or capital allocation across overlapping positions. It orders competing signals by their actual trigger time and applies daily trade-count and realized-loss gates across symbols. Fractional daily trade limits are rejected.
