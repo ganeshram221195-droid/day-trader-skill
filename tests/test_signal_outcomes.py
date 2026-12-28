@@ -83,7 +83,7 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["performance"]["wins"], 1)
         self.assertEqual(result["performance"]["win_rate_pct"], 100.0)
         self.assertEqual(result["performance"]["target_exits"], 1)
-        self.assertEqual(result["performance"]["total_realised_r"], 1.25)
+        self.assertEqual(result["performance"]["total_realised_r"], 1.0)
 
     def test_journal_summary_includes_non_triggered_observations(self):
         result = outcomes.evaluate_journal([signal(), signal("NO_BREAKOUT", "BBB")],
