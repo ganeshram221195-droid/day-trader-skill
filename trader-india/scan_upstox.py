@@ -223,6 +223,12 @@ def main(argv=None):
     parser.add_argument("--journal", help="Optionally append successful ORB scan observations to a local JSONL journal")
     args = parser.parse_args(argv)
     try:
+        if args.journal and args.limit is not None:
+            raise upstox.UpstoxDataError(
+                "--journal requires a complete-universe scan; remove --limit"
+            )
+        if args.journal and args.strategy != "orb":
+            raise upstox.UpstoxDataError("--journal can only be used with --strategy orb")
         exchanges = market.selected_exchanges(args.exchange)
         rows = load_registry(args.registry, exchanges)
         config = load_config(args.config)
@@ -236,6 +242,11 @@ def main(argv=None):
         report = run_scan(rows, args.interval, args.strategy, args.from_date,
                           args.to_date, args.limit, plan_settings=settings,
                           daily_risk_gate=daily_gate)
+        journal_result = None
+        if args.journal:
+            journal_result = journal_scan_report(report, args.journal)
+        if journal_result is not None:
+            report["signal_journal"] = journal_result
         rendered = json.dumps(report, indent=2)
         if args.out:
             with open(args.out, "w", encoding="utf-8") as handle:
