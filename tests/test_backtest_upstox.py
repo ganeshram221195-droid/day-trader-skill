@@ -229,12 +229,12 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertTrue(report["data_quality"]["historical_universe_membership_reconstructed"])
 
     def test_corporate_action_adjustment_is_opt_in_and_reported(self):
-        rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE002A01018",
+        rows = [{"exchange": "NSE", "symbol": "AAA", "isin": "INE002A01018", "instrument_key": "NSE_EQ|INE002A01018",
                  "tick_size": 0.05}]
         bars = [{"timestamp": "2026-01-05T09:15:00+05:30", "open": 100, "high": 110,
-                 "low": 90, "close": 105, "volume": 1000, "exchange": "NSE", "symbol": "AAA"}]
+                 "low": 90, "close": 105, "volume": 1000, "exchange": "NSE", "symbol": "AAA", "isin": "INE002A01018"}]
         actions = {"schema_version": 1, "events": [{
-            "event_id": "AAA-BONUS-1", "exchange": "NSE", "symbol": "AAA",
+            "event_id": "AAA-BONUS-1", "exchange": "NSE", "symbol": "AAA", "isin": "INE002A01018",
             "action_type": "BONUS", "ex_date": "2026-01-06", "price_factor": 0.5,
             "verified": True, "source": "Official exchange notice"
         }]}
