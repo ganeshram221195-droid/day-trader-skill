@@ -85,6 +85,34 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["performance"]["target_exits"], 1)
         self.assertEqual(result["performance"]["total_realised_r"], 1.0)
 
+    def test_session_close_is_rejected_when_dataset_ends_before_final_bar(self):
+        rows = [bar("09:35:00", 105, 102, 104),
+                bar("15:20:00", 106, 102, 105)]
+        result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05},
+                                          interval_minutes=5)
+        self.assertEqual(result["outcome_status"], "INCOMPLETE_SESSION_DATA")
+        self.assertEqual(result["expected_final_candle_timestamp"],
+                         "2026-12-28T15:25:00+05:30")
+
+    def test_session_close_is_allowed_when_final_bar_is_present(self):
+        rows = [bar("09:35:00", 105, 102, 104),
+                bar("15:25:00", 106, 102, 105)]
+        result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05},
+                                          interval_minutes=5)
+        self.assertEqual(result["outcome_status"], "EVALUATED")
+        self.assertEqual(result["exit_reason"], "SESSION_CLOSE")
+
+    def test_dataset_loader_preserves_interval_metadata(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "candles.json"
+            path.write_text(json.dumps({"interval_minutes": 5, "candles": []}),
+                            encoding="utf-8")
+            rows, interval = outcomes.load_candle_dataset(path)
+        self.assertEqual(rows, [])
+        self.assertEqual(interval, 5)
+
     def test_journal_summary_includes_non_triggered_observations(self):
         result = outcomes.evaluate_journal([signal(), signal("NO_BREAKOUT", "BBB")],
                                            [bar("09:35:00", 110, 97, 104)],
