@@ -75,6 +75,17 @@ class PaperLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "exceeds maximum position value"):
             ledger.record_open_trade(self.path, self.plan, 100.5, risk, "2026-12-28")
 
+    def test_rejects_non_finite_exit_fill_or_costs(self):
+        trade = ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+        for exit_fill, costs in ((float("nan"), 0), (float("inf"), 0),
+                                 (100, float("nan")), (100, float("inf"))):
+            with self.subTest(exit_fill=exit_fill, costs=costs):
+                with self.assertRaisesRegex(ledger.PaperLedgerError, "must be finite"):
+                    ledger.close_paper_trade(self.path, trade["trade_id"], exit_fill, costs)
+        still_open = ledger.load_ledger(self.path)["trades"][0]
+        self.assertEqual(still_open["status"], "OPEN")
+        self.assertIsNone(still_open["realized_pnl_inr"])
+
     def test_rejects_entry_at_or_below_stop_loss(self):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "above the stop-loss"):
             ledger.record_open_trade(self.path, self.plan, 95, self.risk, "2026-12-28")
