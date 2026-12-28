@@ -78,12 +78,13 @@ def load_monthly_snapshots(directory):
         except ValueError:
             raise ArchiveBuildError("Invalid month in snapshot filename: %s" % path.name)
         rows, fields = _read_csv(path)
-        required = {"symbol", "isin", "source_url", "verified"}
+        required = {"symbol", "isin", "source_url", "verified", "evidence_file"}
         normalized_fields = {x.lower().replace(" ", "_") for x in fields}
         if not required.issubset(normalized_fields):
             raise ArchiveBuildError("%s requires columns Symbol, ISIN, Source_URL, Verified" % path.name)
         members = set()
         evidence_urls = set()
+        evidence_files = {}
         for number, row in enumerate(rows, 2):
             lowered = {str(k).strip().lower().replace(" ", "_"): v for k, v in row.items() if k}
             symbol = str(lowered.get("symbol") or "").strip().upper()
@@ -92,6 +93,13 @@ def load_monthly_snapshots(directory):
                 raise ArchiveBuildError("%s row %d has invalid symbol or ISIN" % (path.name, number))
             _verified(lowered.get("verified"), "%s row %d Verified" % (path.name, number))
             evidence_urls.add(_source_url(lowered.get("source_url"), "%s row %d Source_URL" % (path.name, number)))
+            evidence_name = str(lowered.get("evidence_file") or "").strip()
+            if not evidence_name:
+                raise ArchiveBuildError("%s row %d requires Evidence_File" % (path.name, number))
+            evidence_path = (path.parent / evidence_name).resolve()
+            if not evidence_path.is_file():
+                raise ArchiveBuildError("%s row %d evidence file not found: %s" % (path.name, number, evidence_name))
+            evidence_files[evidence_name] = _sha256(evidence_path)
             pair = (symbol, isin)
             if pair in members:
                 raise ArchiveBuildError("%s contains duplicate membership %s/%s" % (path.name, symbol, isin))
@@ -105,6 +113,7 @@ def load_monthly_snapshots(directory):
         snapshots.append({
             "date": month_end, "members": members, "path": path,
             "sha256": _sha256(path), "source_urls": sorted(evidence_urls),
+            "evidence_files": evidence_files,
         })
     snapshots.sort(key=lambda item: item["date"])
     for previous, current in zip(snapshots, snapshots[1:]):
@@ -121,7 +130,7 @@ def load_monthly_snapshots(directory):
 
 def load_change_events(path):
     rows, fields = _read_csv(path)
-    required = {"effective_date", "action", "symbol", "isin", "source_url", "verified"}
+    required = {"effective_date", "action", "symbol", "isin", "source_url", "verified", "evidence_file"}
     normalized_fields = {x.lower().replace(" ", "_") for x in fields}
     if not required.issubset(normalized_fields):
         raise ArchiveBuildError("Changes CSV requires Effective_Date, Action, Symbol, ISIN, Source_URL, Verified")
@@ -142,6 +151,12 @@ def load_change_events(path):
             raise ArchiveBuildError("changes row %d RENAME requires a different Old_Symbol" % number)
         _verified(lowered.get("verified"), "changes row %d Verified" % number)
         source = _source_url(lowered.get("source_url"), "changes row %d Source_URL" % number)
+        evidence_name = str(lowered.get("evidence_file") or "").strip()
+        if not evidence_name:
+            raise ArchiveBuildError("changes row %d requires Evidence_File" % number)
+        evidence_path = (pathlib.Path(path).parent / evidence_name).resolve()
+        if not evidence_path.is_file():
+            raise ArchiveBuildError("changes row %d evidence file not found: %s" % (number, evidence_name))
         event_id = (day, action, old_symbol, symbol, isin)
         if event_id in seen:
             raise ArchiveBuildError("Duplicate change event at row %d" % number)
@@ -150,6 +165,7 @@ def load_change_events(path):
             "effective_date": day, "action": action, "symbol": symbol,
             "old_symbol": old_symbol, "isin": isin, "source": source,
             "source_file": str(pathlib.Path(path).name), "source_row": number,
+            "evidence_file": evidence_name, "evidence_sha256": _sha256(evidence_path),
         })
     priority = {"REMOVE": 0, "RENAME": 1, "ADD": 2}
     return sorted(events, key=lambda e: (e["effective_date"], priority[e["action"]], e["symbol"]))
@@ -272,10 +288,12 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
                 "snapshot_date": snap["date"].isoformat(),
                 "file": snap["path"].name, "sha256": snap["sha256"],
                 "source_urls": snap["source_urls"], "member_count": len(snap["members"]),
+                "evidence_files": snap["evidence_files"],
             } for snap in snapshots],
             "changes_file": {
                 "file": pathlib.Path(changes_csv).name, "sha256": _sha256(changes_csv),
                 "event_count": len(events),
+                "evidence_files": {event["evidence_file"]: event["evidence_sha256"] for event in events},
             },
         },
         "change_events": [{
@@ -283,7 +301,8 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
             "action": event["action"], "symbol": event["symbol"],
             "old_symbol": event["old_symbol"] or None, "isin": event["isin"],
             "source": event["source"], "source_file": event["source_file"],
-            "source_row": event["source_row"],
+            "source_row": event["source_row"], "evidence_file": event["evidence_file"],
+            "evidence_sha256": event["evidence_sha256"],
         } for event in events],
         "memberships": memberships,
     }
