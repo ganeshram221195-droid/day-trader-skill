@@ -3,6 +3,7 @@ import argparse
 import datetime
 import importlib.util
 import json
+import math
 import pathlib
 import sys
 from collections import defaultdict
@@ -40,6 +41,13 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
             )
         except (KeyError, TypeError, ValueError, OverflowError):
             raise DataAuditError("Every candle needs an ISO timestamp")
+        prices = [raw.get(field) for field in ("open", "high", "low", "close")]
+        if any(isinstance(value, bool) or not isinstance(value, (int, float))
+               or not math.isfinite(value) or value <= 0 for value in prices):
+            raise DataAuditError("Candle OHLC values must be positive finite numbers")
+        open_price, high_price, low_price, close_price = prices
+        if high_price < max(open_price, low_price, close_price) or low_price > min(open_price, high_price, close_price):
+            raise DataAuditError("Candle OHLC relationship is invalid")
         volume = raw.get("volume")
         if isinstance(volume, bool) or not isinstance(volume, int):
             raise DataAuditError("Candle volume must be a non-negative integer")
