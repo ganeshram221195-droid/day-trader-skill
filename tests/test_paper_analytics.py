@@ -64,6 +64,35 @@ class PaperAnalyticsTests(unittest.TestCase):
                  "realized_pnl_inr": "not-a-number"}
             ]})
 
+    def test_rejects_duplicate_ids_and_unsupported_status(self):
+        duplicate = {"trades": [
+            {"trade_id": "x", "trade_date": "2026-12-01", "status": "OPEN", "planned_risk_inr": 1},
+            {"trade_id": "x", "trade_date": "2026-12-01", "status": "CLOSED",
+             "realized_pnl_inr": 1, "closed_at": "2026-12-01T10:00:00+05:30"},
+        ]}
+        with self.assertRaisesRegex(analytics.AnalyticsError, "duplicate trade ID"):
+            analytics.build_report(duplicate)
+        with self.assertRaisesRegex(analytics.AnalyticsError, "unsupported status"):
+            analytics.build_report({"trades": [
+                {"trade_id": "x", "trade_date": "2026-12-01", "status": "VOID"}
+            ]})
+
+    def test_rejects_closed_trade_without_timezone_aware_matching_close_time(self):
+        for closed_at in ("2026-12-01T10:00:00", "2026-12-02T10:00:00+05:30", None):
+            with self.subTest(closed_at=closed_at):
+                with self.assertRaises(analytics.AnalyticsError):
+                    analytics.build_report({"trades": [
+                        {"trade_id": "x", "trade_date": "2026-12-01",
+                         "status": "CLOSED", "realized_pnl_inr": 5, "closed_at": closed_at}
+                    ]})
+
+    def test_open_trade_risk_must_be_finite(self):
+        with self.assertRaisesRegex(analytics.AnalyticsError, "planned_risk_inr"):
+            analytics.build_report({"trades": [
+                {"trade_id": "x", "trade_date": "2026-12-01",
+                 "status": "OPEN", "planned_risk_inr": float("nan")}
+            ]})
+
     def test_empty_ledger_returns_zero_metrics(self):
         summary = analytics.build_report({"trades": []})["summary"]
         self.assertEqual(summary["trade_count"], 0)
