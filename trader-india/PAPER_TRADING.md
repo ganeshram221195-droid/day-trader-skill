@@ -17,7 +17,7 @@ trader-india/paper_ledger.json and is created on the first recorded fill.
     python trader-india/paper_ledger.py snapshot --date 2026-12-28
 
 Daily loss is realized net losses plus planned risk reserved by currently open
-ledger trades. The trade count includes open and closed trades recorded that day.
+ledger trades. The trade count includes open and closed trades recorded that day. Date arguments must be valid ISO calendar dates (`YYYY-MM-DD`); invalid dates are rejected.
 Both daily limits must be configured as positive finite values; the maximum trade count must be a positive integer. Invalid settings are rejected rather than treated as unlimited.
 
 
