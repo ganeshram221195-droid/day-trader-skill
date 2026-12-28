@@ -174,6 +174,15 @@ class CorporateActionTests(unittest.TestCase):
                 "UNADJUSTED_VERIFIED"
             )
 
+    def test_duplicate_action_identity_is_rejected_even_with_different_event_ids(self):
+        duplicate = action(event_id="SECOND-SOURCE-ROW")
+        with self.assertRaisesRegex(ca.CorporateActionError, "Duplicate corporate action"):
+            ca.validate_actions({"schema_version": 1, "events": [action(), duplicate]})
+
+    def test_noncanonical_ex_date_is_rejected(self):
+        with self.assertRaisesRegex(ca.CorporateActionError, "valid ex_date"):
+            ca.validate_actions({"schema_version": 1, "events": [action(ex_date="20260601")]})
+
 
 if __name__ == "__main__":
     unittest.main()
