@@ -19,7 +19,7 @@ def money(value):
 
 
 def cell(value):
-    return html.escape(str(value if value is not None else "—"))
+    return html.escape(str(value if value is not None else "N/A"))
 
 
 def render_dashboard(ledger):
@@ -55,14 +55,14 @@ def render_dashboard(ledger):
         ("Win rate", "{:.1f}%".format(summary["win_rate_pct"])),
         ("Closed trades", str(summary["closed_trade_count"])),
         ("Open trades", str(summary["open_trade_count"])),
-        ("Profit factor", str(summary["profit_factor"] if summary["profit_factor"] is not None else "—")),
+        ("Profit factor", str(summary["profit_factor"] if summary["profit_factor"] is not None else "N/A")),
         ("Max drawdown", money(summary["max_drawdown_inr"])),
         ("Expectancy / trade", money(summary["expectancy_inr"])),
     ]
     card_html = "".join('<div class="card"><div class="muted">{}</div><strong>{}</strong></div>'.format(k, v) for k, v in cards)
     generated = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
     warning = cell(report["warning"])
-    return """<!doctype html>
+    template = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Paper Trading Journal</title>
 <style>
@@ -84,11 +84,19 @@ section{margin:14px 0}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 <div class="two"><section><h2>Performance by day</h2>{days}</section><section><h2>Performance by strategy</h2>{strategies}</section></div>
 <section><h2>Performance by symbol</h2>{symbols}</section>
 <p class="notice">{warning} Drawdown is calculated from closed-trade realized P&amp;L, not intraday mark-to-market equity. Scanner signals are not yet persisted, so this journal currently reports ledger trades and performance only.</p>
-</main></body></html>""".format(
-        generated=cell(generated), cards=card_html, open_table=trade_table(open_trades, True),
-        closed_table=trade_table(closed[:10]), days=group_table(report["by_day"]),
-        strategies=group_table(report["by_strategy"]), symbols=group_table(report["by_symbol"]),
-        warning=warning)
+</main></body></html>"""
+    replacements = {
+        "{generated}": cell(generated), "{cards}": card_html,
+        "{open_table}": trade_table(open_trades, True),
+        "{closed_table}": trade_table(closed[:10]),
+        "{days}": group_table(report["by_day"]),
+        "{strategies}": group_table(report["by_strategy"]),
+        "{symbols}": group_table(report["by_symbol"]),
+        "{warning}": warning,
+    }
+    for token, value in replacements.items():
+        template = template.replace(token, value)
+    return template
 
 
 def main(argv=None):
