@@ -312,3 +312,36 @@ The web-rendered tables show 50 entries each. February includes BPCL and Britann
 `historical-universe/evidence/sebi-crosscheck-source-register.csv`.
 
 The original SEBI PDFs have not yet been downloaded into repository evidence storage and no SHA-256 is claimed for them. Do not promote these records to accepted primary monthly snapshots until original bytes are downloaded, hashed, reviewed, and reconciled against the NSE monthly archive and effective-date notices.
+
+## NSE monthly archives downloaded and reviewed (28 December 2026)
+
+The user downloaded and uploaded the official monthly archive ZIPs for February
+and March 2025. Both uploaded ZIPs were readable, passed the ZIP integrity
+test (no corrupt member), and were independently SHA-256 hashed. Each contains
+a NIFTY 50 PDF as well as other index reports. The exact archive and NIFTY 50
+PDF hashes, sizes, report dates, and review status are recorded in
+`historical-universe/evidence/nse-monthly-archive-source-register.csv`.
+
+The February report is titled "Constituents of NIFTY 50" and is dated
+February 28, 2025. It contains 50 constituents, including BPCL and BRITANNIA,
+and excludes JIOFIN and ZOMATO.
+
+The March report is dated March 28, 2025. It contains 50 constituents,
+including JIOFIN and ZOMATO, and excludes BPCL and BRITANNIA. The constituent
+set difference between the two reviewed reports is exactly the four expected
+replacements: BPCL and BRITANNIA leave; JIOFIN and ZOMATO enter. This matches
+the NSE Indices press release dated February 21, 2025, which states that the
+changes are effective March 28, 2025 (close of March 27).
+
+These reports provide primary NSE month-end constituent cross-checks for this
+specific transition. They do not by themselves provide a complete historical
+membership archive, nor do they resolve every effective-date symbol-to-ISIN
+identity requirement. The four event rows remain review-queue records, not
+accepted builder input, until security identity evidence is validated and
+the original files are preserved in repository evidence storage.
+
+Important storage distinction: the ZIPs and PDFs were verified from user-
+uploaded bytes in this session, and their hashes are committed in the text
+source register. The binary ZIP/PDF files themselves have not been committed
+to GitHub. Do not label them repository-stored or claim the full monthly
+snapshot archive is populated. No 5-minute price history was acquired.
