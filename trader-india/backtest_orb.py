@@ -25,8 +25,8 @@ def _stamp(bar):
         value = datetime.datetime.fromisoformat(str(bar["timestamp"]))
     except (KeyError, TypeError, ValueError):
         raise BacktestError("Every candle needs an ISO timestamp")
-    if value.tzinfo is None:
-        raise BacktestError("Candle timestamps must include a timezone")
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise BacktestError("Candle timestamps must include a valid timezone offset")
     return value.astimezone(IST)
 
 
@@ -241,6 +241,9 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             raise BacktestError("Duplicate candle timestamp for %s:%s on %s"
                                 % (exchange, symbol, day.isoformat()))
         isins = {str(item.get("isin") or "").upper() for item in session}
+        if len(isins) > 1:
+            raise BacktestError("Conflicting ISIN identities for %s:%s on %s"
+                                % (exchange, symbol, day.isoformat()))
         if len(isins) == 1 and next(iter(isins), ""):
             isin = next(iter(isins))
             tick = ticks.get("%s:%s" % (exchange, isin))
