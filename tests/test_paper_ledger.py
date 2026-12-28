@@ -18,7 +18,7 @@ class PaperLedgerTests(unittest.TestCase):
         self.path = str(pathlib.Path(self.temp.name) / "paper.json")
         self.config = pathlib.Path(self.temp.name) / "config.json"
         self.plan_path = pathlib.Path(self.temp.name) / "plan.json"
-        self.risk = {"max_trades_per_day": 2, "max_daily_loss_inr": 500, "max_loss_per_trade_inr": 250}
+        self.risk = {"max_trades_per_day": 2, "max_daily_loss_inr": 500, "max_loss_per_trade_inr": 250, "max_portfolio_exposure_inr": 25000}
         self.plan = {
             "status": "PLAN_READY", "execution": "MANUAL_ONLY",
             "exchange": "NSE", "symbol": "TEST", "strategy": "ORB",
@@ -104,6 +104,25 @@ class PaperLedgerTests(unittest.TestCase):
     def test_rejects_actual_entry_fill_that_exceeds_risk_budget(self):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "Actual entry fill raises estimated risk"):
             ledger.record_open_trade(self.path, self.plan, 120.1, self.risk, "2026-12-28")
+
+    def test_blocks_new_entry_when_aggregate_open_exposure_exceeds_cap(self):
+        risk = dict(self.risk, max_portfolio_exposure_inr=1500)
+        ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "maximum portfolio exposure"):
+            ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
+
+    def test_allows_new_entry_at_exact_portfolio_exposure_cap(self):
+        risk = dict(self.risk, max_portfolio_exposure_inr=2000)
+        ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
+        second = ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
+        self.assertEqual(second["status"], "OPEN")
+
+    def test_rejects_invalid_portfolio_exposure_cap(self):
+        for cap in (0, -1, float("nan"), float("inf"), "bad"):
+            with self.subTest(cap=cap):
+                risk = dict(self.risk, max_portfolio_exposure_inr=cap)
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
 
     def test_rejects_actual_entry_above_position_value_cap(self):
         risk = dict(self.risk, max_position_value_inr=1000)
