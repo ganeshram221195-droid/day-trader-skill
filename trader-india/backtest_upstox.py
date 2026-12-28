@@ -81,7 +81,7 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
             )
         if not __import__("math").isfinite(tick) or tick <= 0:
             raise upstox.UpstoxDataError("Tick size must be finite and positive for %s:%s" % identity)
-        selected.append({"exchange": exchange, "symbol": symbol, "instrument_key": key, "tick_size": tick})
+        selected.append({"exchange": exchange, "symbol": symbol, "isin": row.get("isin"), "instrument_key": key, "tick_size": tick})
     if limit is not None:
         selected = selected[:limit]
     if not selected:
@@ -101,6 +101,8 @@ def fetch_period(rows, start, end, interval=5, pause_seconds=0.25):
                 )
                 for candle in candles:
                     candle["symbol"] = row["symbol"]
+                    if row.get("isin"):
+                        candle["isin"] = row["isin"]
                 bars.extend(candles)
             except upstox.UpstoxDataError as exc:
                 errors.append({"exchange": row["exchange"], "symbol": row["symbol"],
