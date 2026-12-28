@@ -1,0 +1,109 @@
+import csv
+import importlib.util
+import pathlib
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "import_historical_prices", ROOT / "trader-india" / "import_historical_prices.py"
+)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+HEADER = ["Timestamp", "Exchange", "Symbol", "ISIN", "Instrument_Key", "Open", "High", "Low", "Close", "Volume"]
+ROW = ["2026-01-05T09:15:00+05:30", "NSE", "AAA", "INE000A01011",
+       "NSE_EQ|INE000A01011", "100", "102", "99", "101", "1000"]
+
+
+class HistoricalPriceImportTests(unittest.TestCase):
+    def write_csv(self, rows, header=HEADER):
+        temp = tempfile.NamedTemporaryFile(mode="w", newline="", encoding="utf-8", suffix=".csv", delete=False)
+        self.addCleanup(lambda: pathlib.Path(temp.name).unlink(missing_ok=True))
+        writer = csv.writer(temp)
+        writer.writerow(header)
+        writer.writerows(rows)
+        temp.close()
+        return temp.name
+
+    def run_import(self, path):
+        return module.import_csv(path, "Test Vendor", 5, "UNKNOWN", "UNKNOWN")
+
+    def test_imports_normalized_candle_and_provenance(self):
+        result = self.run_import(self.write_csv([ROW]))
+        self.assertEqual(result["record_count"], 1)
+        candle = result["candles"][0]
+        self.assertEqual(candle["isin"], "INE000A01011")
+        self.assertEqual(candle["instrument_key"], "NSE_EQ|INE000A01011")
+        self.assertEqual(candle["timestamp"], "2026-01-05T09:15:00+05:30")
+        self.assertEqual(result["source"]["sha256"].__len__(), 64)
+        self.assertFalse(result["live_trading_enabled"])
+
+    def test_supports_common_header_aliases(self):
+        header = ["Date Time", "Exch", "Ticker", "Security_ISIN", "O", "H", "L", "C", "Vol"]
+        row = ["2026-01-05T09:15:00+05:30", "NSE", "AAA", "INE000A01011", "100", "102", "99", "101", "1000"]
+        result = self.run_import(self.write_csv([row], header))
+        self.assertEqual(result["record_count"], 1)
+
+    def test_rejects_naive_timestamp(self):
+        row = list(ROW)
+        row[0] = "2026-01-05T09:15:00"
+        with self.assertRaisesRegex(module.PriceImportError, "timezone"):
+            self.run_import(self.write_csv([row]))
+
+    def test_rejects_bad_isin(self):
+        row = list(ROW)
+        row[3] = "RELIANCE"
+        with self.assertRaisesRegex(module.PriceImportError, "ISIN"):
+            self.run_import(self.write_csv([row]))
+
+    def test_rejects_symbol_reuse_with_different_isin(self):
+        second = list(ROW)
+        second[0] = "2026-01-05T09:20:00+05:30"
+        second[3] = "INE000B01011"
+        with self.assertRaisesRegex(module.PriceImportError, "identity changes ISIN"):
+            self.run_import(self.write_csv([ROW, second]))
+
+    def test_rejects_duplicate_candle(self):
+        with self.assertRaisesRegex(module.PriceImportError, "Duplicate"):
+            self.run_import(self.write_csv([ROW, ROW]))
+
+    def test_rejects_invalid_ohlc(self):
+        row = list(ROW)
+        row[5:9] = ["100", "98", "99", "101"]
+        with self.assertRaisesRegex(module.PriceImportError, "OHLC"):
+            self.run_import(self.write_csv([row]))
+
+    def test_rejects_fractional_or_negative_volume(self):
+        for volume in ("1.5", "-1"):
+            row = list(ROW)
+            row[9] = volume
+            with self.subTest(volume=volume):
+                with self.assertRaisesRegex(module.PriceImportError, "volume"):
+                    self.run_import(self.write_csv([row]))
+
+    def test_rejects_wrong_instrument_key_prefix(self):
+        row = list(ROW)
+        row[4] = "BSE_EQ|INE000A01011"
+        with self.assertRaisesRegex(module.PriceImportError, "instrument_key"):
+            self.run_import(self.write_csv([row]))
+
+    def test_rejects_non_https_source_url(self):
+        path = self.write_csv([ROW])
+        with self.assertRaisesRegex(module.PriceImportError, "HTTPS"):
+            module.import_csv(path, "Vendor", 5, "UNKNOWN", "UNKNOWN", "http://example.com")
+
+    def test_rejects_unsupported_adjustment_or_rights_status(self):
+        path = self.write_csv([ROW])
+        with self.assertRaisesRegex(module.PriceImportError, "adjustment_status"):
+            module.import_csv(path, "Vendor", 5, "ASSUMED_ADJUSTED", "UNKNOWN")
+        with self.assertRaisesRegex(module.PriceImportError, "rights_status"):
+            module.import_csv(path, "Vendor", 5, "UNKNOWN", "FREE_TO_USE")
+
+    def test_rejects_empty_dataset(self):
+        with self.assertRaisesRegex(module.PriceImportError, "no candle rows"):
+            self.run_import(self.write_csv([]))
+
+
+if __name__ == "__main__":
+    unittest.main()
