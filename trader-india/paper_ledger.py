@@ -224,6 +224,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
         "planned_entry": plan.get("entry"), "actual_entry": entry,
         "stop_loss": plan.get("stop_loss"), "target": plan.get("target"),
+        "planned_round_trip_cost_estimate_inr": estimated_costs,
         "planned_risk_inr": actual_planned_risk, "status": "OPEN", "realized_pnl_inr": None,
     }
     ledger["trades"].append(trade)
@@ -231,7 +232,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
     return trade
 
 
-def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=0.0):
+def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=None):
     ledger = load_ledger(path)
     trade = next((t for t in ledger["trades"] if t.get("trade_id") == trade_id), None)
     if not trade:
@@ -239,9 +240,15 @@ def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=0.0):
     if trade.get("status") != "OPEN":
         raise PaperLedgerError("Trade is not open")
     try:
-        exit_price, costs = float(exit_fill), float(estimated_costs_inr)
+        exit_price = float(exit_fill)
         actual_entry = float(trade["actual_entry"])
         raw_quantity = float(trade["quantity"])
+        if estimated_costs_inr is None:
+            costs = float(trade.get("planned_round_trip_cost_estimate_inr", 0.0))
+            cost_source = "OPENING_PLAN_ESTIMATE"
+        else:
+            costs = float(estimated_costs_inr)
+            cost_source = "MANUALLY_SUPPLIED_EXIT_COST"
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Exit fill, costs and stored entry details must be numeric")
     if not all(map(math.isfinite, (exit_price, costs, actual_entry, raw_quantity))):
@@ -251,6 +258,7 @@ def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=0.0):
     quantity = int(raw_quantity)
     trade["actual_exit"] = exit_price
     trade["estimated_costs_inr"] = round(costs, 2)
+    trade["cost_source"] = cost_source
     trade["realized_pnl_inr"] = round((exit_price - actual_entry) * quantity - costs, 2)
     trade["status"] = "CLOSED"
     trade["closed_at"] = datetime.datetime.now(IST).isoformat()
@@ -287,7 +295,7 @@ def main(argv=None):
     cl = sub.add_parser("close", help="record an exit fill placed manually")
     cl.add_argument("--trade-id", required=True)
     cl.add_argument("--exit-fill", required=True, type=float)
-    cl.add_argument("--estimated-costs", type=float, default=0.0)
+    cl.add_argument("--estimated-costs", type=float, help="Override the opening-plan round-trip cost estimate")
     cl.add_argument("--ledger", default="trader-india/paper_ledger.json")
     args = parser.parse_args(argv)
     if args.command in (None, "snapshot"):
