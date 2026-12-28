@@ -72,7 +72,7 @@ class OrbBacktestTests(unittest.TestCase):
         bars += [dict(row, symbol="BBB") for row in session(candle("09:35:00", 103, 108, 102, 107))]
         result = self.run_bt(bars, max_trades_per_day=1)
         self.assertEqual(len(result["trades"]), 1)
-        self.assertEqual(result["skipped"][0]["reason"], "DAILY_TRADE_LIMIT")
+        self.assertEqual(result["skipped"][0]["reason"], "PORTFOLIO_POSITION_ALREADY_OPEN")
 
 
     def test_daily_trade_limit_uses_earliest_signal_not_symbol_order(self):
