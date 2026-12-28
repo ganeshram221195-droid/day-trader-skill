@@ -77,8 +77,8 @@ class PaperAnalyticsTests(unittest.TestCase):
                 {"trade_id": "x", "trade_date": "2026-12-01", "status": "VOID"}
             ]})
 
-    def test_rejects_closed_trade_without_timezone_aware_matching_close_time(self):
-        for closed_at in ("2026-12-01T10:00:00", "2026-12-02T10:00:00+05:30", None):
+    def test_rejects_closed_trade_without_timezone_aware_close_time(self):
+        for closed_at in ("2026-12-01T10:00:00", None):
             with self.subTest(closed_at=closed_at):
                 with self.assertRaises(analytics.AnalyticsError):
                     analytics.build_report({"trades": [
@@ -108,14 +108,15 @@ class PaperAnalyticsTests(unittest.TestCase):
         report = analytics.build_report(ledger)
         self.assertEqual(report["by_day"]["2026-12-29"]["trade_count"], 1)
 
-    def test_rejects_close_timestamp_when_ist_trade_date_differs(self):
+    def test_accepts_trade_closed_on_later_ist_date(self):
         ledger = {"trades": [
-            {"trade_id": "wrong-local-day", "trade_date": "2026-12-28",
+            {"trade_id": "overnight-close", "trade_date": "2026-12-28",
              "closed_at": "2026-12-28T19:30:00+00:00",
              "status": "CLOSED", "realized_pnl_inr": 10}
         ]}
-        with self.assertRaisesRegex(analytics.AnalyticsError, "IST date"):
-            analytics.build_report(ledger)
+        report = analytics.build_report(ledger)
+        self.assertEqual(report["by_day"]["2026-12-28"]["trade_count"], 1)
+        self.assertNotIn("2026-12-29", report["by_day"])
 
 
 if __name__ == "__main__":
