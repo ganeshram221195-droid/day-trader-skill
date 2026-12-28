@@ -1,0 +1,89 @@
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "corporate_actions", ROOT / "trader-india" / "corporate_actions.py"
+)
+ca = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ca)
+
+
+def action(**updates):
+    value = {
+        "event_id": "NSE:AAA:BONUS:2026-06-01",
+        "exchange": "NSE", "symbol": "AAA", "action_type": "BONUS",
+        "ex_date": "2026-06-01", "price_factor": 0.5,
+        "verified": True, "source": "Official exchange corporate-action notice",
+    }
+    value.update(updates)
+    return value
+
+
+def candle(day, symbol="AAA"):
+    return {
+        "timestamp": day + "T09:15:00+05:30", "exchange": "NSE",
+        "symbol": symbol, "open": 100.0, "high": 110.0, "low": 90.0,
+        "close": 105.0, "volume": 1000,
+    }
+
+
+class CorporateActionTests(unittest.TestCase):
+    def test_bonus_adjusts_only_pre_ex_date_ohlcv(self):
+        bars = [candle("2026-05-29"), candle("2026-06-01")]
+        adjusted, metadata = ca.apply_split_bonus_adjustments(
+            bars, {"schema_version": 1, "events": [action()]},
+            "UNADJUSTED_VERIFIED"
+        )
+        self.assertEqual(adjusted[0]["open"], 50.0)
+        self.assertEqual(adjusted[0]["high"], 55.0)
+        self.assertEqual(adjusted[0]["low"], 45.0)
+        self.assertEqual(adjusted[0]["close"], 52.5)
+        self.assertEqual(adjusted[0]["volume"], 2000)
+        self.assertEqual(adjusted[1]["open"], 100.0)
+        self.assertEqual(adjusted[1]["volume"], 1000)
+        self.assertEqual(metadata["status"], "SPLIT_BONUS_ADJUSTED")
+        self.assertEqual(metadata["adjusted_candle_count"], 1)
+        self.assertEqual(metadata["dividend_adjustments"], "NOT_APPLIED")
+
+    def test_adjustment_refuses_unknown_or_already_adjusted_provider_data(self):
+        for status in ("UNKNOWN", "SPLIT_BONUS_ADJUSTED"):
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(ca.CorporateActionError, "UNADJUSTED_VERIFIED"):
+                    ca.apply_split_bonus_adjustments(
+                        [candle("2026-05-29")],
+                        {"schema_version": 1, "events": [action()]}, status
+                    )
+
+    def test_unverified_or_unsupported_event_is_rejected(self):
+        for event in (action(verified=False), action(action_type="DIVIDEND"),
+                      action(price_factor=1.0), action(source="")):
+            with self.subTest(event=event):
+                with self.assertRaises(ca.CorporateActionError):
+                    ca.validate_actions({"schema_version": 1, "events": [event]})
+
+    def test_duplicate_event_ids_are_rejected(self):
+        with self.assertRaisesRegex(ca.CorporateActionError, "Duplicate"):
+            ca.validate_actions({"schema_version": 1, "events": [action(), action()]})
+
+    def test_reapplication_to_same_candle_is_rejected(self):
+        bar = candle("2026-05-29")
+        bar["corporate_action_adjustments"] = ["NSE:AAA:BONUS:2026-06-01"]
+        with self.assertRaisesRegex(ca.CorporateActionError, "already applied"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
+    def test_action_does_not_cross_symbol_or_exchange(self):
+        adjusted, metadata = ca.apply_split_bonus_adjustments(
+            [candle("2026-05-29", symbol="BBB")],
+            {"schema_version": 1, "events": [action()]}, "UNADJUSTED_VERIFIED"
+        )
+        self.assertEqual(adjusted[0]["open"], 100.0)
+        self.assertEqual(metadata["adjusted_candle_count"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
