@@ -42,7 +42,7 @@ class BuildUpstoxRegistryTests(unittest.TestCase):
         rows = ["ISIN,TckrSymb,SctySrs,TickSz"]
         for i in range(50):
             rows.append("INE%08d1,SYM%02d,EQ,%s" % (i, i, tick))
-        return gzip.compress(("\\n".join(rows) + "\\n").encode())
+        return gzip.compress(("\n".join(rows) + "\n").encode())
 
     def test_parses_mii_tick_size_by_named_columns_without_unit_conversion(self):
         parsed = builder.parse_nse_mii_security_master(self.mii_fixture())
@@ -58,7 +58,7 @@ class BuildUpstoxRegistryTests(unittest.TestCase):
         self.assertNotIn("tick_size", rows[0])
 
     def test_mii_rejects_missing_tick_column(self):
-        broken = gzip.compress(b"ISIN,TckrSymb,SctySrs\\nINE00000001,SYM00,EQ\\n")
+        broken = gzip.compress(b"ISIN,TckrSymb,SctySrs\nINE00000001,SYM00,EQ\n")
         with self.assertRaises(builder.RegistryBuildError):
             builder.parse_nse_mii_security_master(broken)
 
@@ -68,7 +68,7 @@ class BuildUpstoxRegistryTests(unittest.TestCase):
 
     def test_mii_join_rejects_missing_isin(self):
         constituents, bod = self.fixtures()
-        only_one = gzip.compress(b"ISIN,TckrSymb,SctySrs,TickSz\\nINE00000001,SYM00,EQ,0.05\\n")
+        only_one = gzip.compress(b"ISIN,TckrSymb,SctySrs,TickSz\nINE00000001,SYM00,EQ,0.05\n")
         with self.assertRaises(builder.RegistryBuildError):
             builder.build_registry(constituents, bod, only_one)
 
