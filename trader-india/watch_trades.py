@@ -57,10 +57,16 @@ def run_cycle(ledger_path, registry_path, config_path, state_path, interval=1, n
                 "alerts": [], "errors": [], "notifications": {"delivered": [], "skipped": []}}
 
     report = monitor.monitor_open_trades(ledger, registry, interval=interval, now=now_ist)
-    notification_result = alerts.dispatch_telegram(report, state_path)
+    try:
+        notification_result = alerts.dispatch_telegram(report, state_path)
+        notification_error = None
+    except alerts.AlertError as exc:
+        # Keep polling; an undelivered alert remains eligible for retry next cycle.
+        notification_result = {"delivered": [], "skipped": []}
+        notification_error = str(exc)
     return {"status": "MONITORED", "checked_at": now_ist.isoformat(),
             "alerts": report["alerts"], "errors": report["errors"],
-            "notifications": notification_result,
+            "notifications": notification_result, "notification_error": notification_error,
             "note": "Read-only monitoring and informational alerts. All trade actions remain manual."}
 
 
