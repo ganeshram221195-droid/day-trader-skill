@@ -65,8 +65,9 @@ def _closed_trade_rows(ledger):
             raise AnalyticsError("Trade %s has invalid closed_at" % trade_id)
         if parsed_close.tzinfo is None or parsed_close.utcoffset() is None:
             raise AnalyticsError("Trade %s closed_at must include a timezone" % trade_id)
-        if parsed_close.date().isoformat() != date:
-            raise AnalyticsError("Trade %s closed_at date does not match trade_date" % trade_id)
+        ist = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+        if parsed_close.astimezone(ist).date().isoformat() != date:
+            raise AnalyticsError("Trade %s closed_at IST date does not match trade_date" % trade_id)
         rows.append({
             "trade_id": trade_id, "trade_date": date, "closed_at": closed_at,
             "exchange": str(trade.get("exchange") or "UNKNOWN"),
