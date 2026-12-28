@@ -44,12 +44,12 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
 
     def write_events(self, rows):
         with self.changes.open("w", newline="", encoding="utf-8") as handle:
-            fields = ["Effective_Date", "Action", "Symbol", "Old_Symbol", "ISIN", "Source_URL", "Evidence_File", "Verified"]
+            fields = ["Index_Name", "Effective_Date", "Action", "Symbol", "Old_Symbol", "ISIN", "Source_URL", "Evidence_File", "Verified"]
             writer = csv.DictWriter(handle, fieldnames=fields)
             writer.writeheader()
             for row in rows:
                 writer.writerow({
-                    "Effective_Date": row[0], "Action": row[1], "Symbol": row[2],
+                    "Index_Name": "NIFTY 50", "Effective_Date": row[0], "Action": row[1], "Symbol": row[2],
                     "Old_Symbol": row[3] if len(row) > 3 else "",
                     "ISIN": row[4] if len(row) > 4 else row[3],
                     "Source_URL": URL, "Evidence_File": "official-change.pdf", "Verified": "true",
@@ -159,6 +159,16 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(builder.ArchiveBuildError, "already active ISIN"):
             self.build()
 
+
+
+    def test_rejects_change_event_from_another_index(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [A, B])
+        self.write_events([("2025-02-10", "ADD", B[0], "", B[1])])
+        content = self.changes.read_text().replace("NIFTY 50", "NIFTY 500")
+        self.changes.write_text(content)
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "Index_Name must match"):
+            self.build()
 
 if __name__ == "__main__":
     unittest.main()
