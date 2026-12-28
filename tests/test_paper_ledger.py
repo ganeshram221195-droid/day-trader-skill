@@ -216,6 +216,23 @@ class PaperLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "above the stop-loss"):
             ledger.record_open_trade(self.path, self.plan, 95, self.risk, "2026-12-28")
 
+    def test_rejects_actual_entry_at_or_above_planned_target(self):
+        for entry_fill in (110, 110.5):
+            with self.subTest(entry_fill=entry_fill):
+                with self.assertRaisesRegex(ledger.PaperLedgerError, "at or above the planned target"):
+                    ledger.record_open_trade(
+                        self.path, self.plan, entry_fill, self.risk, "2026-12-28"
+                    )
+        self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
+
+    def test_rejects_missing_or_invalid_planned_target(self):
+        for target in (None, 0, -1, float("nan"), float("inf")):
+            with self.subTest(target=target):
+                plan = dict(self.plan, target=target)
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.record_open_trade(self.path, plan, 100, self.risk, "2026-12-28")
+        self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
+
     def test_rejects_plan_over_per_trade_risk(self):
         plan = dict(self.plan, max_planned_loss_inr=251)
         with self.assertRaises(ledger.PaperLedgerError):
