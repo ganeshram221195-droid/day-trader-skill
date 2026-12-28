@@ -52,7 +52,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
                     "Effective_Date": row[0], "Action": row[1], "Symbol": row[2],
                     "Old_Symbol": row[3] if len(row) > 3 else "",
                     "ISIN": row[4] if len(row) > 4 else row[3],
-                    "Source_URL": URL, "Evidence_File": "../official-change.pdf", "Verified": "true",
+                    "Source_URL": URL, "Evidence_File": "official-change.pdf", "Verified": "true",
                 })
 
     def test_builds_and_reconciles_add_remove_intervals(self):
