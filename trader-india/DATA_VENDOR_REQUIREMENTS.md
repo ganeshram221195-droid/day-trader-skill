@@ -104,3 +104,27 @@ The current backtest intentionally retains price_history_completeness_verified=f
 - No automatic order placement, modification or cancellation.
 - Capital ceiling ₹25,000; maximum risk per trade ₹250; daily loss limit ₹500.
 - No real-money trade recommendation is produced by this data-acquisition work.
+
+
+## 6. Official monthly archive navigation
+
+The NSE Indices historical-data page exposes an "Archives of Daily/ Monthly
+Reports" section, separate from the historical index-value query. Use this
+official page:
+
+https://www.niftyindices.com/reports/historical-data
+
+For each month being collected:
+1. Open "Archives of Daily/ Monthly Reports".
+2. Select the report that explicitly contains constituent membership or
+   constituent market-capitalisation/weightage data.
+3. Select the target month and download the original file without editing it.
+4. Record the exact report label, selected month, download date and original
+   filename in the source manifest.
+5. Preserve the original file and SHA-256 before normalizing its rows.
+6. Check the NIFTY 50 section specifically; do not mix other indices present
+   in the same report.
+
+Do not use the "Historical Index Data" OHLC page as a substitute for
+constituent membership. That section returns index-level open, high, low and
+close, not the component securities.
