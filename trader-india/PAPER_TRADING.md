@@ -66,6 +66,25 @@ mark-to-market equity. Treat the output as a descriptive paper-trading sample,
 not a forecast or proof of a durable trading edge. The tool is read-only and
 does not contact the broker or send orders.
 
+## Record ORB scanner observations
+
+After an ORB scan has been saved to a JSON report, append its signal
+observations to a local JSONL journal:
+
+    python trader-india/scan_upstox.py --registry trader-india/instruments.nifty50.json --config trader-india/india_config.json --exchange NSE --strategy orb --interval 5 --out reports/orb-scan.json
+    python trader-india/signal_journal.py --report reports/orb-scan.json
+
+The journal records timestamped ORB observations, including triggered and
+no-breakout results, opening-range levels and any generated trade-plan status.
+Repeated scans of the same symbol, candle and status are deduplicated. It
+accepts only paper reports with live trading disabled and does not place,
+modify or cancel orders.
+
+The default journal path is `trader-india/signal_journal.jsonl`; it is local
+state and is ignored by Git. Back it up privately if you want to retain the
+research history. The scanner report itself is saved separately and should
+also be kept private if it contains account-specific research.
+
 ## Generate a local trading journal dashboard
 
 Create a self-contained HTML dashboard from the local paper ledger:
