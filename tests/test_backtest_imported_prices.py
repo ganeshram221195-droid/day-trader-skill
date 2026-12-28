@@ -121,6 +121,9 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertTrue(report["survivorship_bias_possible"])
         self.assertEqual(report["research_evidence_status"],
                          "INCOMPLETE_PRICE_HISTORY_AND_SURVIVORSHIP_EVIDENCE")
+        self.assertTrue(report["session_calendar"]["schema_validated"])
+        self.assertFalse(report["session_calendar"]["source_authenticity_verified"])
+        self.assertFalse(report["session_calendar"]["calendar_completeness_verified"])
 
 
 if __name__ == "__main__":
