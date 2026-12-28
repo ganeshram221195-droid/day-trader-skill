@@ -53,6 +53,18 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(trade["exit_reason"], "STOP")
         self.assertTrue(trade["same_candle_stop_target_ambiguous"])
 
+    def test_duplicate_candle_timestamps_are_rejected(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars.append(dict(bars[-1]))
+        with self.assertRaisesRegex(bt.BacktestError, "Duplicate candle timestamp"):
+            self.run_bt(bars)
+
+    def test_off_grid_candle_timestamps_are_rejected(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[1]["timestamp"] = "2026-12-28T09:21:00+05:30"
+        with self.assertRaisesRegex(bt.BacktestError, "not aligned"):
+            self.run_bt(bars)
+
     def test_incomplete_opening_range_is_skipped(self):
         result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107))[:2])
         self.assertEqual(result["trades"], [])
