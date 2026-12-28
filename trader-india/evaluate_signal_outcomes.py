@@ -135,8 +135,6 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0):
     if not later:
         return dict(base, outcome_status="NO_POST_SIGNAL_CANDLES", entry=entry,
                     stop_loss=stop, target=target)
-    max_high = max(bar["high"] for bar in later)
-    min_low = min(bar["low"] for bar in later)
     exit_bar = later[-1]
     exit_price, exit_reason, ambiguous = exit_bar["close"], "SESSION_CLOSE", False
     for bar in later:
@@ -149,6 +147,11 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0):
                 exit_price, exit_reason = target, "TARGET"
             break
     risk_per_share = entry - stop
+    # Excursions are measured only through the exit candle; later prices were
+    # not available while the hypothetical position was open.
+    held_bars = [bar for bar in later if bar["timestamp"] <= exit_bar["timestamp"]]
+    max_high = max(bar["high"] for bar in held_bars)
+    min_low = min(bar["low"] for bar in held_bars)
     return dict(base, outcome_status="EVALUATED", entry_assumption="TRIGGER_CANDLE_CLOSE",
                 entry=entry, stop_loss=stop, target=target, exit=round(exit_price, 4),
                 exit_reason=exit_reason, exit_timestamp=exit_bar["timestamp"].isoformat(),
