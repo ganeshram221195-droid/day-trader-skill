@@ -126,6 +126,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
     trade = {
         "trade_id": str(uuid.uuid4()),
         "trade_date": day or datetime.datetime.now(IST).date().isoformat(),
+        "opened_at": datetime.datetime.now(IST).isoformat(),
         "exchange": plan.get("exchange"), "symbol": plan.get("symbol"),
         "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
         "planned_entry": plan.get("entry"), "actual_entry": entry,
