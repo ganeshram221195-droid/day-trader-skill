@@ -50,6 +50,26 @@ apply adjustments unless the source is independently confirmed
 UNADJUSTED_VERIFIED and a validated event file is supplied. Dividend
 adjustments remain separate and are not applied to intraday OHLC.
 
+## Intraday data-quality audit
+
+After collecting a dataset, run `audit_intraday_data.py` to produce a
+per-symbol/per-session report of expected regular-session intervals, observed
+intervals, missing timestamps, and zero-volume timestamps. Example:
+
+```bash
+python3 trader-india/audit_intraday_data.py \
+  --input trader-india/history.json \
+  --interval 5 \
+  --calendar trader-india/market-calendar-2026.json \
+  --out trader-india/history-audit.json
+```
+
+The calendar is optional; without it the audit excludes weekends only and
+cannot verify exchange holidays. The audit intentionally does not impute bars
+or attribute a gap to no trading, a suspension, a halt, or a provider omission.
+It reports gaps as observations requiring investigation. The utility reads
+local JSON only and makes no broker/API requests.
+
 ### Corporate-action adjustment
 
 The optional adjustment path is disabled in the example configuration.
