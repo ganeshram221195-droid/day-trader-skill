@@ -28,7 +28,8 @@
     "max_loss_per_trade_inr": 250,
     "max_daily_loss_inr": 500,
     "max_trades_per_day": 2,
-    "max_position_value_inr": 25000
+    "max_position_value_inr": 25000,
+    "max_portfolio_exposure_inr": 25000
   },
   "trade_plan_cost_estimates": {
     "estimated_round_trip_cost_inr": 50,
