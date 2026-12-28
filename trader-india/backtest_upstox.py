@@ -107,6 +107,38 @@ def fetch_period(rows, start, end, interval=5, pause_seconds=0.25):
     return bars, errors
 
 
+def cost_sensitivity(bars, rows, base, scenarios=None):
+    """Replay identical bars with cost-only stress multipliers; strategy stays fixed."""
+    scenarios = scenarios or (("BASELINE", 1.0), ("COSTS_1_5X", 1.5), ("COSTS_2X", 2.0))
+    tick_sizes = {"%s:%s" % (row["exchange"], row["symbol"]): row["tick_size"] for row in rows}
+    results = []
+    seen = set()
+    for name, multiplier in scenarios:
+        if not isinstance(name, str) or not name or name in seen:
+            raise upstox.UpstoxDataError("Sensitivity scenario names must be unique non-empty strings")
+        seen.add(name)
+        try:
+            multiplier = float(multiplier)
+        except (TypeError, ValueError):
+            raise upstox.UpstoxDataError("Sensitivity multipliers must be numeric")
+        if not __import__("math").isfinite(multiplier) or multiplier < 1:
+            raise upstox.UpstoxDataError("Sensitivity multipliers must be finite and at least 1")
+        assumptions = dict(base)
+        assumptions["estimated_round_trip_cost_inr"] *= multiplier
+        assumptions["slippage_per_share_inr"] *= multiplier
+        report = backtest.run_backtest(bars, tick_size=tick_sizes, **assumptions)
+        results.append({
+            "scenario": name,
+            "cost_multiplier": multiplier,
+            "estimated_round_trip_cost_inr": round(assumptions["estimated_round_trip_cost_inr"], 4),
+            "slippage_per_share_inr": round(assumptions["slippage_per_share_inr"], 4),
+            "metrics": report["metrics"],
+            "trades": report["trades"],
+            "skipped": report["skipped"],
+        })
+    return results
+
+
 def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
                        pause_seconds=0.25):
     if not (from_date <= split_date < to_date):
@@ -139,6 +171,13 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         return backtest.run_backtest(period_bars, **args)
     development = [b for b in bars if datetime.date.fromisoformat(b["timestamp"][:10]) <= split_date]
     holdout = [b for b in bars if datetime.date.fromisoformat(b["timestamp"][:10]) > split_date]
+    sensitivity = {
+        "method": "Re-run identical historical bars; multiply only round-trip cost and per-share slippage assumptions.",
+        "scenarios": ["BASELINE", "COSTS_1_5X", "COSTS_2X"],
+        "development": cost_sensitivity(development, rows, base),
+        "out_of_sample": cost_sensitivity(holdout, rows, base),
+        "warning": "Stress multipliers are scenario analysis, not broker fee quotes or parameter optimization. Strategy and risk limits remain unchanged.",
+    }
     return {
         "strategy": "ORB", "provider": "Upstox historical candles",
         "exchange": rows[0]["exchange"], "interval_minutes": interval,
@@ -148,6 +187,7 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         "assumptions": base,
         "development": evaluate(development),
         "out_of_sample": evaluate(holdout),
+        "cost_sensitivity": sensitivity,
         "paper": True, "live_trading_enabled": False,
         "execution": "HISTORICAL_SIMULATION_ONLY",
         "warning": "Out-of-sample results are meaningful only if strategy parameters were fixed before reviewing this period. This is not a profitability forecast.",
