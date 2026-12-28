@@ -53,6 +53,42 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(trade["exit_reason"], "STOP")
         self.assertTrue(trade["same_candle_stop_target_ambiguous"])
 
+    def test_missing_candle_before_breakout_invalidates_trade(self):
+        bars = [
+            candle("09:15:00", 100, 101, 99, 100),
+            candle("09:20:00", 100, 102, 99, 101),
+            candle("09:25:00", 101, 102, 100, 101.5),
+            candle("09:35:00", 103, 108, 102, 107),
+            candle("09:40:00", 107, 108, 106, 107),
+        ]
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_INTRADAY_DATA")
+
+    def test_missing_candle_during_holding_period_invalidates_trade(self):
+        bars = [
+            candle("09:15:00", 100, 101, 99, 100),
+            candle("09:20:00", 100, 102, 99, 101),
+            candle("09:25:00", 101, 102, 100, 101.5),
+            candle("09:30:00", 102, 104, 101, 103),
+            candle("09:40:00", 103, 104, 98, 99),
+        ]
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_INTRADAY_DATA")
+
+    def test_session_close_requires_final_regular_session_candle(self):
+        bars = [
+            candle("09:15:00", 100, 101, 99, 100),
+            candle("09:20:00", 100, 102, 99, 101),
+            candle("09:25:00", 101, 102, 100, 101.5),
+            candle("09:30:00", 102, 104, 101, 103),
+            candle("09:35:00", 103, 104, 102, 103.5),
+        ]
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_INTRADAY_DATA")
+
     def test_duplicate_candle_timestamps_are_rejected(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         bars.append(dict(bars[-1]))
@@ -117,6 +153,7 @@ class OrbBacktestTests(unittest.TestCase):
             candle("09:15:00", 100, 101, 99, 100, "BBB"),
             candle("09:20:00", 100, 102, 99, 101, "BBB"),
             candle("09:25:00", 101, 102, 100, 101.5, "BBB"),
+            candle("09:30:00", 101.5, 102, 101, 101.5, "BBB"),
             candle("09:35:00", 101, 102, 100, 101, "BBB"),
             candle("09:40:00", 102, 104, 101, 103, "BBB"),
             candle("09:45:00", 103, 104, 98, 99, "BBB"),
