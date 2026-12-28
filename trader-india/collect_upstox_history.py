@@ -91,9 +91,13 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                         raise upstox.UpstoxDataError("Invalid OHLCV values for %s" % row["symbol"])
                     item["timestamp"] = stamp.isoformat()
                     identity = (row["exchange"], row["symbol"], stamp.isoformat())
-                    if identity not in seen:
-                        seen.add(identity)
-                        candles.append(item)
+                    if identity in seen:
+                        raise upstox.UpstoxDataError(
+                            "Duplicate candle timestamp for %s at %s" %
+                            (row["symbol"], stamp.isoformat())
+                        )
+                    seen.add(identity)
+                    candles.append(item)
             except (upstox.UpstoxDataError, KeyError, TypeError, ValueError, OverflowError) as exc:
                 errors.append({"exchange": row["exchange"], "symbol": row["symbol"],
                                "from": chunk_start.isoformat(), "to": chunk_end.isoformat(),
