@@ -4,3 +4,5 @@
 trader-india/india_config.json
 trader-india/paper_ledger.json
 *.local.json
+trader-india/alert_state.json
+monitor-report.json
