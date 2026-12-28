@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Evaluate recorded ORB signals against subsequent completed candles; research only."""
+import argparse
+import datetime
+import json
+import math
+import pathlib
+import sys
+
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+class OutcomeError(ValueError):
+    pass
+
+
+def _stamp(value, label):
+    try:
+        stamp = datetime.datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        raise OutcomeError("%s must be an ISO timestamp" % label)
+    if stamp.tzinfo is None:
+        raise OutcomeError("%s must include a timezone" % label)
+    return stamp.astimezone(IST)
+
+
+def _number(value, label, positive=False):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise OutcomeError("%s must be numeric" % label)
+    if not math.isfinite(number) or (number <= 0 if positive else False):
+        raise OutcomeError("%s must be %sfinite%s" % (
+            label, "positive and " if positive else "", " and positive" if positive else ""))
+    return number
+
+
+def _floor_tick(value, tick):
+    return round(math.floor((value + 1e-12) / tick) * tick, 10)
+
+
+def _ceil_tick(value, tick):
+    return round(math.ceil((value - 1e-12) / tick) * tick, 10)
+
+
+def _load_json(path, label):
+    try:
+        return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise OutcomeError("Cannot read %s: %s" % (label, exc))
+
+
+def load_candles(path):
+    payload = _load_json(path, "candle dataset")
+    rows = payload.get("candles") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        raise OutcomeError("Candle dataset must be a JSON array or an object with a candles array")
+    parsed = []
+    for index, raw in enumerate(rows):
+        if not isinstance(raw, dict):
+            raise OutcomeError("Candle %s must be an object" % index)
+        stamp = _stamp(raw.get("timestamp"), "Candle timestamp")
+        exchange = str(raw.get("exchange") or "").upper()
+        symbol = str(raw.get("symbol") or "").upper()
+        if exchange not in ("NSE", "BSE") or not symbol:
+            raise OutcomeError("Every candle requires NSE/BSE exchange and symbol")
+        try:
+            o, h, low, close = [float(raw[key]) for key in ("open", "high", "low", "close")]
+            volume = int(raw.get("volume", 0))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise OutcomeError("Candle %s requires numeric OHLCV values" % index)
+        if (not all(math.isfinite(x) and x > 0 for x in (o, h, low, close))
+                or h < max(o, low, close) or low > min(o, h, close) or volume < 0):
+            raise OutcomeError("Candle %s has invalid OHLCV values" % index)
+        parsed.append({"timestamp": stamp, "exchange": exchange, "symbol": symbol,
+                       "open": o, "high": h, "low": low, "close": close})
+    return parsed
+
+
+def load_journal(path):
+    try:
+        lines = pathlib.Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise OutcomeError("Cannot read signal journal: %s" % exc)
+    records = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except ValueError as exc:
+            raise OutcomeError("Invalid journal JSON on line %s: %s" % (number, exc))
+        if not isinstance(item, dict):
+            raise OutcomeError("Journal line %s must be an object" % number)
+        records.append(item)
+    return records
+
+
+def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0):
+    status = str(signal.get("signal_status") or "").upper()
+    base = {"dedupe_key": signal.get("dedupe_key"), "exchange": signal.get("exchange"),
+            "symbol": signal.get("symbol"), "signal_status": status,
+            "signal_candle_timestamp": signal.get("candle_timestamp")}
+    if status != "TRIGGERED":
+        return dict(base, outcome_status="NOT_TRIGGERED")
+    exchange, symbol = str(signal.get("exchange") or "").upper(), str(signal.get("symbol") or "").upper()
+    signal_time = _stamp(signal.get("candle_timestamp"), "Signal candle timestamp")
+    trigger = signal.get("trigger") or {}
+    if not isinstance(trigger, dict):
+        raise OutcomeError("Triggered signal requires a trigger object")
+    entry_close = _number(trigger.get("close"), "Trigger close", positive=True)
+    range_low = _number(signal.get("opening_range_low"), "Opening range low", positive=True)
+    tick = tick_sizes.get("%s:%s" % (exchange, symbol), tick_sizes.get(symbol))
+    if tick is None:
+        return dict(base, outcome_status="CONFIG_REQUIRED", reason="MISSING_VERIFIED_TICK_SIZE")
+    tick = _number(tick, "Tick size", positive=True)
+    entry = _ceil_tick(entry_close, tick)
+    stop = _floor_tick(range_low, tick)
+    if stop <= 0 or entry <= stop:
+        return dict(base, outcome_status="INVALID_LEVELS", entry=entry, stop_loss=stop)
+    target = _ceil_tick(entry + risk_reward * (entry - stop), tick)
+    day = signal_time.date()
+    later = sorted((bar for bar in candles
+                    if bar["exchange"] == exchange and bar["symbol"] == symbol
+                    and bar["timestamp"].date() == day and bar["timestamp"] > signal_time
+                    and datetime.time(9, 15) <= bar["timestamp"].time() < datetime.time(15, 30)),
+                   key=lambda bar: bar["timestamp"])
+    if not later:
+        return dict(base, outcome_status="NO_POST_SIGNAL_CANDLES", entry=entry,
+                    stop_loss=stop, target=target)
+    max_high = max(bar["high"] for bar in later)
+    min_low = min(bar["low"] for bar in later)
+    exit_bar = later[-1]
+    exit_price, exit_reason, ambiguous = exit_bar["close"], "SESSION_CLOSE", False
+    for bar in later:
+        hit_stop, hit_target = bar["low"] <= stop, bar["high"] >= target
+        if hit_stop or hit_target:
+            exit_bar = bar
+            if hit_stop:
+                exit_price, exit_reason, ambiguous = stop, "STOP", hit_target
+            else:
+                exit_price, exit_reason = target, "TARGET"
+            break
+    risk_per_share = entry - stop
+    return dict(base, outcome_status="EVALUATED", entry_assumption="TRIGGER_CANDLE_CLOSE",
+                entry=entry, stop_loss=stop, target=target, exit=round(exit_price, 4),
+                exit_reason=exit_reason, exit_timestamp=exit_bar["timestamp"].isoformat(),
+                same_candle_stop_target_ambiguous=ambiguous,
+                max_favourable_excursion_per_share=round(max(0.0, max_high - entry), 4),
+                max_adverse_excursion_per_share=round(max(0.0, entry - min_low), 4),
+                realised_price_move_per_share=round(exit_price - entry, 4),
+                realised_r=round((exit_price - entry) / risk_per_share, 4),
+                candles_after_signal=len(later),
+                ambiguity_policy="STOP_FIRST")
+
+
+def evaluate_journal(journal, candles, tick_sizes, risk_reward=2.0):
+    outcomes = [evaluate_signal(item, candles, tick_sizes, risk_reward) for item in journal]
+    counts = {}
+    for item in outcomes:
+        key = item["outcome_status"]
+        counts[key] = counts.get(key, 0) + 1
+    evaluated = [item for item in outcomes if item["outcome_status"] == "EVALUATED"]
+    return {"strategy": "ORB", "research_only": True, "live_trading_enabled": False,
+            "entry_assumption": "Trigger candle close rounded up to verified tick",
+            "exit_policy": "First subsequent completed candle touching stop or target; stop first if both touched; otherwise final session candle close",
+            "risk_reward": risk_reward, "summary": counts, "evaluated_count": len(evaluated),
+            "outcomes": outcomes,
+            "warning": "Hypothetical candle-based outcomes, not executable fills. No fees, slippage, liquidity or intrabar path are inferred."}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Evaluate saved ORB signals using subsequent candles")
+    parser.add_argument("--journal", default="trader-india/signal_journal.jsonl")
+    parser.add_argument("--candles", required=True, help="JSON array of completed OHLCV candles")
+    parser.add_argument("--config", default="trader-india/india_config.json")
+    parser.add_argument("--risk-reward", type=float, default=2.0)
+    parser.add_argument("--out", default="reports/orb-signal-outcomes.json")
+    args = parser.parse_args(argv)
+    try:
+        if not math.isfinite(args.risk_reward) or args.risk_reward <= 0:
+            raise OutcomeError("risk-reward must be positive and finite")
+        config = _load_json(args.config, "config")
+        if config.get("paper") is not True or config.get("live_trading_enabled") is not False:
+            raise OutcomeError("Outcome evaluation requires paper=true and live_trading_enabled=false")
+        tick_sizes = config.get("instrument_tick_sizes", {})
+        if not isinstance(tick_sizes, dict):
+            raise OutcomeError("instrument_tick_sizes must be an object")
+        result = evaluate_journal(load_journal(args.journal), load_candles(args.candles),
+                                  tick_sizes, args.risk_reward)
+        target = pathlib.Path(args.out)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        print(json.dumps({"out": str(target), "summary": result["summary"]}, indent=2))
+        return 0
+    except (OSError, ValueError, OutcomeError) as exc:
+        print("evaluate_signal_outcomes.py: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
