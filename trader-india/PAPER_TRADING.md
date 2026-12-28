@@ -99,7 +99,9 @@ also be kept private if it contains account-specific research.
 
 Use a private JSON candle dataset containing completed OHLCV bars with
 `timestamp`, `exchange`, `symbol`, `open`, `high`, `low`, `close`
-and optional `volume` fields. Each timestamp must include its timezone.
+and optional `volume` fields. Each timestamp must include its timezone. Duplicate
+timestamps for the same exchange and symbol are rejected rather than silently
+choosing one candle for outcome evaluation.
 The evaluator reads the signal JSONL journal and subsequent candles only:
 
     python trader-india/evaluate_signal_outcomes.py --journal trader-india/signal_journal.jsonl --candles data/nifty50-5m.json --config trader-india/india_config.json --out reports/orb-signal-outcomes.json
