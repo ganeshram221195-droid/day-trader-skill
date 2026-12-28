@@ -172,6 +172,9 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertFalse(report["data_quality"]["corporate_actions_modeled"])
         self.assertTrue(report["data_quality"]["survivorship_bias_possible"])
         self.assertFalse(report["data_quality"]["historical_universe_membership_reconstructed"])
+        self.assertFalse(report["data_quality"]["special_or_shortened_sessions_modeled"])
+        self.assertFalse(report["data_quality"]["exchange_holiday_calendar_verified"])
+        self.assertEqual(report["data_quality"]["zero_volume_candle_policy"], "ACCEPTED_UNVERIFIED")
 
     def test_cost_sensitivity_replays_same_bars_with_higher_costs(self):
         rows = [{"exchange": "NSE", "symbol": "AAA", "tick_size": 0.05}]
