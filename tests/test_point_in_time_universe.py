@@ -1,0 +1,94 @@
+import datetime
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "point_in_time_universe", ROOT / "trader-india" / "point_in_time_universe.py"
+)
+universe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(universe)
+
+
+class PointInTimeUniverseTests(unittest.TestCase):
+    def document(self):
+        return {
+            "schema_version": 1, "universe_name": "NIFTY 50",
+            "exchange": "NSE", "coverage_from": "2024-01-01",
+            "coverage_to": "2025-12-31", "coverage_verified": True,
+            "coverage_source": "https://www.niftyindices.com/reports/historical-data",
+            "memberships": [{
+                "exchange": "NSE", "symbol": "AAA", "isin": "INE001A01018",
+                "instrument_key": "NSE_EQ|INE001A01018",
+                "instrument_key_verified": True, "effective_from": "2024-01-01",
+                "effective_to": "2025-12-31", "verified": True,
+                "source": "https://www.niftyindices.com/reports/historical-data",
+            }]
+        }
+
+    def test_validates_and_returns_period_members(self):
+        loaded = universe.validate_universe(
+            self.document(), start_date=datetime.date(2024, 2, 1),
+            end_date=datetime.date(2025, 2, 1))
+        rows = universe.rows_for_period(
+            loaded, datetime.date(2024, 2, 1), datetime.date(2025, 2, 1))
+        self.assertEqual(rows[0]["symbol"], "AAA")
+        self.assertTrue(rows[0]["membership_verified"])
+
+    def test_rejects_unverified_coverage_and_membership(self):
+        doc = self.document()
+        doc["coverage_verified"] = False
+        with self.assertRaisesRegex(universe.UniverseError, "coverage must be explicitly verified"):
+            universe.validate_universe(doc)
+        doc = self.document()
+        doc["memberships"][0]["verified"] = False
+        with self.assertRaisesRegex(universe.UniverseError, "membership must be verified"):
+            universe.validate_universe(doc)
+
+    def test_rejects_incomplete_requested_coverage(self):
+        with self.assertRaisesRegex(universe.UniverseError, "does not cover requested end date"):
+            universe.validate_universe(
+                self.document(), start_date=datetime.date(2024, 1, 1),
+                end_date=datetime.date(2026, 1, 1))
+
+    def test_rejects_overlapping_symbol_identity(self):
+        doc = self.document()
+        second = dict(doc["memberships"][0])
+        second.update({"isin": "INE002A01018", "instrument_key": "NSE_EQ|INE002A01018",
+                       "effective_from": "2025-01-01", "effective_to": "2025-12-31"})
+        doc["memberships"].append(second)
+        with self.assertRaisesRegex(universe.UniverseError, "Overlapping symbol identity"):
+            universe.validate_universe(doc)
+
+    def test_rejects_overlapping_same_isin_intervals(self):
+        doc = self.document()
+        second = dict(doc["memberships"][0])
+        second.update({"effective_from": "2025-01-01", "effective_to": "2025-12-31"})
+        doc["memberships"].append(second)
+        with self.assertRaisesRegex(universe.UniverseError, "Overlapping membership intervals"):
+            universe.validate_universe(doc)
+
+    def test_filters_candles_to_effective_membership_dates(self):
+        doc = self.document()
+        doc["memberships"][0]["effective_from"] = "2025-01-01"
+        loaded = universe.validate_universe(doc)
+        bars = [
+            {"timestamp": "2024-12-31T09:15:00+05:30", "symbol": "AAA"},
+            {"timestamp": "2025-01-01T09:15:00+05:30", "symbol": "AAA"},
+            {"timestamp": "2025-12-31T09:15:00+05:30", "symbol": "AAA"},
+            {"timestamp": "2026-01-01T09:15:00+05:30", "symbol": "AAA"},
+        ]
+        filtered = universe.filter_bars_to_membership(bars, loaded)
+        self.assertEqual([bar["timestamp"][:10] for bar in filtered],
+                         ["2025-01-01", "2025-12-31"])
+
+    def test_rejects_bad_exchange_instrument_key(self):
+        doc = self.document()
+        doc["memberships"][0]["instrument_key"] = "BSE_EQ|INE001A01018"
+        with self.assertRaisesRegex(universe.UniverseError, "wrong exchange prefix"):
+            universe.validate_universe(doc)
+
+
+if __name__ == "__main__":
+    unittest.main()
