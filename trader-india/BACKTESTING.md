@@ -251,3 +251,29 @@ corporate-action adjustment, source authenticity, or the absence of
 survivorship bias. Resolve identity mismatches and obtain independently
 verified historical prices before backtesting. This tool is local JSON-only;
 it makes no broker/API requests and does not place orders.
+
+
+## Provider-neutral historical price CSV import
+
+Use `trader-india/import_historical_prices.py` to normalize a vendor export
+without tying the project to a single provider:
+
+```bash
+python3 trader-india/import_historical_prices.py \
+  --input vendor-export.csv \
+  --provider "Vendor Name" \
+  --interval 5 \
+  --adjustment-status UNKNOWN \
+  --rights-status UNKNOWN \
+  --source-url https://vendor.example/product \
+  --out trader-india/historical-prices.json
+```
+
+Required fields are timestamp, exchange, symbol, ISIN, OHLC and volume;
+instrument key is optional. Timestamps need explicit timezone offsets. The
+importer rejects duplicate candles, invalid OHLC, invalid volumes, malformed
+identities, and symbol-to-multiple-ISIN ambiguity in one file. It records the
+input file SHA-256 and source metadata. It does not fetch, repair, adjust,
+authenticate, or certify data. Keep adjustment and rights status UNKNOWN
+until independently verified. See UPSTOX_DATA.md for field aliases, metadata
+semantics, and the follow-up audit commands.
