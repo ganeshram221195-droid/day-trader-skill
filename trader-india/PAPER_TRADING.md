@@ -63,3 +63,29 @@ crossed both levels, so candle data cannot establish which was reached first.
 The monitor does not close ledger trades and does not place, modify, or cancel
 orders. Verify the live quote and decide/manage any exit manually. It requires
 `UPSTOX_ANALYTICS_TOKEN` in the environment and a generated verified registry.
+
+## Optional Telegram alerts
+
+The monitor prints JSON only. To receive a Telegram message for stop/target
+alerts, first create a Telegram bot with BotFather, start a private chat with
+that bot, and obtain the chat ID. Keep both values private and set them only
+in your local environment:
+
+    export TELEGRAM_BOT_TOKEN="your_bot_token"
+    export TELEGRAM_CHAT_ID="your_chat_id"
+
+Run the monitor and save its report, then dispatch notifications:
+
+    python trader-india/monitor_trades.py --interval 1 --out monitor-report.json
+    python trader-india/alerts.py --report monitor-report.json
+
+The dispatcher sends only actionable stop/target/ambiguous alerts, not
+`IN_RANGE` updates. It deduplicates by trade ID, status and candle timestamp,
+so a new candle can produce a fresh alert. Confirmed deliveries are recorded
+in the local `trader-india/alert_state.json` file. A failed delivery is not
+marked as sent, allowing a retry. Keep this state file private and backed up.
+
+Telegram is an optional third-party delivery channel: message contents include
+symbol, trade ID, stop, target and candle range. Do not enable it if you do not
+want those details sent to Telegram. Notifications are informational only;
+verify the live quote and make any trade decision manually. No orders are sent.
