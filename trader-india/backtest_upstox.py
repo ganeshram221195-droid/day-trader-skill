@@ -208,6 +208,8 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
                 "coverage_from": validated_universe["coverage_from"].isoformat(),
                 "coverage_to": validated_universe["coverage_to"].isoformat(),
                 "membership_source": validated_universe["coverage_source"],
+                "coverage_method": validated_universe.get("coverage_method"),
+                "source_manifest": validated_universe.get("source_manifest"),
                 "historical_membership_reconstructed": True,
                 "survivorship_bias_possible": True,
                 "index_reconstitution_bias_possible": False,
@@ -358,7 +360,7 @@ def main(argv=None):
                 point_rows = point_in_time_universe.rows_for_period(validated, start, end)
                 identities_by_symbol = {}
                 for member in point_rows:
-                    identities_by_symbol.setdefault(member["symbol"], set()).add(member["instrument_key"])
+                    identities_by_symbol.setdefault(member["symbol"], set()).add((member["isin"], member["instrument_key"]))
                 changed_identity = [symbol for symbol, keys in identities_by_symbol.items() if len(keys) > 1]
                 if changed_identity:
                     raise upstox.UpstoxDataError(
