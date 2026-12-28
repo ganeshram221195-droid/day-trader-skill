@@ -43,11 +43,28 @@ The stop-first rule is a conservative approximation when both levels trade
 inside one candle; the actual sequence is unknowable from OHLC data.
 
 Use verified per-instrument rupee tick sizes. Do not pass Upstox native tick
-size values until their unit convention is independently verified. Current
-cost and slippage values in the example config are provisional assumptions,
-not broker quotes. Split historical data chronologically into development and
-untouched out-of-sample periods; do not tune parameters on the test period.
-Review paper-trading results before considering any real-money use.
+size values until their unit convention is independently verified. Cost and
+slippage values in the example config are conservative research assumptions,
+not a live fee engine or a substitute for the broker contract note.
+
+The example config uses a ₹65 fixed round-trip cost buffer plus ₹0.05 per
+share per side for slippage. The buffer is calibrated against a single-order
+NSE equity intraday round trip with ₹25,000 buy and sell turnover using the
+Upstox published schedule available on 28 December 2026: brokerage up to
+₹20 per executed order (or 0.1% of order value, whichever is lower), STT
+0.025% on sell turnover, NSE transaction charges 0.00307% on both sides,
+SEBI turnover fees of ₹10/crore, stamp duty 0.003% on buy turnover and GST
+18% on brokerage, exchange transaction and SEBI charges. This gives an
+illustrative statutory-and-brokerage total of about ₹56.07 before slippage;
+₹65 is a rounded buffer above that amount. Partial fills, multiple executed
+orders, fee changes, and individual contract-note rounding can change the
+actual total. Verify current charges in the Upstox calculator and contract
+note before relying on the estimate:
+https://upstox.com/brokerage-charges/
+
+Split historical data chronologically into development and untouched
+out-of-sample periods; do not tune parameters on the test period. Review
+paper-trading results before considering any real-money use.
 
 ## Upstox historical-data runner
 
