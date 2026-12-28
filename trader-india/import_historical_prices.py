@@ -142,11 +142,15 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
             if duplicate_key in seen:
                 raise PriceImportError("Duplicate candle for %s/%s at %s" % duplicate_key)
             seen.add(duplicate_key)
+            numeric_prices = {name: float(number) for name, number in prices.items()}
+            if any(not math.isfinite(number) or number <= 0 for number in numeric_prices.values()):
+                raise PriceImportError("Row %d OHLC values exceed supported finite numeric range" % row_number)
             candle = {
                 "timestamp": stamp.isoformat(), "exchange": exchange,
                 "symbol": symbol, "isin": isin,
-                "open": float(o), "high": float(h), "low": float(low),
-                "close": float(close), "volume": int(volume_decimal),
+                "open": numeric_prices["open"], "high": numeric_prices["high"],
+                "low": numeric_prices["low"], "close": numeric_prices["close"],
+                "volume": int(volume_decimal),
             }
             if instrument_key:
                 candle["instrument_key"] = instrument_key
