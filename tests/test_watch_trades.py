@@ -78,6 +78,7 @@ class WatchTradesTests(unittest.TestCase):
             watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
 
     def test_missing_paper_flags_are_rejected(self):
+        self.config.write_text(json.dumps({"exchange_selection": "NSE", "nse_holidays": []}))
         now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
         with self.assertRaises(watch.WatchError):
             watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
