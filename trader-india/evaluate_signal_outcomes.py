@@ -120,11 +120,18 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0):
         return dict(base, outcome_status="INVALID_LEVELS", entry=entry, stop_loss=stop)
     target = _ceil_tick(entry + risk_reward * (entry - stop), tick)
     day = signal_time.date()
-    later = sorted((bar for bar in candles
-                    if bar["exchange"] == exchange and bar["symbol"] == symbol
-                    and bar["timestamp"].date() == day and bar["timestamp"] > signal_time
-                    and datetime.time(9, 15) <= bar["timestamp"].time() < datetime.time(15, 30)),
-                   key=lambda bar: bar["timestamp"])
+    later = []
+    for raw_bar in candles:
+        bar_time = raw_bar.get("timestamp")
+        if not isinstance(bar_time, datetime.datetime):
+            bar_time = _stamp(bar_time, "Candle timestamp")
+        if (str(raw_bar.get("exchange") or "").upper() != exchange
+                or str(raw_bar.get("symbol") or "").upper() != symbol
+                or bar_time.date() != day or bar_time <= signal_time
+                or not (datetime.time(9, 15) <= bar_time.time() < datetime.time(15, 30))):
+            continue
+        later.append(dict(raw_bar, timestamp=bar_time))
+    later.sort(key=lambda bar: bar["timestamp"])
     if not later:
         return dict(base, outcome_status="NO_POST_SIGNAL_CANDLES", entry=entry,
                     stop_loss=stop, target=target)
