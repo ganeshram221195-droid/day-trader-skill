@@ -130,7 +130,7 @@ def load_monthly_snapshots(directory):
 
 def load_change_events(path):
     rows, fields = _read_csv(path)
-    required = {"effective_date", "action", "symbol", "isin", "source_url", "verified", "evidence_file"}
+    required = {"index_name", "effective_date", "action", "symbol", "isin", "source_url", "verified", "evidence_file"}
     normalized_fields = {x.lower().replace(" ", "_") for x in fields}
     if not required.issubset(normalized_fields):
         raise ArchiveBuildError("Changes CSV requires Effective_Date, Action, Symbol, ISIN, Source_URL, Verified")
@@ -138,6 +138,9 @@ def load_change_events(path):
     seen = set()
     for number, row in enumerate(rows, 2):
         lowered = {str(k).strip().lower().replace(" ", "_"): v for k, v in row.items() if k}
+        index_name = " ".join(str(lowered.get("index_name") or "").strip().upper().split())
+        if not index_name:
+            raise ArchiveBuildError("changes row %d requires Index_Name" % number)
         day = _iso_date(lowered.get("effective_date"), "changes row %d Effective_Date" % number)
         action = str(lowered.get("action") or "").strip().upper()
         symbol = str(lowered.get("symbol") or "").strip().upper()
@@ -162,7 +165,7 @@ def load_change_events(path):
             raise ArchiveBuildError("Duplicate change event at row %d" % number)
         seen.add(event_id)
         events.append({
-            "effective_date": day, "action": action, "symbol": symbol,
+            "index_name": index_name, "effective_date": day, "action": action, "symbol": symbol,
             "old_symbol": old_symbol, "isin": isin, "source": source,
             "source_file": str(pathlib.Path(path).name), "source_row": number,
             "evidence_file": evidence_name, "evidence_sha256": _sha256(evidence_path),
@@ -180,6 +183,14 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
                 raise ArchiveBuildError("Snapshot %s has %d members; expected exactly %d" %
                                         (snap["date"], len(snap["members"]), expected_members))
     events = load_change_events(changes_csv)
+    expected_index = " ".join(str(universe_name).strip().upper().split())
+    wrong_index_events = [event for event in events if event["index_name"] != expected_index]
+    if wrong_index_events:
+        names = sorted({event["index_name"] for event in wrong_index_events})
+        raise ArchiveBuildError(
+            "Change event Index_Name must match universe_name %r; found %s" %
+            (universe_name, ", ".join(names))
+        )
     start, end = snapshots[0]["date"], snapshots[-1]["date"]
     if any(event["effective_date"] <= start or event["effective_date"] > end for event in events):
         raise ArchiveBuildError("Change events must fall after first snapshot date and on/before final snapshot date")
