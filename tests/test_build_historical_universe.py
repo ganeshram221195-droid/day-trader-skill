@@ -73,6 +73,25 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.assertEqual(len(archive["change_events"]), 2)
         self.assertTrue(archive["coverage_verified"])
 
+    def test_enforces_default_nifty50_member_count(self):
+        self.write_snapshot("2025-01", [A, B])
+        self.write_events([])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "expected exactly 50"):
+            builder.build_archive(self.snapshots, self.changes)
+
+    def test_same_day_remove_precedes_add_for_reused_symbol(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [("AAA", B[1])])
+        self.write_events([
+            ("2025-02-10", "ADD", "AAA", "", B[1]),
+            ("2025-02-10", "REMOVE", "AAA", "", A[1]),
+        ])
+        archive = self.build()
+        old = next(row for row in archive["memberships"] if row["isin"] == A[1])
+        new = next(row for row in archive["memberships"] if row["isin"] == B[1])
+        self.assertEqual(old["effective_to"], "2025-02-09")
+        self.assertEqual(new["effective_from"], "2025-02-10")
+
     def test_rejects_missing_effective_dated_event(self):
         self.write_snapshot("2025-01", [A, B])
         self.write_snapshot("2025-02", [A, C])
