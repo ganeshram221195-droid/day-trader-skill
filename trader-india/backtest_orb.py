@@ -168,6 +168,15 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         day = stamp.date()
         if stamp.time() < datetime.time(9, 15) or stamp.time() >= datetime.time(15, 30):
             continue
+        session_open = datetime.datetime.combine(day, datetime.time(9, 15), IST)
+        offset_seconds = (stamp - session_open).total_seconds()
+        interval_seconds = interval_minutes * 60
+        if (stamp.second != 0 or stamp.microsecond != 0
+                or offset_seconds % interval_seconds != 0):
+            raise BacktestError(
+                "Candle timestamp is not aligned to the configured %d-minute session grid: %s"
+                % (interval_minutes, stamp.isoformat())
+            )
         item = dict(raw)
         item["_stamp"] = stamp
         grouped[(exchange, symbol, day)].append(item)
@@ -186,6 +195,10 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         if tick is None:
             raise BacktestError("Missing verified tick size for %s:%s" % (exchange, symbol))
         session.sort(key=lambda x: x["_stamp"])
+        stamps = [item["_stamp"] for item in session]
+        if len(stamps) != len(set(stamps)):
+            raise BacktestError("Duplicate candle timestamp for %s:%s on %s"
+                                % (exchange, symbol, day.isoformat()))
         start = datetime.datetime.combine(day, datetime.time(9, 15), IST)
         range_end = start + datetime.timedelta(minutes=opening_range_minutes)
         delta = datetime.timedelta(minutes=interval_minutes)
