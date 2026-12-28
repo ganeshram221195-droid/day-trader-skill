@@ -298,3 +298,17 @@ provide a direct binary-file upload action in this workflow. Do not claim the
 PDF is repository-held until it is actually committed and its hash is
 recomputed from the committed bytes. Security identity cross-checks and
 reconciliation against monthly constituent snapshots remain pending.
+
+
+## Independent monthly constituent cross-checks: February–March 2025
+
+SEBI monthly bulletin PDFs expose component-stock tables attributed to NSE:
+- February 2025: SEBI March 2025 Bulletin, Table 25, "Component Stocks: Nifty 50 Index".
+  https://www.sebi.gov.in/sebi_data/commondocs/mar-2025/SEBI_Bulletin_Annexure_Tables_p.pdf
+- March 2025: SEBI April 2025 Bulletin, Table 23, "Component Stocks: Nifty 50 Index".
+  https://www.sebi.gov.in/sebi_data/commondocs/apr-2025/Annexure%20Tables_April_2025_p.pdf
+
+The web-rendered tables show 50 entries each. February includes BPCL and Britannia; March includes Jio Financial Services and Eternal (formerly Zomato), consistent with the NSE release's NIFTY 50 replacements effective 28 March 2025. These are independent cross-check records, not substitutes for obtaining and hashing the original monthly NSE archive files. Source URLs and acquisition status are tracked in
+`historical-universe/evidence/sebi-crosscheck-source-register.csv`.
+
+The original SEBI PDFs have not yet been downloaded into repository evidence storage and no SHA-256 is claimed for them. Do not promote these records to accepted primary monthly snapshots until original bytes are downloaded, hashed, reviewed, and reconciled against the NSE monthly archive and effective-date notices.
