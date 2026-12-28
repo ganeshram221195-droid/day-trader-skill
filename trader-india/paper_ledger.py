@@ -27,6 +27,16 @@ def load_ledger(path):
         raise PaperLedgerError("Cannot read paper ledger: %s" % exc)
     if not isinstance(data, dict) or not isinstance(data.get("trades"), list):
         raise PaperLedgerError("Paper ledger must contain a trades array")
+    seen_ids = set()
+    for index, trade in enumerate(data["trades"]):
+        if not isinstance(trade, dict):
+            raise PaperLedgerError("Paper ledger trade %d must be an object" % index)
+        trade_id = trade.get("trade_id")
+        if not isinstance(trade_id, str) or not trade_id.strip():
+            raise PaperLedgerError("Paper ledger trade %d has no valid trade ID" % index)
+        if trade_id in seen_ids:
+            raise PaperLedgerError("Paper ledger contains duplicate trade ID: %s" % trade_id)
+        seen_ids.add(trade_id)
     return data
 
 
