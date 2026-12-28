@@ -46,7 +46,9 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
     if not isinstance(registry, list):
         raise upstox.UpstoxDataError("Instrument registry must be a JSON array")
     selected, seen = [], set()
-    tick_sizes = config.get("instrument_tick_sizes") or {}
+    tick_sizes = config.get("instrument_tick_sizes", {})
+    if tick_sizes is None:
+        tick_sizes = {}
     if not isinstance(tick_sizes, dict):
         raise upstox.UpstoxDataError("instrument_tick_sizes must be a JSON object")
     exchange_rows = [row for row in registry
