@@ -89,6 +89,19 @@ def _breakdown(trades, field, starting_capital=0.0):
     }
 
 
+def _has_contiguous_bars(bars, start, end, delta):
+    """Require every configured candle timestamp from start through end."""
+    expected = start
+    for bar in bars:
+        stamp = bar["_stamp"]
+        if stamp < start or stamp > end:
+            continue
+        if stamp != expected:
+            return False
+        expected += delta
+    return expected == end + delta
+
+
 def _candidate_sort_key(group_key, session, opening_range_minutes, interval_minutes):
     """Order portfolio candidates by actual signal time, not symbol name."""
     exchange, symbol, day = group_key
@@ -262,6 +275,23 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                 else:
                     exit_price, exit_reason = target, "TARGET"
                 break
+        # A missing candle before the trigger or during the holding period can
+        # hide an earlier breakout/exit. Session-close exits also require the
+        # final regular-session candle rather than silently using stale data.
+        continuity_end = exit_bar["_stamp"]
+        complete_through_exit = _has_contiguous_bars(
+            later, range_end, continuity_end, delta
+        )
+        session_close = datetime.datetime.combine(day, datetime.time(15, 30), IST)
+        final_expected_bar = session_close - delta
+        if (not complete_through_exit
+                or (exit_reason == "SESSION_CLOSE" and continuity_end != final_expected_bar)):
+            skipped.append({
+                "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                "reason": "INCOMPLETE_INTRADAY_DATA",
+                "detail": "MISSING_OR_MISALIGNED_CANDLE_OR_EARLY_SESSION_END",
+            })
+            continue
         gross = (exit_price - entry) * qty
         costs = fixed_cost + 2 * slip * qty
         net = gross - costs
