@@ -30,7 +30,7 @@ class FetchMarketCalendarTests(unittest.TestCase):
                                     tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
             return [{"exchange": "NSE", "start_time": int(start.timestamp() * 1000),
                      "end_time": int(end.timestamp() * 1000)}]
-        result = exporter.build_calendar(rows, timing_fetcher=timings)
+        result = exporter.build_calendar(rows, timing_fetcher=timings, year=2026)
         self.assertIn("2026-12-25", result["exchanges"]["NSE"]["closed_dates"])
         self.assertIn("2026-12-25", result["exchanges"]["BSE"]["closed_dates"])
         special = result["exchanges"]["NSE"]["special_sessions"][0]
@@ -44,7 +44,7 @@ class FetchMarketCalendarTests(unittest.TestCase):
         rows = [{"date": "2026-12-25", "description": "Closed",
                  "holiday_type": "SPECIAL_TIMING",
                  "closed_exchanges": ["NSE"], "open_exchanges": []}]
-        result = exporter.build_calendar(rows)
+        result = exporter.build_calendar(rows, year=2026)
         self.assertEqual(result["exchanges"]["NSE"]["closed_dates"], ["2026-12-25"])
         self.assertEqual(result["exchanges"]["NSE"]["special_sessions"], [])
 
@@ -64,7 +64,7 @@ class FetchMarketCalendarTests(unittest.TestCase):
 
     def test_rejects_malformed_holiday_rows(self):
         with self.assertRaises(exporter.upstox.UpstoxDataError):
-            exporter.build_calendar([{"date": "not-a-date"}])
+            exporter.build_calendar([{"date": "not-a-date"}], year=2026)
 
 
 if __name__ == "__main__":
