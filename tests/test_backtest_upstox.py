@@ -176,6 +176,50 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertFalse(report["data_quality"]["exchange_holiday_calendar_verified"])
         self.assertEqual(report["data_quality"]["zero_volume_candle_policy"], "ACCEPTED_UNVERIFIED")
 
+    def test_split_backtest_uses_verified_calendar_and_marks_metadata(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA",
+                 "instrument_key": "NSE_EQ|INE002A01018", "tick_size": 0.05}]
+        bars = [
+            {"timestamp": "2026-01-05T09:15:00+05:30", "open": 100, "high": 101,
+             "low": 99, "close": 100, "volume": 10, "exchange": "NSE", "symbol": "AAA"}
+        ]
+        calendar_doc = {
+            "schema_version": 1, "year": 2026,
+            "exchanges": {
+                "NSE": {"closed_dates": [], "special_sessions": []},
+                "BSE": {"closed_dates": [], "special_sessions": []},
+            },
+        }
+        calendar = runner.market_calendar.validate_calendar(calendar_doc)
+        with mock.patch.object(runner, "fetch_period", return_value=(bars, [])):
+            report = runner.run_split_backtest(
+                rows, self.config(), datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 10), datetime.date(2026, 1, 5),
+                pause_seconds=0, session_calendar=calendar
+            )
+        self.assertTrue(report["data_quality"]["exchange_holiday_calendar_verified"])
+        self.assertEqual(report["data_quality"]["session_calendar_policy"],
+                         "UPSTOX_CALENDAR_EXCLUSIONS")
+
+    def test_calendar_must_cover_full_backtest_year(self):
+        calendar_doc = {
+            "schema_version": 1, "year": 2025,
+            "exchanges": {
+                "NSE": {"closed_dates": [], "special_sessions": []},
+                "BSE": {"closed_dates": [], "special_sessions": []},
+            },
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            registry = self.write_json(folder, "registry.json", [self.registry_row()])
+            config = self.write_json(folder, "config.json", self.config())
+            calendar = self.write_json(folder, "calendar.json", calendar_doc)
+            with self.assertRaisesRegex(runner.market_calendar.MarketCalendarError,
+                                        "does not cover 2026-01-05"):
+                loaded = runner.market_calendar.validate_calendar(
+                    json.loads(pathlib.Path(calendar).read_text(encoding="utf-8")))
+                runner.market_calendar.exclusion_reason(
+                    loaded, "NSE", datetime.date(2026, 1, 5))
+
     def test_cost_sensitivity_replays_same_bars_with_higher_costs(self):
         rows = [{"exchange": "NSE", "symbol": "AAA", "tick_size": 0.05}]
         bars = [
