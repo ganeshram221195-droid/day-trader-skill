@@ -23,6 +23,9 @@ plan_spec.loader.exec_module(trade_plan)
 ledger_spec = importlib.util.spec_from_file_location("paper_ledger", HERE / "paper_ledger.py")
 paper_ledger = importlib.util.module_from_spec(ledger_spec)
 ledger_spec.loader.exec_module(paper_ledger)
+journal_spec = importlib.util.spec_from_file_location("signal_journal", HERE / "signal_journal.py")
+signal_journal = importlib.util.module_from_spec(journal_spec)
+journal_spec.loader.exec_module(signal_journal)
 
 
 def load_registry_from_rows(rows, exchanges):
@@ -201,6 +204,7 @@ def main(argv=None):
     parser.add_argument("--to-date")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--out")
+    parser.add_argument("--journal", help="Optionally append successful ORB scan observations to a local JSONL journal")
     args = parser.parse_args(argv)
     try:
         exchanges = market.selected_exchanges(args.exchange)
