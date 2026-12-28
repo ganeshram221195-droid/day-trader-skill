@@ -211,7 +211,9 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
             )
         self.assertEqual(report["data_quality"]["universe"]["mode"],
                          "VERIFIED_POINT_IN_TIME_MEMBERSHIP")
-        self.assertFalse(report["data_quality"]["survivorship_bias_possible"])
+        self.assertTrue(report["data_quality"]["survivorship_bias_possible"])
+        self.assertFalse(report["data_quality"]["universe"]["index_reconstitution_bias_possible"])
+        self.assertTrue(report["data_quality"]["universe"]["price_history_survivorship_bias_possible"])
         self.assertTrue(report["data_quality"]["historical_universe_membership_reconstructed"])
 
     def test_corporate_action_adjustment_is_opt_in_and_reported(self):
