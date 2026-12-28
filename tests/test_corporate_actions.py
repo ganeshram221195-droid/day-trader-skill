@@ -97,6 +97,37 @@ class CorporateActionTests(unittest.TestCase):
                 "UNADJUSTED_VERIFIED"
             )
 
+    def test_action_matches_same_isin_across_verified_ticker_rename(self):
+        bar = candle("2026-05-29", symbol="OLD")
+        adjusted, metadata = ca.apply_split_bonus_adjustments(
+            [bar], {"schema_version": 1, "events": [action(symbol="NEW")]},
+            "UNADJUSTED_VERIFIED"
+        )
+        self.assertEqual(adjusted[0]["open"], 50.0)
+        self.assertEqual(adjusted[0]["corporate_action_adjustments"],
+                         ["NSE:AAA:BONUS:2026-06-01"])
+        self.assertEqual(metadata["adjusted_candle_count"], 1)
+
+    def test_ex_date_is_interpreted_in_ist(self):
+        # 2026-05-31 20:00 UTC is already 2026-06-01 in India.
+        bar = candle("2026-05-31")
+        bar["timestamp"] = "2026-05-31T20:00:00+00:00"
+        adjusted, metadata = ca.apply_split_bonus_adjustments(
+            [bar], {"schema_version": 1, "events": [action()]},
+            "UNADJUSTED_VERIFIED"
+        )
+        self.assertEqual(adjusted[0]["open"], 100.0)
+        self.assertEqual(metadata["adjusted_candle_count"], 0)
+
+    def test_naive_candle_timestamp_is_rejected(self):
+        bar = candle("2026-05-29")
+        bar["timestamp"] = "2026-05-29T09:15:00"
+        with self.assertRaisesRegex(ca.CorporateActionError, "timezone-aware"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
     def test_action_does_not_cross_symbol_or_exchange(self):
         adjusted, metadata = ca.apply_split_bonus_adjustments(
             [candle("2026-05-29", symbol="BBB")],
