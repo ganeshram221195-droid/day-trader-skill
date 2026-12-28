@@ -310,3 +310,39 @@ A successful identity gate is not backtest approval: it explicitly keeps
 possible. Run the intraday gap auditor and price coverage audit as separate
 checks. A complete authoritative session calendar and independently verified
 corporate-action/source treatment are still required.
+
+
+## Offline backtest from imported vendor prices
+
+After importing, validating identity against the point-in-time archive, and
+running the data-quality audits, an offline ORB replay can be run without
+broker credentials or network access:
+
+```bash
+python3 trader-india/backtest_imported_prices.py \
+  --dataset trader-india/validated-historical-prices.json \
+  --universe trader-india/historical-universe/nifty50-membership.json \
+  --config trader-india/india_config.json \
+  --calendar trader-india/market-calendar-2026.json \
+  --from-date 2026-01-01 --to-date 2026-12-28 \
+  --split-date 2026-06-30 \
+  --out reports/imported-price-orb.json
+```
+
+The runner currently accepts only 5-minute data and a single-year verified
+exchange calendar. It revalidates every candle against the point-in-time
+archive, checks the archive covers the full requested period, requires
+verified rupee tick sizes for every observed symbol, and enforces the project
+ceilings (₹25,000 capital/exposure, ₹250 per-trade risk, ₹500 daily loss).
+Unknown price-adjustment status is rejected. Provider-adjusted prices require
+operator-verified adjustment metadata; verified unadjusted prices require the
+existing split/bonus adjustment path and event file. Dividend adjustment is
+not supported.
+
+The output contains development and out-of-sample simulations plus cost
+sensitivity at baseline, 1.5x and 2x assumptions. This is an exploratory
+offline simulation, not a live trading facility or profitability claim. Even
+when identity and calendar checks pass, the report explicitly retains
+`price_history_completeness_verified=false` and
+`survivorship_bias_possible=true`. Run the historical price coverage and
+intraday gap audits separately; neither can be replaced by this runner.
