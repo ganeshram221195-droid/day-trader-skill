@@ -119,7 +119,11 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
                     "candle_instrument_key": candle_key, "reasons": reasons,
                 })
             continue
-        if not candle_isin and not candle_key:
+        identity_verified = (
+            candle_isin == member["isin"]
+            or bool(candle_key and member["instrument_key"] and candle_key == member["instrument_key"])
+        )
+        if not identity_verified:
             member["identity_unverified_candle_count"] += 1
         member["candle_count"] += 1
         member["observed_dates"].add(day.isoformat())
@@ -176,7 +180,9 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         "candles_without_isin_or_instrument_key": unverified_identity,
         "price_history_completeness_verified": False,
         "price_history_survivorship_bias_possible": True,
-        "safe_to_use_for_point_in_time_backtest": safe,
+        "identity_and_presence_checks_passed": safe,
+        "safe_to_use_for_point_in_time_backtest": False,
+        "backtest_readiness_note": "Always false: this audit does not establish complete trading-session coverage, interval continuity, corporate-action treatment, or price-source authenticity.",
         "members": rows,
         "no_candle_members": no_candles,
         "missing_key_members": missing_keys,
