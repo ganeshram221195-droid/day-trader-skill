@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Fail-closed identity and effective-membership validation for imported prices.
+
+This is a local-only gate. It does not certify source authenticity, session
+completeness, corporate-action treatment, or survivorship-bias absence.
+"""
+import argparse
+import datetime
+import importlib.util
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location(
+    "point_in_time_universe", HERE / "point_in_time_universe.py"
+)
+universe_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(universe_module)
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+class PriceIdentityError(ValueError):
+    pass
+
+
+def validate_price_dataset(universe_document, dataset):
+    if not isinstance(dataset, dict) or dataset.get("schema_version") != 1:
+        raise PriceIdentityError("Price dataset must use schema_version 1")
+    if dataset.get("dataset_type") != "HISTORICAL_CASH_EQUITY_OHLCV":
+        raise PriceIdentityError("Input is not a normalized historical cash-equity dataset")
+    candles = dataset.get("candles")
+    if not isinstance(candles, list) or not candles:
+        raise PriceIdentityError("Price dataset must contain a non-empty candles array")
+    interval = dataset.get("interval_minutes")
+    if isinstance(interval, bool) or not isinstance(interval, int) or interval <= 0:
+        raise PriceIdentityError("interval_minutes must be a positive integer")
+    exchange_values = {str(row.get("exchange") or "").upper()
+                       for row in candles if isinstance(row, dict)}
+    if len(exchange_values) != 1 or not exchange_values.issubset({"NSE", "BSE"}):
+        raise PriceIdentityError("Dataset must contain candles for exactly one supported exchange")
+    exchange = next(iter(exchange_values))
+    try:
+        validated = universe_module.validate_universe(universe_document, exchange=exchange)
+    except universe_module.UniverseError as exc:
+        raise PriceIdentityError(str(exc))
+
+    by_symbol = {}
+    for member in validated["memberships"]:
+        by_symbol.setdefault(member["symbol"], []).append(member)
+
+    accepted = []
+    issues = []
+    seen = set()
+    for index, candle in enumerate(candles):
+        row_number = index + 1
+        if not isinstance(candle, dict):
+            issues.append({"row": row_number, "reason": "CANDLE_NOT_OBJECT"})
+            continue
+        try:
+            stamp = datetime.datetime.fromisoformat(
+                str(candle.get("timestamp") or "").replace("Z", "+00:00")
+            )
+            if stamp.tzinfo is None or stamp.utcoffset() is None:
+                raise ValueError("timezone missing")
+        except ValueError:
+            issues.append({"row": row_number, "reason": "INVALID_OR_NAIVE_TIMESTAMP"})
+            continue
+        local_day = stamp.astimezone(IST).date()
+        row_exchange = str(candle.get("exchange") or "").upper()
+        symbol = str(candle.get("symbol") or "").strip().upper()
+        isin = str(candle.get("isin") or "").strip().upper()
+        if row_exchange != exchange or not symbol or not isin:
+            issues.append({"row": row_number, "reason": "MISSING_OR_WRONG_EXCHANGE_SYMBOL_ISIN"})
+            continue
+        candidates = [member for member in by_symbol.get(symbol, [])
+                      if member["effective_from"] <= local_day <= member["effective_to"]]
+        if not candidates:
+            known_symbol = bool(by_symbol.get(symbol))
+            issues.append({
+                "row": row_number,
+                "reason": "OUTSIDE_MEMBERSHIP_INTERVAL" if known_symbol else "SYMBOL_NOT_IN_ARCHIVE",
+                "exchange": exchange, "symbol": symbol, "isin": isin,
+                "local_date": local_day.isoformat(),
+            })
+            continue
+        if len(candidates) != 1:
+            issues.append({"row": row_number, "reason": "AMBIGUOUS_ACTIVE_MEMBERSHIP",
+                           "exchange": exchange, "symbol": symbol})
+            continue
+        member = candidates[0]
+        if isin != member["isin"]:
+            issues.append({
+                "row": row_number, "reason": "ISIN_MISMATCH",
+                "exchange": exchange, "symbol": symbol,
+                "dataset_isin": isin, "archive_isin": member["isin"],
+            })
+            continue
+        key = str(candle.get("instrument_key") or "").strip() or None
+        if key and member["instrument_key_verified"] and key != member["instrument_key"]:
+            issues.append({
+                "row": row_number, "reason": "INSTRUMENT_KEY_MISMATCH",
+                "exchange": exchange, "symbol": symbol,
+                "dataset_instrument_key": key,
+                "archive_instrument_key": member["instrument_key"],
+            })
+            continue
+        duplicate = (exchange, isin, stamp.astimezone(datetime.timezone.utc).isoformat(), interval)
+        if duplicate in seen:
+            issues.append({"row": row_number, "reason": "DUPLICATE_IDENTITY_TIMESTAMP"})
+            continue
+        seen.add(duplicate)
+        accepted.append(dict(candle))
+
+    report = {
+        "schema_version": 1,
+        "validation_type": "POINT_IN_TIME_PRICE_IDENTITY_GATE",
+        "provider": dataset.get("provider", "unknown"),
+        "universe_name": validated["universe_name"],
+        "exchange": exchange,
+        "interval_minutes": interval,
+        "input_candle_count": len(candles),
+        "accepted_candle_count": len(accepted),
+        "rejected_candle_count": len(issues),
+        "identity_validation_passed": not issues and len(accepted) == len(candles),
+        "price_history_completeness_verified": False,
+        "survivorship_bias_possible": True,
+        "backtest_ready": False,
+        "issues": issues,
+        "paper": True,
+        "live_trading_enabled": False,
+        "limitations": [
+            "A clean identity gate does not prove complete trading sessions or continuous intervals.",
+            "A clean identity gate does not prove source authenticity or licensing.",
+            "A clean identity gate does not establish corporate-action adjustment treatment.",
+            "Price-history completeness and survivorship bias remain unverified."
+        ]
+    }
+    output_dataset = None
+    if report["identity_validation_passed"]:
+        output_dataset = dict(dataset)
+        output_dataset["candles"] = accepted
+        output_dataset["identity_validation"] = {
+            "status": "PASSED",
+            "universe_name": validated["universe_name"],
+            "exchange": exchange,
+            "price_history_completeness_verified": False,
+            "survivorship_bias_possible": True,
+        }
+    return report, output_dataset
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Validate imported price identities against a point-in-time universe")
+    parser.add_argument("--universe", required=True, help="Verified point-in-time membership JSON")
+    parser.add_argument("--input", required=True, help="Normalized historical price JSON")
+    parser.add_argument("--out", required=True, help="Validated dataset output; written only when every row passes")
+    parser.add_argument("--report", required=True, help="Validation report JSON")
+    args = parser.parse_args(argv)
+    try:
+        universe = json.loads(pathlib.Path(args.universe).read_text(encoding="utf-8"))
+        dataset = json.loads(pathlib.Path(args.input).read_text(encoding="utf-8"))
+        report, output = validate_price_dataset(universe, dataset)
+        report_path = pathlib.Path(args.report)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        if output is None:
+            destination = pathlib.Path(args.out)
+            if destination.exists():
+                raise PriceIdentityError("Validation failed; refusing to overwrite an existing output dataset")
+            print(json.dumps({"status": "rejected", "report": str(report_path),
+                              "rejected_candles": report["rejected_candle_count"]}, indent=2))
+            return 2
+        destination = pathlib.Path(args.out)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(output, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        print(json.dumps({"status": "success", "accepted_candles": report["accepted_candle_count"],
+                          "report": str(report_path), "output": str(destination),
+                          "backtest_ready": False}, indent=2))
+        return 0
+    except (OSError, ValueError) as exc:
+        print("validate_historical_price_identity.py: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
