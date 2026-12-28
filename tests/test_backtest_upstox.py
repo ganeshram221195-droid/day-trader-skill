@@ -38,6 +38,12 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
                 "estimated_round_trip_cost_inr": 50, "slippage_per_share_inr": 0.05
             },
             "instrument_tick_sizes": {},
+            "corporate_actions_adjustment": {
+                "enabled": False,
+                "source_price_adjustment_status": "UNKNOWN",
+                "supported_price_actions": ["SPLIT", "BONUS"],
+                "dividend_adjustments_enabled": False,
+            },
         }
         value.update(updates)
         return value
@@ -175,6 +181,50 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertFalse(report["data_quality"]["special_or_shortened_sessions_modeled"])
         self.assertFalse(report["data_quality"]["exchange_holiday_calendar_verified"])
         self.assertEqual(report["data_quality"]["zero_volume_candle_policy"], "ACCEPTED_UNVERIFIED")
+
+    def test_corporate_action_adjustment_is_opt_in_and_reported(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE002A01018",
+                 "tick_size": 0.05}]
+        bars = [{"timestamp": "2026-01-05T09:15:00+05:30", "open": 100, "high": 110,
+                 "low": 90, "close": 105, "volume": 1000, "exchange": "NSE", "symbol": "AAA"}]
+        actions = {"schema_version": 1, "events": [{
+            "event_id": "AAA-BONUS-1", "exchange": "NSE", "symbol": "AAA",
+            "action_type": "BONUS", "ex_date": "2026-01-06", "price_factor": 0.5,
+            "verified": True, "source": "Official exchange notice"
+        }]}
+        enabled = self.config(corporate_actions_adjustment={
+            "enabled": True, "source_price_adjustment_status": "UNADJUSTED_VERIFIED"
+        })
+        with mock.patch.object(runner, "fetch_period", return_value=(bars, [])):
+            report = runner.run_split_backtest(
+                rows, enabled, datetime.date(2026, 1, 1), datetime.date(2026, 1, 10),
+                datetime.date(2026, 1, 5), pause_seconds=0, corporate_actions_doc=actions
+            )
+        self.assertEqual(report["data_quality"]["price_adjustment_status"],
+                         "SPLIT_BONUS_ADJUSTED_BY_PROJECT")
+        self.assertTrue(report["data_quality"]["corporate_actions_modeled"])
+        self.assertEqual(report["data_quality"]["corporate_actions_adjustment"]["adjusted_candle_count"], 1)
+
+    def test_corporate_action_adjustment_fails_closed_without_verified_source_or_file(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE002A01018",
+                 "tick_size": 0.05}]
+        bars = [{"timestamp": "2026-01-05T09:15:00+05:30", "open": 100, "high": 110,
+                 "low": 90, "close": 105, "volume": 1000, "exchange": "NSE", "symbol": "AAA"}]
+        enabled = self.config(corporate_actions_adjustment={"enabled": True})
+        with mock.patch.object(runner, "fetch_period", return_value=(bars, [])):
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "no --corporate-actions"):
+                runner.run_split_backtest(
+                    rows, enabled, datetime.date(2026, 1, 1), datetime.date(2026, 1, 10),
+                    datetime.date(2026, 1, 5), pause_seconds=0
+                )
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "UNADJUSTED_VERIFIED"):
+                runner.run_split_backtest(
+                    rows, self.config(corporate_actions_adjustment={
+                        "enabled": True, "source_price_adjustment_status": "UNKNOWN"
+                    }), datetime.date(2026, 1, 1), datetime.date(2026, 1, 10),
+                    datetime.date(2026, 1, 5), pause_seconds=0,
+                    corporate_actions_doc={"schema_version": 1, "events": []}
+                )
 
     def test_split_backtest_uses_verified_calendar_and_marks_metadata(self):
         rows = [{"exchange": "NSE", "symbol": "AAA",
