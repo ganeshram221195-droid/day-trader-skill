@@ -75,6 +75,26 @@ class PaperLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "exceeds maximum position value"):
             ledger.record_open_trade(self.path, self.plan, 100.5, risk, "2026-12-28")
 
+    def test_rejects_invalid_daily_risk_limits_fail_closed(self):
+        invalid_limits = (
+            dict(self.risk, max_daily_loss_inr=float("nan")),
+            dict(self.risk, max_daily_loss_inr=float("inf")),
+            dict(self.risk, max_daily_loss_inr=0),
+            dict(self.risk, max_trades_per_day=float("nan")),
+            dict(self.risk, max_trades_per_day=float("inf")),
+            dict(self.risk, max_trades_per_day=1.5),
+            dict(self.risk, max_trades_per_day=0),
+        )
+        for limits in invalid_limits:
+            with self.subTest(limits=limits):
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.check_daily_limits({"trades": []}, limits, "2026-12-28")
+
+    def test_missing_daily_limits_block_new_entries(self):
+        result = ledger.check_daily_limits({"trades": []}, {}, "2026-12-28")
+        self.assertFalse(result["allowed"])
+        self.assertTrue(result["reasons"])
+
     def test_rejects_non_finite_exit_fill_or_costs(self):
         trade = ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
         for exit_fill, costs in ((float("nan"), 0), (float("inf"), 0),
