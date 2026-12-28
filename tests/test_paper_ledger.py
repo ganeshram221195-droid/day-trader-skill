@@ -66,6 +66,13 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(snapshot["daily_loss_inr"], 100.0)
         self.assertFalse(ledger.check_daily_limits(ledger.load_ledger(self.path), risk, "2026-12-28")["allowed"])
 
+    def test_rejects_fractional_or_non_finite_plan_quantity(self):
+        for quantity in (10.5, float("nan"), float("inf"), 0, -1):
+            with self.subTest(quantity=quantity):
+                plan = dict(self.plan, quantity=quantity)
+                with self.assertRaisesRegex(ledger.PaperLedgerError, "quantity"):
+                    ledger.record_open_trade(self.path, plan, 100, self.risk, "2026-12-28")
+
     def test_rejects_actual_entry_fill_that_exceeds_risk_budget(self):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "Actual entry fill raises estimated risk"):
             ledger.record_open_trade(self.path, self.plan, 120.1, self.risk, "2026-12-28")
