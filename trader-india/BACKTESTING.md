@@ -25,8 +25,11 @@ operator-supplied assumptions:
 
 The result includes each simulated trade, skipped candidates and summary
 metrics: win rate, gross/net P&L, profit factor, max drawdown, expectancy,
-average R and maximum consecutive losses. Drawdown is measured on the ordered
-trade-level realized-equity curve, not intraday mark-to-market equity.
+average R and maximum consecutive losses. It also includes separate
+performance summaries grouped by symbol and trading day, using the same
+metrics so concentration and day-to-day variability can be inspected.
+Drawdown is measured on the ordered trade-level realized-equity curve, not
+intraday mark-to-market equity.
 
 ## Important research limits
 
