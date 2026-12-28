@@ -59,6 +59,38 @@ class TradeMonitorTests(unittest.TestCase):
         self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
         self.assertEqual(report["errors"], [])
 
+    def test_earlier_stop_touch_is_not_hidden_by_later_recovery(self):
+        ledger = {"trades": [self.trade]}
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016",
+        }]
+        bars = [
+            {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
+            {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
+        ]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades(ledger, registry, now=now)
+        self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
+        self.assertEqual(report["alerts"][0]["candle_timestamp"], bars[0]["timestamp"])
+
+    def test_first_touch_is_chosen_chronologically_even_if_api_order_is_reversed(self):
+        ledger = {"trades": [self.trade]}
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016",
+        }]
+        bars = [
+            {"timestamp": "2026-12-28T10:02:00+05:30", "low": 99, "high": 111},
+            {"timestamp": "2026-12-28T10:01:00+05:30", "low": 94, "high": 100},
+        ]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades(ledger, registry, now=now)
+        self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
+        self.assertEqual(report["alerts"][0]["candle_timestamp"], bars[1]["timestamp"])
+
     def test_missing_registry_mapping_is_reported(self):
         report = monitor.monitor_open_trades({"trades": [self.trade]}, [], now=datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30"))
         self.assertEqual(len(report["errors"]), 1)
