@@ -1,11 +1,11 @@
-# Vendor enquiry template — historical research data
+# Vendor enquiry template - historical research data
 
 Use the two requests separately. Do not combine NIFTY Indices membership data with equity OHLCV pricing: they are different products and may have different licences.
 
-## Request A — NSE Indices Limited
+## Request A - NSE Indices Limited
 
 To: indices@nseids.co.in
-Subject: Historical NIFTY 50 constituent data — coverage, sample and private research licence
+Subject: Historical NIFTY 50 constituent data - coverage, sample and private research licence
 
 Hello,
 
@@ -30,10 +30,10 @@ Regards,
 
 [Your name]
 
-## Request B — NSE Data & Analytics / authorised vendor
+## Request B - NSE Data & Analytics / authorised vendor
 
 To: marketdata@nse.co.in
-Subject: Historical NSE cash-equity 5-minute OHLCV — coverage and licence enquiry
+Subject: Historical NSE cash-equity 5-minute OHLCV - coverage and licence enquiry
 
 Hello,
 
