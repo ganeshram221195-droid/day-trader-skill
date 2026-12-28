@@ -23,10 +23,11 @@ def _clock(epoch_ms):
     return value.strftime("%H:%M")
 
 
-def build_calendar(holiday_rows, timing_fetcher=None):
+def build_calendar(holiday_rows, timing_fetcher=None, year=None):
     if not isinstance(holiday_rows, list):
         raise upstox.UpstoxDataError("Holiday data must be a list")
-    year = datetime.date.today().year
+    year = datetime.date.today().year if year is None else int(year)
+    timing_cache = {}
     result = {"schema_version": 1, "provider": "Upstox Market Holidays and Timings API",
               "year": year, "exchanges": {
                   exchange: {"closed_dates": [], "special_sessions": []}
@@ -53,7 +54,10 @@ def build_calendar(holiday_rows, timing_fetcher=None):
             is_special = (str(item.get("holiday_type", "")).upper() == "SPECIAL_TIMING"
                           or open_row is not None)
             if is_special and exchange not in closed:
-                timings = timing_fetcher(day.isoformat()) if timing_fetcher else []
+                if day.isoformat() not in timing_cache:
+                    timing_cache[day.isoformat()] = (
+                        timing_fetcher(day.isoformat()) if timing_fetcher else [])
+                timings = timing_cache[day.isoformat()]
                 timing = next((row for row in timings
                                if isinstance(row, dict) and row.get("exchange") == exchange), None)
                 if timing is None and open_row is not None:
