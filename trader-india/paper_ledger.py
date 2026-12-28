@@ -68,9 +68,19 @@ def check_daily_limits(ledger, risk_limits, day=None):
     if max_trades is None or max_daily_loss is None:
         reasons.append("Daily risk limits are not fully configured")
     else:
-        if snapshot["trades_opened"] >= int(max_trades):
+        try:
+            parsed_trades = float(max_trades)
+            parsed_daily_loss = float(max_daily_loss)
+        except (TypeError, ValueError):
+            raise PaperLedgerError("Daily trade and loss limits must be numeric")
+        if (not math.isfinite(parsed_trades) or parsed_trades <= 0
+                or not parsed_trades.is_integer()):
+            raise PaperLedgerError("Maximum trades per day must be a positive integer")
+        if not math.isfinite(parsed_daily_loss) or parsed_daily_loss <= 0:
+            raise PaperLedgerError("Maximum daily loss must be positive and finite")
+        if snapshot["trades_opened"] >= int(parsed_trades):
             reasons.append("Maximum trades per day reached")
-        if snapshot["daily_loss_inr"] >= float(max_daily_loss):
+        if snapshot["daily_loss_inr"] >= parsed_daily_loss:
             reasons.append("Maximum daily loss reached")
     return {"allowed": not reasons, "reasons": reasons, "snapshot": snapshot}
 
