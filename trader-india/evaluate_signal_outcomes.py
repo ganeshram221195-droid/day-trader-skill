@@ -162,18 +162,21 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0, interval_minut
                 exit_price, exit_reason = target, "TARGET"
             break
     if interval_minutes is not None:
+        held_bars = [bar for bar in later
+                     if bar["timestamp"] <= exit_bar["timestamp"]]
         expected_next = signal_time + datetime.timedelta(minutes=interval_minutes)
-        for bar in later:
-            if bar["timestamp"] > exit_bar["timestamp"]:
-                break
-            if bar["timestamp"] != expected_next:
+        previous_time = None
+        for bar in held_bars:
+            actual_time = bar["timestamp"]
+            if actual_time != expected_next:
                 return dict(base, outcome_status="INCOMPLETE_SESSION_DATA",
                             reason="MISSING_OR_MISALIGNED_INTRADAY_CANDLE",
                             expected_candle_timestamp=expected_next.isoformat(),
-                            actual_candle_timestamp=bar["timestamp"].isoformat(),
+                            actual_candle_timestamp=actual_time.isoformat(),
                             entry=entry, stop_loss=stop, target=target,
                             candles_after_signal=len(later))
-            expected_next += datetime.timedelta(minutes=interval_minutes)
+            previous_time = actual_time
+            expected_next = actual_time + datetime.timedelta(minutes=interval_minutes)
     if exit_reason == "SESSION_CLOSE" and interval_minutes is not None:
         expected_last_start = datetime.datetime.combine(
             day, datetime.time(15, 30), tzinfo=signal_time.tzinfo
