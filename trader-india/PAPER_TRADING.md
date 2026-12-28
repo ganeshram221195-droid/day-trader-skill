@@ -239,3 +239,6 @@ Historical market data and derived reports should remain private. Keep the
 Analytics Token in your local environment only; never commit it or the
 collected candle dataset. The collector is read-only and has no order
 placement, modification or cancellation functionality.
+
+
+Analytics integrity checks reject duplicate or missing trade IDs, unsupported statuses, invalid open-trade risk, and closed trades without timezone-aware close timestamps matching their recorded trade date.
