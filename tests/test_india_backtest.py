@@ -358,6 +358,20 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual([t["symbol"] for t in result["trades"]], ["AAA"])
         self.assertIn("PORTFOLIO_POSITION_ALREADY_OPEN", [s["reason"] for s in result["skipped"]])
 
+    def test_rejects_timestamp_with_invalid_timezone_offset(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[0]["timestamp"] = "2026-12-28T09:15:00+99:99"
+        with self.assertRaisesRegex(bt.BacktestError, "ISO timestamp"):
+            self.run_bt(bars)
+
+    def test_rejects_conflicting_isins_within_symbol_session(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        for bar in bars:
+            bar["isin"] = "INE000A01001"
+        bars[-1]["isin"] = "INE000B01001"
+        with self.assertRaisesRegex(bt.BacktestError, "Conflicting ISIN identities"):
+            self.run_bt(bars)
+
 
 if __name__ == "__main__":
     unittest.main()
