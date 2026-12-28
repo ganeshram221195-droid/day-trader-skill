@@ -1,0 +1,3 @@
+Vendor,Product,Start_Date,End_Date,Interval,Universe_Coverage,Delisted_Coverage,ISIN_Available,Corporate_Action_Data,Raw_or_Adjusted,Zero_Volume_Semantics,Timezone,Private_Storage_Licence,Backtest_Licence,Redistribution_Rights,One_Time_Cost_INR,Annual_Cost_INR,Taxes,Sample_Received,Status,Notes
+NSE Indices,Historical NIFTY 50 constituents,2010-01-01,,,,,,,,,,,,,,,,,NOT_REQUESTED,
+NSE Data & Analytics,Historical NSE cash equity OHLCV,2022-01-01,,5m,,,,,,,,,,,,,,,NOT_REQUESTED,
