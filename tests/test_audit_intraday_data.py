@@ -1,0 +1,72 @@
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "audit_intraday_data", ROOT / "trader-india" / "audit_intraday_data.py"
+)
+audit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audit)
+
+
+def candle(time, volume=100):
+    return {
+        "timestamp": "2026-01-05T%s+05:30" % time,
+        "exchange": "NSE", "symbol": "AAA",
+        "open": 100, "high": 101, "low": 99, "close": 100,
+        "volume": volume,
+    }
+
+
+class IntradayAuditTests(unittest.TestCase):
+    def test_reports_missing_interval_without_filling_it(self):
+        dataset = {"provider": "Upstox", "candles": [
+            candle("09:15:00"), candle("09:25:00")
+        ]}
+        result = audit.audit_report(dataset, 5)
+        self.assertEqual(result["session_count_audited"], 1)
+        session = result["sessions"][0]
+        self.assertEqual(session["expected_intervals"], 75)
+        self.assertEqual(session["observed_intervals"], 2)
+        self.assertEqual(session["missing_interval_count"], 73)
+        self.assertIn("2026-01-05T09:20:00+05:30", session["missing_timestamps"])
+        self.assertEqual(result["calendar_policy"], "WEEKENDS_ONLY_NO_HOLIDAY_VERIFICATION")
+
+    def test_counts_zero_volume_separately_from_missing_timestamps(self):
+        dataset = {"candles": [candle("09:15:00", 0), candle("09:20:00", 100)]}
+        result = audit.audit_report(dataset, 5)
+        session = result["sessions"][0]
+        self.assertEqual(session["zero_volume_count"], 1)
+        self.assertEqual(session["missing_interval_count"], 73)
+        self.assertEqual(session["zero_volume_timestamps"], ["2026-01-05T09:15:00+05:30"])
+
+    def test_weekends_are_not_audited_as_regular_sessions(self):
+        dataset = {"candles": [candle("09:15:00").copy()]}
+        dataset["candles"][0]["timestamp"] = "2026-01-03T09:15:00+05:30"
+        result = audit.audit_report(dataset, 5)
+        self.assertEqual(result["session_count_audited"], 0)
+
+    def test_rejects_naive_timestamp(self):
+        row = candle("09:15:00")
+        row["timestamp"] = "2026-01-05T09:15:00"
+        with self.assertRaisesRegex(audit.DataAuditError, "timezone"):
+            audit.audit_report({"candles": [row]}, 5)
+
+    def test_rejects_misaligned_timestamp(self):
+        with self.assertRaisesRegex(audit.DataAuditError, "Misaligned"):
+            audit.audit_report({"candles": [candle("09:16:00")]}, 5)
+
+    def test_rejects_duplicate_timestamp(self):
+        with self.assertRaisesRegex(audit.DataAuditError, "Duplicate"):
+            audit.audit_report({"candles": [candle("09:15:00"), candle("09:15:00")]}, 5)
+
+    def test_report_keeps_execution_safety_flags(self):
+        result = audit.audit_report({"candles": [candle("09:15:00")]}, 5)
+        self.assertIs(result["paper"], True)
+        self.assertIs(result["live_trading_enabled"], False)
+        self.assertIn("not proof of no trading", result["interpretation"])
+
+
+if __name__ == "__main__":
+    unittest.main()
