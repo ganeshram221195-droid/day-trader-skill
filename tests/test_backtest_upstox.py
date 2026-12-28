@@ -169,6 +169,39 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertTrue(report["paper"])
         self.assertFalse(report["live_trading_enabled"])
 
+    def test_cost_sensitivity_replays_same_bars_with_higher_costs(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA", "tick_size": 0.05}]
+        bars = [
+            {"timestamp": "2026-01-05T09:15:00+05:30", "open": 100, "high": 101,
+             "low": 99, "close": 100, "volume": 10, "exchange": "NSE", "symbol": "AAA"},
+            {"timestamp": "2026-01-05T09:20:00+05:30", "open": 100, "high": 102,
+             "low": 99, "close": 101, "volume": 10, "exchange": "NSE", "symbol": "AAA"},
+            {"timestamp": "2026-01-05T09:25:00+05:30", "open": 101, "high": 102,
+             "low": 100, "close": 101.5, "volume": 10, "exchange": "NSE", "symbol": "AAA"},
+            {"timestamp": "2026-01-05T09:30:00+05:30", "open": 102, "high": 104,
+             "low": 101, "close": 103, "volume": 10, "exchange": "NSE", "symbol": "AAA"},
+            {"timestamp": "2026-01-05T09:35:00+05:30", "open": 103, "high": 112,
+             "low": 102, "close": 111, "volume": 10, "exchange": "NSE", "symbol": "AAA"},
+        ]
+        base = {"capital_inr": 25000, "max_loss_per_trade_inr": 250,
+                "max_daily_loss_inr": 500, "max_trades_per_day": 2,
+                "max_position_value_inr": 25000,
+                "estimated_round_trip_cost_inr": 50,
+                "slippage_per_share_inr": 0.05, "interval_minutes": 5}
+        result = runner.cost_sensitivity(bars, rows, base)
+        self.assertEqual([item["scenario"] for item in result],
+                         ["BASELINE", "COSTS_1_5X", "COSTS_2X"])
+        self.assertEqual([item["cost_multiplier"] for item in result], [1.0, 1.5, 2.0])
+        self.assertEqual([item["metrics"]["trade_count"] for item in result], [1, 1, 1])
+        self.assertGreater(result[0]["trades"][0]["net_pnl_inr"],
+                           result[2]["trades"][0]["net_pnl_inr"])
+        self.assertGreater(result[0]["trades"][0]["quantity"],
+                           result[2]["trades"][0]["quantity"])
+
+    def test_cost_sensitivity_rejects_invalid_multiplier(self):
+        with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "at least 1"):
+            runner.cost_sensitivity([], [], {}, [("INVALID", 0.5)])
+
     def test_split_date_must_leave_holdout_period(self):
         with self.assertRaises(runner.upstox.UpstoxDataError):
             runner.run_split_backtest(
