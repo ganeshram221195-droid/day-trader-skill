@@ -138,6 +138,42 @@ class CorporateActionTests(unittest.TestCase):
         self.assertEqual(adjusted[0]["open"], 100.0)
         self.assertEqual(metadata["adjusted_candle_count"], 0)
 
+    def test_rejects_boolean_ohlc_before_adjustment(self):
+        bar = candle("2026-05-29")
+        bar["open"] = True
+        with self.assertRaisesRegex(ca.CorporateActionError, "OHLC values"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
+    def test_rejects_invalid_ohlc_relationship_before_adjustment(self):
+        bar = candle("2026-05-29")
+        bar["high"] = 80.0
+        with self.assertRaisesRegex(ca.CorporateActionError, "OHLC relationships"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
+    def test_rejects_fractional_volume_without_rounding(self):
+        bar = candle("2026-05-29")
+        bar["volume"] = 1000.5
+        with self.assertRaisesRegex(ca.CorporateActionError, "non-negative integer"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
+    def test_rejects_boolean_volume(self):
+        bar = candle("2026-05-29")
+        bar["volume"] = True
+        with self.assertRaisesRegex(ca.CorporateActionError, "non-negative integer"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
