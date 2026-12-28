@@ -149,6 +149,8 @@ def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=0.0):
         exit_price, costs = float(exit_fill), float(estimated_costs_inr)
     except (TypeError, ValueError):
         raise PaperLedgerError("Exit fill and costs must be numeric")
+    if not math.isfinite(exit_price) or not math.isfinite(costs):
+        raise PaperLedgerError("Exit fill and costs must be finite")
     if exit_price <= 0 or costs < 0:
         raise PaperLedgerError("Exit fill must be positive and costs non-negative")
     trade["actual_exit"] = exit_price
