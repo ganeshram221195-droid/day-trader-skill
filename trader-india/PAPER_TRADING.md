@@ -121,8 +121,11 @@ neither level is touched, the last supplied regular-session candle close is
 used only when session coverage can be checked. Collector datasets include
 `interval_minutes`; the evaluator carries that metadata through
 journal-level evaluation and requires the expected final regular-session
-candle (15:30 minus the interval). Otherwise the result is
-`INCOMPLETE_SESSION_DATA` and is excluded from performance metrics. A plain
+candle (15:30 minus the interval). It also checks every expected
+interval candle between the signal and the hypothetical exit, so a missing or
+misaligned intraday candle invalidates the outcome instead of being treated as
+continuous price history. Otherwise the result is `INCOMPLETE_SESSION_DATA`
+and is excluded from performance metrics. A plain
 candle array without interval metadata retains legacy behaviour, so its
 session completeness cannot be verified automatically. Non-triggered
 observations are retained as `NOT_TRIGGERED`.
