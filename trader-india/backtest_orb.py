@@ -179,6 +179,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         trigger_index = next((i for i, b in enumerate(later) if float(b["close"]) > range_high), None)
         if trigger_index is None:
             continue
+        trigger = later[trigger_index]
         previous_exit = by_day_last_exit.get(day)
         if previous_exit is not None and trigger["_stamp"] <= previous_exit:
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
@@ -192,7 +193,6 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "DAILY_TRADE_LIMIT"})
             continue
-        trigger = later[trigger_index]
         if trigger_index + 1 >= len(later):
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "NO_POST_ENTRY_CANDLES"})
