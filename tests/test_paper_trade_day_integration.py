@@ -102,6 +102,63 @@ class PaperTradeDayIntegrationTests(unittest.TestCase):
                 self.ledger_path, plan, plan["entry"], self.risk, self.day
             )
 
+    def _plan_for_symbol(self, symbol, day=None):
+        day = day or self.day
+        bars = [
+            dict(bar, timestamp=day + bar["timestamp"][10:], symbol=symbol)
+            for bar in self.bars
+        ]
+        signal = orb.evaluate_orb(
+            bars, datetime.datetime.fromisoformat(day + "T09:35:00+05:30"), 15, 5
+        )
+        self.assertEqual(signal["status"], "TRIGGERED")
+        return planner.build_orb_trade_plan(
+            signal, capital_inr=25000, max_loss_per_trade_inr=250,
+            risk_reward=2, tick_size=0.05, max_position_value_inr=25000,
+            estimated_round_trip_cost_inr=20, slippage_per_share_inr=0.02,
+        )
+
+    def test_competing_symbol_signals_respect_aggregate_exposure_cap(self):
+        risk = dict(self.risk, max_portfolio_exposure_inr=5000)
+        alpha = self._plan_for_symbol("ALPHA")
+        beta = self._plan_for_symbol("BETA")
+        first = ledger.record_open_trade(
+            self.ledger_path, alpha, alpha["entry"], risk, self.day
+        )
+        self.assertLessEqual(first["actual_entry"] * first["quantity"], 5000)
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "maximum portfolio exposure"):
+            ledger.record_open_trade(
+                self.ledger_path, beta, beta["entry"], risk, self.day
+            )
+        saved = ledger.load_ledger(self.ledger_path)["trades"]
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]["symbol"], "ALPHA")
+
+    def test_open_exposure_carries_across_days_then_releases_after_exit(self):
+        risk = dict(self.risk, max_portfolio_exposure_inr=5000)
+        day_one_plan = self._plan_for_symbol("ALPHA", "2026-12-28")
+        day_two_plan = self._plan_for_symbol("BETA", "2026-12-29")
+        first = ledger.record_open_trade(
+            self.ledger_path, day_one_plan, day_one_plan["entry"], risk, "2026-12-28"
+        )
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "maximum portfolio exposure"):
+            ledger.record_open_trade(
+                self.ledger_path, day_two_plan, day_two_plan["entry"], risk, "2026-12-29"
+            )
+        ledger.close_paper_trade(
+            self.ledger_path, first["trade_id"], day_one_plan["target"],
+            day_one_plan["estimated_round_trip_cost_inr"],
+        )
+        second = ledger.record_open_trade(
+            self.ledger_path, day_two_plan, day_two_plan["entry"], risk, "2026-12-29"
+        )
+        self.assertEqual(second["symbol"], "BETA")
+        report = analytics.build_report(ledger.load_ledger(self.ledger_path))
+        self.assertEqual(report["summary"]["closed_trade_count"], 1)
+        self.assertEqual(report["summary"]["open_trade_count"], 1)
+        self.assertIn("2026-12-28", report["by_day"])
+        self.assertNotIn("2026-12-29", report["by_day"])
+
     def test_bad_actual_fill_is_rejected_before_paper_entry(self):
         plan = self._plan()
         with self.assertRaisesRegex(ledger.PaperLedgerError, "raises estimated risk"):
