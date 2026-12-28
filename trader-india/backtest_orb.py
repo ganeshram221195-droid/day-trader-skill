@@ -175,6 +175,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     grouped = defaultdict(list)
     skipped = []
     calendar_skips = set()
+    zero_volume_candle_count = 0
     for raw in bars:
         if not isinstance(raw, dict):
             raise BacktestError("Candles must be objects")
@@ -187,6 +188,8 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         o, h, l, c = values
         if not all(math.isfinite(x) and x > 0 for x in values) or h < max(o, l, c) or l > min(o, h, c) or volume < 0:
             raise BacktestError("Candle has invalid OHLCV values")
+        if volume == 0:
+            zero_volume_candle_count += 1
         exchange = str(raw.get("exchange") or "").upper()
         symbol = str(raw.get("symbol") or "")
         if exchange not in ("NSE", "BSE") or not symbol:
@@ -244,6 +247,11 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "INCOMPLETE_OPENING_RANGE"})
             continue
+        if any(int(bar.get("volume", 0)) == 0 for bar in range_bars):
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "ZERO_VOLUME_CANDLE_UNVERIFIED",
+                            "detail": "OPENING_RANGE"})
+            continue
         highs = [b["high"] for b in range_bars]
         lows = [b["low"] for b in range_bars]
         range_high, range_low = max(highs), min(lows)
@@ -252,6 +260,11 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         if trigger_index is None:
             continue
         trigger = later[trigger_index]
+        if any(int(bar.get("volume", 0)) == 0 for bar in later[:trigger_index + 1]):
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "ZERO_VOLUME_CANDLE_UNVERIFIED",
+                            "detail": "PRE_SIGNAL_OR_SIGNAL"})
+            continue
         if trigger_index + 1 >= len(later):
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "NO_POST_SIGNAL_ENTRY_CANDLE"})
@@ -289,7 +302,11 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         exit_reason = "SESSION_CLOSE"
         exit_bar = later[-1]
         ambiguous = False
+        zero_volume_exit_bar = None
         for bar in later[trigger_index + 1:]:
+            if int(bar.get("volume", 0)) == 0:
+                zero_volume_exit_bar = bar
+                break
             hit_stop = float(bar["low"]) <= stop
             hit_target = float(bar["high"]) >= target
             if hit_stop or hit_target:
@@ -309,6 +326,14 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                     else:
                         exit_price, exit_reason = target, "TARGET"
                 break
+        if zero_volume_exit_bar is not None:
+            skipped.append({
+                "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                "reason": "ZERO_VOLUME_CANDLE_UNVERIFIED",
+                "detail": "ENTRY_OR_HOLDING_PERIOD",
+                "timestamp": zero_volume_exit_bar["_stamp"].isoformat(),
+            })
+            continue
         # A missing candle before the trigger or during the holding period can
         # hide an earlier breakout/exit. Session-close exits also require the
         # final regular-session candle rather than silently using stale data.
@@ -349,6 +374,11 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         "strategy": "ORB", "interval_minutes": interval_minutes,
         "opening_range_minutes": opening_range_minutes,
         "ambiguity_policy": "STOP_FIRST", "trades": trades, "skipped": skipped,
+        "data_quality": {
+            "zero_volume_candle_count": zero_volume_candle_count,
+            "zero_volume_policy": "CANDIDATE_REJECTED_WHEN_ZERO_VOLUME_AFFECTS_SIGNAL_OR_EXECUTION",
+            "missing_interval_policy": "REJECT_CANDIDATE",
+        },
         "metrics": _metrics(trades, capital),
         "breakdowns": {
             "by_symbol": _breakdown(trades, "symbol"),
