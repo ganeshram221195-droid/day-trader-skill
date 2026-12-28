@@ -228,8 +228,10 @@ file, and individually verified event records. The runner fails closed if
 any prerequisite is missing or if the source may already be adjusted.
 
 The event file uses schema version 1. Each event identifies exchange, symbol,
-action type, ex-date, a verified source, and `price_factor`, defined as
-post-action price divided by pre-action price. For a 1:1 bonus, the factor is
+ISIN, action type, ex-date, a verified source, and `price_factor`, defined as
+post-action price divided by pre-action price. The ISIN is mandatory and must
+match the candle identity; symbol-only matching is unsafe because tickers can
+be reused by different securities. For a 1:1 bonus, the factor is
 0.5; for a 1:2 split (one old share becomes two), it is also 0.5. The engine
 adjusts only candles before the ex-date, scales OHLC by the factor, and scales
 historical volume by its reciprocal. Dividends are deliberately not applied
@@ -244,6 +246,7 @@ Example event file:
     "event_id": "NSE:RELIANCE:BONUS:2026-06-01",
     "exchange": "NSE",
     "symbol": "RELIANCE",
+    "isin": "INE002A01018",
     "action_type": "BONUS",
     "ex_date": "2026-06-01",
     "price_factor": 0.5,
