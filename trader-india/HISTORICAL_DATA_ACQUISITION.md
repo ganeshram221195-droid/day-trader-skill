@@ -204,3 +204,14 @@ The queue deliberately marks all four rows
 builder input. Before promotion, store and hash the original PDF, verify each
 symbol-to-ISIN identity using authoritative security records, and reconcile
 the event stream against the monthly constituent snapshots.
+
+
+The review queue has since been enriched with NSE-hosted corporate filing
+references for the four security identities (BPCL, Britannia, JIOFIN and
+ZOMATO). The identity references are not substitutes for the original
+reconstitution release. They are recorded separately so the event provenance
+and security-identity provenance remain distinct. Original PDFs have not yet
+been copied and hashed locally, and the events have not been reconciled to
+month-end snapshots; consequently every row remains explicitly not ready for
+the builder. For the underlying filing references, see the
+`Identity_Source_URL` column in the review queue.
