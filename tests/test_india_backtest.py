@@ -75,5 +75,45 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(result["skipped"][0]["reason"], "DAILY_TRADE_LIMIT")
 
 
+    def test_daily_trade_limit_uses_earliest_signal_not_symbol_order(self):
+        early = [
+            candle("09:15:00", 100, 101, 99, 100, "ZZZ"),
+            candle("09:20:00", 100, 102, 99, 101, "ZZZ"),
+            candle("09:25:00", 101, 102, 100, 101.5, "ZZZ"),
+            candle("09:30:00", 102, 104, 101, 103, "ZZZ"),
+            candle("09:35:00", 103, 108, 102, 107, "ZZZ"),
+        ]
+        late = [
+            candle("09:15:00", 100, 101, 99, 100, "AAA"),
+            candle("09:20:00", 100, 102, 99, 101, "AAA"),
+            candle("09:25:00", 101, 102, 100, 101.5, "AAA"),
+            candle("09:35:00", 102, 104, 101, 103, "AAA"),
+            candle("09:40:00", 103, 108, 102, 107, "AAA"),
+        ]
+        result = self.run_bt(late + early, max_trades_per_day=1)
+        self.assertEqual(len(result["trades"]), 1)
+        self.assertEqual(result["trades"][0]["symbol"], "ZZZ")
+
+    def test_overlapping_portfolio_trade_is_skipped(self):
+        first = [
+            candle("09:15:00", 100, 101, 99, 100, "AAA"),
+            candle("09:20:00", 100, 102, 99, 101, "AAA"),
+            candle("09:25:00", 101, 102, 100, 101.5, "AAA"),
+            candle("09:30:00", 102, 104, 101, 103, "AAA"),
+            candle("09:35:00", 103, 104, 102, 103, "AAA"),
+            candle("09:40:00", 103, 108, 102, 107, "AAA"),
+        ]
+        second = [
+            candle("09:15:00", 100, 101, 99, 100, "BBB"),
+            candle("09:20:00", 100, 102, 99, 101, "BBB"),
+            candle("09:25:00", 101, 102, 100, 101.5, "BBB"),
+            candle("09:35:00", 102, 104, 101, 103, "BBB"),
+            candle("09:40:00", 103, 108, 102, 107, "BBB"),
+        ]
+        result = self.run_bt(first + second, max_trades_per_day=2)
+        self.assertEqual([t["symbol"] for t in result["trades"]], ["AAA"])
+        self.assertIn("PORTFOLIO_POSITION_ALREADY_OPEN", [s["reason"] for s in result["skipped"]])
+
+
 if __name__ == "__main__":
     unittest.main()
