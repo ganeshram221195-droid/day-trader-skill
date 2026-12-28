@@ -130,6 +130,31 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(result["trades"], [])
         self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_INTRADAY_DATA")
 
+    def test_zero_volume_opening_range_candle_rejects_candidate(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[0]["volume"] = 0
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "ZERO_VOLUME_CANDLE_UNVERIFIED")
+        self.assertEqual(result["skipped"][0]["detail"], "OPENING_RANGE")
+        self.assertEqual(result["data_quality"]["zero_volume_candle_count"], 1)
+
+    def test_zero_volume_breakout_candle_cannot_trigger_trade(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[3]["volume"] = 0
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "ZERO_VOLUME_CANDLE_UNVERIFIED")
+        self.assertEqual(result["skipped"][0]["detail"], "PRE_SIGNAL_OR_SIGNAL")
+
+    def test_zero_volume_entry_or_holding_candle_rejects_candidate(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[4]["volume"] = 0
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "ZERO_VOLUME_CANDLE_UNVERIFIED")
+        self.assertEqual(result["skipped"][0]["detail"], "ENTRY_OR_HOLDING_PERIOD")
+
     def test_market_holiday_bars_are_excluded_from_performance(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         calendar = {"year": 2026, "exchanges": {
