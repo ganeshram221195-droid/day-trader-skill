@@ -202,6 +202,10 @@ The official PDF has now been reviewed directly: it identifies the NIFTY 50
 section, names all four symbols, and states the effective date as March 28,
 2025 (close of March 27). The release content and effective date are therefore
 verified, but the original PDF has not yet been stored and hashed in the repo.
+An independent NSE circular dated February 24, 2025 (ref. NSE/FAOP/66817)
+also confirms the same four symbols and March 28 effective date. Its URL is
+recorded in the review queue as a cross-check, not as a substitute for the
+original index-provider release or for security-identity evidence.
 The four queue rows remain not-ready builder input until the original evidence
 is preserved, each symbol-to-ISIN identity is independently verified for the
 effective date, and the event stream is reconciled against monthly snapshots.
