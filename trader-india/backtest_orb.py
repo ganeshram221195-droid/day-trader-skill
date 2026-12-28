@@ -195,7 +195,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             "quantity": qty, "exit_reason": exit_reason, "same_candle_stop_target_ambiguous": ambiguous,
             "gross_pnl_inr": round(gross, 2), "estimated_costs_inr": round(costs, 2),
             "net_pnl_inr": round(net, 2), "planned_risk_inr": round(planned_risk, 2),
-            "net_r": round(net / planned_risk, 4) if planned_r else 0.0,
+            "net_r": round(net / planned_risk, 4) if planned_risk else 0.0,
             "execution": "HISTORICAL_SIMULATION_ONLY",
         })
         by_day_count[day] += 1
