@@ -229,9 +229,11 @@ any prerequisite is missing or if the source may already be adjusted.
 
 The event file uses schema version 1. Each event identifies exchange, symbol,
 ISIN, action type, ex-date, a verified source, and `price_factor`, defined as
-post-action price divided by pre-action price. The ISIN is mandatory and must
-match the candle identity; symbol-only matching is unsafe because tickers can
-be reused by different securities. For a 1:1 bonus, the factor is
+post-action price divided by pre-action price. The ISIN is mandatory. Events match candles by exchange + ISIN, not ticker,
+so a verified ticker rename does not break continuity of the same security;
+the event symbol remains provenance metadata. A different ISIN never matches,
+even if a ticker is reused. Ex-dates are compared using the candle date in IST,
+and timezone-naive candle timestamps are rejected. For a 1:1 bonus, the factor is
 0.5; for a 1:2 split (one old share becomes two), it is also 0.5. The engine
 adjusts only candles before the ex-date, scales OHLC by the factor, and scales
 historical volume by its reciprocal. Dividends are deliberately not applied
