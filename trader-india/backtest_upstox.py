@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Read-only Upstox historical ORB backtest runner with chronological holdout."""
+import argparse
+import datetime
+import importlib.util
+import json
+import pathlib
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def _load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, HERE / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+upstox = _load("upstox_data", "upstox_data.py")
+backtest = _load("backtest_orb", "backtest_orb.py")
+
+
+def month_chunks(start, end):
+    """Yield inclusive date chunks no longer than one calendar month."""
+    cursor = start
+    while cursor <= end:
+        if cursor.month == 12:
+            next_month = datetime.date(cursor.year + 1, 1, 1)
+        else:
+            next_month = datetime.date(cursor.year, cursor.month + 1, 1)
+        chunk_end = min(end, next_month - datetime.timedelta(days=1))
+        yield cursor, chunk_end
+        cursor = chunk_end + datetime.timedelta(days=1)
+
+
+def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
+    try:
+        registry = json.loads(pathlib.Path(registry_path).read_text(encoding="utf-8"))
+        config = json.loads(pathlib.Path(config_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise upstox.UpstoxDataError("Cannot read registry/config JSON: %s" % exc)
+    if not isinstance(config, dict) or config.get("paper") is not True or config.get("live_trading_enabled") is not False:
+        raise upstox.UpstoxDataError("Historical backtest requires paper=true and live_trading_enabled=false")
+    if not isinstance(registry, list):
+        raise upstox.UpstoxDataError("Instrument registry must be a JSON array")
+    selected, seen = [], set()
+    tick_sizes = config.get("instrument_tick_sizes") or {}
+    for row in registry:
+        if not isinstance(row, dict) or str(row.get("exchange", "")).upper() != exchange:
+            continue
+        symbol = str(row.get("symbol") or "").upper()
+        if not symbol or not row.get("instrument_key") or row.get("instrument_key_verified") is not True:
+            continue
+        identity = (exchange, symbol)
+        if identity in seen:
+            raise upstox.UpstoxDataError("Duplicate registry symbol: %s" % symbol)
+        seen.add(identity)
+        key = upstox._instrument_key(row["instrument_key"], exchange)
+        tick = row.get("tick_size") or tick_sizes.get("%s:%s" % identity)
+        try:
+            tick = float(tick)
+        except (TypeError, ValueError):
+            raise upstox.UpstoxDataError(
+                "Missing verified rupee tick size for %s:%s; configure instrument_tick_sizes" % identity
+            )
+        if tick <= 0:
+            raise upstox.UpstoxDataError("Tick size must be positive for %s:%s" % identity)
+        selected.append({"exchange": exchange, "symbol": symbol, "instrument_key": key, "tick_size": tick})
+    if limit is not None:
+        selected = selected[:limit]
+    if not selected:
+        raise upstox.UpstoxDataError("No verified %s instruments with rupee tick sizes found" % exchange)
+    return selected, config
+
+
+def fetch_period(rows, start, end, interval=5, pause_seconds=0.25):
+    bars, errors = [], []
+    chunks = list(month_chunks(start, end))
+    for row in rows:
+        for chunk_start, chunk_end in chunks:
+            try:
+                candles = upstox.fetch_historical_candles(
+                    row["instrument_key"], row["exchange"],
+                    chunk_start.isoformat(), chunk_end.isoformat(), interval
+                )
+                for candle in candles:
+                    candle["symbol"] = row["symbol"]
+                bars.extend(candles)
+            except upstox.UpstoxDataError as exc:
+                errors.append({"exchange": row["exchange"], "symbol": row["symbol"],
+                               "from": chunk_start.isoformat(), "to": chunk_end.isoformat(),
+                               "error": str(exc)})
+            if pause_seconds:
+                time.sleep(pause_seconds)
+    return bars, errors
+
+
+def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
+                       pause_seconds=0.25):
+    if not (from_date <= split_date < to_date):
+        raise upstox.UpstoxDataError("--split-date must be within the range and leave at least one out-of-sample day")
+    bars, errors = fetch_period(rows, from_date, to_date, interval, pause_seconds)
+    if errors:
+        raise upstox.UpstoxDataError(
+            "Historical data retrieval incomplete (%s failed requests); refusing partial-universe performance report" % len(errors)
+        )
+    risk = config.get("risk_limits") or {}
+    costs = config.get("trade_plan_cost_estimates") or {}
+    required = (config.get("capital_inr"), risk.get("max_loss_per_trade_inr"),
+                risk.get("max_daily_loss_inr"), costs.get("estimated_round_trip_cost_inr"),
+                costs.get("slippage_per_share_inr"))
+    if any(value is None for value in required):
+        raise upstox.UpstoxDataError("Capital, per-trade risk, daily loss cap and cost assumptions must be configured")
+    base = {
+        "capital_inr": config["capital_inr"],
+        "max_loss_per_trade_inr": risk["max_loss_per_trade_inr"],
+        "max_daily_loss_inr": risk["max_daily_loss_inr"],
+        "max_trades_per_day": risk.get("max_trades_per_day", 2),
+        "max_position_value_inr": risk.get("max_position_value_inr"),
+        "estimated_round_trip_cost_inr": costs["estimated_round_trip_cost_inr"],
+        "slippage_per_share_inr": costs["slippage_per_share_inr"],
+        "interval_minutes": interval,
+    }
+    def evaluate(period_bars):
+        results = {}
+        for row in rows:
+            symbol_bars = [b for b in period_bars if b["exchange"] == row["exchange"] and b["symbol"] == row["symbol"]]
+            if not symbol_bars:
+                results[row["symbol"]] = {"metrics": {"trade_count": 0}, "trades": [], "skipped": [],
+                                          "warning": "NO_CANDLES"}
+                continue
+            args = dict(base, tick_size=row["tick_size"])
+            results[row["symbol"]] = backtest.run_backtest(symbol_bars, **args)
+        return results
+    development = [b for b in bars if datetime.date.fromisoformat(b["timestamp"][:10]) <= split_date]
+    holdout = [b for b in bars if datetime.date.fromisoformat(b["timestamp"][:10]) > split_date]
+    return {
+        "strategy": "ORB", "provider": "Upstox historical candles",
+        "exchange": rows[0]["exchange"], "interval_minutes": interval,
+        "date_range": {"from": from_date.isoformat(), "to": to_date.isoformat()},
+        "split": {"development_through": split_date.isoformat(),
+                  "out_of_sample_from": (split_date + datetime.timedelta(days=1)).isoformat()},
+        "assumptions": base,
+        "development": evaluate(development),
+        "out_of_sample": evaluate(holdout),
+        "paper": True, "live_trading_enabled": False,
+        "execution": "HISTORICAL_SIMULATION_ONLY",
+        "warning": "Out-of-sample results are meaningful only if strategy parameters were fixed before reviewing this period. This is not a profitability forecast.",
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Read-only Upstox historical ORB backtest")
+    parser.add_argument("--registry", default=str(HERE / "instruments.nifty50.json"))
+    parser.add_argument("--config", default=str(HERE / "india_config.json"))
+    parser.add_argument("--exchange", choices=("NSE",), default="NSE")
+    parser.add_argument("--from-date", required=True)
+    parser.add_argument("--to-date", required=True)
+    parser.add_argument("--split-date", required=True, help="Last development-period date; later dates are untouched holdout")
+    parser.add_argument("--interval", type=int, choices=(5,), default=5)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--pause-seconds", type=float, default=0.25)
+    parser.add_argument("--out")
+    args = parser.parse_args(argv)
+    try:
+        start = datetime.date.fromisoformat(args.from_date)
+        end = datetime.date.fromisoformat(args.to_date)
+        split = datetime.date.fromisoformat(args.split_date)
+        if end < start or args.pause_seconds < 0 or (args.limit is not None and args.limit < 1):
+            raise upstox.UpstoxDataError("Invalid date range, pause, or symbol limit")
+        rows, config = load_inputs(args.registry, args.config, args.exchange, args.limit)
+        report = run_split_backtest(rows, config, start, end, split, args.interval, args.pause_seconds)
+        rendered = json.dumps(report, indent=2)
+        if args.out:
+            pathlib.Path(args.out).write_text(rendered + "\n", encoding="utf-8")
+        print(rendered)
+        return 0
+    except (upstox.UpstoxDataError, backtest.BacktestError) as exc:
+        print("backtest_upstox.py: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
