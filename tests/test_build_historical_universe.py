@@ -1,0 +1,140 @@
+import csv
+import importlib.util
+import pathlib
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "build_historical_universe", ROOT / "trader-india" / "build_historical_universe.py"
+)
+builder = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(builder)
+
+URL = "https://www.niftyindices.com/reports/historical-data"
+A = ("AAA", "INE001A01018")
+B = ("BBB", "INE002A01018")
+C = ("CCC", "INE003A01018")
+
+
+class HistoricalUniverseBuilderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.snapshots = self.root / "snapshots"
+        self.snapshots.mkdir()
+        self.changes = self.root / "changes.csv"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_snapshot(self, month, members):
+        path = self.snapshots / (month + ".csv")
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=["Symbol", "ISIN", "Source_URL", "Verified"])
+            writer.writeheader()
+            for symbol, isin in members:
+                writer.writerow({"Symbol": symbol, "ISIN": isin, "Source_URL": URL, "Verified": "true"})
+        return path
+
+    def write_events(self, rows):
+        with self.changes.open("w", newline="", encoding="utf-8") as handle:
+            fields = ["Effective_Date", "Action", "Symbol", "Old_Symbol", "ISIN", "Source_URL", "Verified"]
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({
+                    "Effective_Date": row[0], "Action": row[1], "Symbol": row[2],
+                    "Old_Symbol": row[3] if len(row) > 3 else "",
+                    "ISIN": row[4] if len(row) > 4 else row[3],
+                    "Source_URL": URL, "Verified": "true",
+                })
+
+    def test_builds_and_reconciles_add_remove_intervals(self):
+        self.write_snapshot("2025-01", [A, B])
+        self.write_snapshot("2025-02", [A, C])
+        self.write_snapshot("2025-03", [A, C])
+        self.write_events([
+            ("2025-02-10", "REMOVE", B[0], "", B[1]),
+            ("2025-02-10", "ADD", C[0], "", C[1]),
+        ])
+        archive = builder.build_archive(self.snapshots, self.changes)
+        by_identity = {(row["symbol"], row["isin"]): row for row in archive["memberships"]}
+        self.assertEqual(by_identity[A]["effective_from"], "2025-01-31")
+        self.assertEqual(by_identity[A]["effective_to"], "2025-03-31")
+        self.assertEqual(by_identity[B]["effective_to"], "2025-02-09")
+        self.assertEqual(by_identity[C]["effective_from"], "2025-02-10")
+        self.assertEqual(len(archive["source_manifest"]["snapshots"]), 3)
+        self.assertEqual(len(archive["change_events"]), 2)
+        self.assertTrue(archive["coverage_verified"])
+
+    def test_rejects_missing_effective_dated_event(self):
+        self.write_snapshot("2025-01", [A, B])
+        self.write_snapshot("2025-02", [A, C])
+        self.write_events([])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "Snapshot reconciliation failed"):
+            builder.build_archive(self.snapshots, self.changes)
+
+    def test_rejects_monthly_snapshot_gap(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-03", [A])
+        self.write_events([])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "Monthly snapshot gap"):
+            builder.build_archive(self.snapshots, self.changes)
+
+    def test_rejects_unverified_snapshot_row(self):
+        self.write_snapshot("2025-01", [A])
+        path = self.snapshots / "2025-01.csv"
+        content = path.read_text().replace(",true", ",false")
+        path.write_text(content)
+        self.write_events([])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "must be explicitly true"):
+            builder.build_archive(self.snapshots, self.changes)
+
+    def test_rejects_unverified_change_event(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [A, B])
+        self.write_events([("2025-02-10", "ADD", B[0], "", B[1])])
+        content = self.changes.read_text().replace(",true", ",false")
+        self.changes.write_text(content)
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "must be explicitly true"):
+            builder.build_archive(self.snapshots, self.changes)
+
+    def test_rejects_change_without_source_url(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [A, B])
+        self.write_events([("2025-02-10", "ADD", B[0], "", B[1])])
+        content = self.changes.read_text().replace(URL, "not-a-url")
+        self.changes.write_text(content)
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "must be an HTTPS URL"):
+            builder.build_archive(self.snapshots, self.changes)
+
+    def test_supports_rename_by_isin(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [("NEWAAA", A[1])])
+        self.write_events([("2025-02-10", "RENAME", "NEWAAA", "AAA", A[1])])
+        archive = builder.build_archive(self.snapshots, self.changes)
+        old = next(row for row in archive["memberships"] if row["symbol"] == "AAA")
+        new = next(row for row in archive["memberships"] if row["symbol"] == "NEWAAA")
+        self.assertEqual(old["effective_to"], "2025-02-09")
+        self.assertEqual(new["effective_from"], "2025-02-10")
+        self.assertEqual(old["isin"], new["isin"])
+
+    def test_keeps_delisted_member_unmapped_instead_of_fabricating_key(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [A])
+        self.write_events([])
+        archive = builder.build_archive(self.snapshots, self.changes)
+        self.assertIsNone(archive["memberships"][0]["instrument_key"])
+        self.assertFalse(archive["memberships"][0]["instrument_key_verified"])
+
+    def test_rejects_add_of_already_active_isin(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [A])
+        self.write_events([("2025-02-10", "ADD", A[0], "", A[1])])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "already active ISIN"):
+            builder.build_archive(self.snapshots, self.changes)
+
+
+if __name__ == "__main__":
+    unittest.main()
