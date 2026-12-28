@@ -44,7 +44,7 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         end = _day(end_date, "end_date") if end_date else coverage_to
         validated = point_in_time_universe.validate_universe(
             universe_document, exchange=str(universe_document.get("exchange") or "NSE").upper(),
-            start_date=start.isoformat(), end_date=end.isoformat()
+            start_date=start, end_date=end
         )
     except (point_in_time_universe.UniverseError, AttributeError) as exc:
         raise PriceCoverageError(str(exc))
