@@ -149,17 +149,23 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         planned_risk = float(plan["max_planned_loss_inr"])
         max_trade_risk = float(risk_limits["max_loss_per_trade_inr"])
         stop_loss = float(plan["stop_loss"])
+        target = float(plan["target"])
         estimated_costs = float(plan.get("estimated_round_trip_cost_inr", 0.0))
     except (TypeError, ValueError, KeyError):
-        raise PaperLedgerError("Per-trade risk, stop-loss and plan risk must be configured")
-    if not all(map(math.isfinite, (planned_risk, max_trade_risk, stop_loss, estimated_costs))):
-        raise PaperLedgerError("Plan risk, stop-loss and costs must be finite")
-    if planned_risk <= 0 or max_trade_risk <= 0 or stop_loss <= 0 or estimated_costs < 0:
-        raise PaperLedgerError("Plan has invalid per-trade risk, stop-loss or costs")
+        raise PaperLedgerError("Per-trade risk, stop-loss, target and plan risk must be configured")
+    if not all(map(math.isfinite, (planned_risk, max_trade_risk, stop_loss, target, estimated_costs))):
+        raise PaperLedgerError("Plan risk, stop-loss, target and costs must be finite")
+    if (planned_risk <= 0 or max_trade_risk <= 0 or stop_loss <= 0
+            or target <= 0 or estimated_costs < 0):
+        raise PaperLedgerError("Plan has invalid per-trade risk, stop-loss, target or costs")
     if planned_risk > max_trade_risk:
         raise PaperLedgerError("Plan exceeds per-trade risk limit")
     if entry <= stop_loss:
         raise PaperLedgerError("Actual entry fill must be above the stop-loss")
+    if entry >= target:
+        raise PaperLedgerError(
+            "Actual entry fill is at or above the planned target; regenerate the trade plan"
+        )
     actual_planned_risk = round((entry - stop_loss) * qty + estimated_costs, 2)
     if actual_planned_risk > max_trade_risk:
         raise PaperLedgerError(
