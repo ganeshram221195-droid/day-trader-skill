@@ -378,3 +378,33 @@ The builder requires consecutive monthly snapshots of exactly 50 constituents by
 Membership history is independent from broker instrument identifiers. The archive can retain a historically valid member even when Upstox no longer supplies a current instrument key for a delisted or renamed security. An optional mapping CSV can be passed using `--instrument-map` with columns `Symbol,ISIN,Instrument_Key,Instrument_Key_Verified`; only verified NSE_EQ keys are accepted. The builder never fabricates a key. The existing Upstox backtest refuses to run if any selected historical member lacks a verified key, because current Upstox history cannot be assumed to contain a delisted security's price series. A separate delisted-security price source and identity reconciliation are required before that part of the historical universe can be backtested.
 
 The resulting `coverage_verified` flag means the supplied monthly snapshots and change events reconciled successfully for the stated period; it is not an NSE certification or a guarantee that the input documents were transcribed correctly. Keep original source documents for audit. The current archive does not claim coverage before its first supplied month-end snapshot or after its last supplied month-end snapshot. Never extrapolate today's constituents backwards.
+
+
+## Historical cash-equity price coverage
+
+Use `audit_historical_price_coverage.py` to compare a verified
+point-in-time membership archive against locally collected/imported candles.
+The report separates no observed candles, missing current broker mappings,
+ISIN/key mismatches, candles outside a member's effective dates, and symbols
+not represented in the archive. It never assigns a cause to missing data.
+Historical membership completeness and historical price completeness are
+separate checks; price-history survivorship bias remains possible even when
+membership evidence is complete.
+
+Upstox's public Historical Candle Data V3 documentation states that minute
+and hour candles are available from January 2022; minute intervals of 1–15
+have a one-month maximum retrieval window per request. Larger date ranges
+must be fetched in chunks and independently reconciled. Its expired-instrument
+historical endpoint is documented for expired derivative contracts and must
+not be treated as a delisted cash-equity history solution. An invalid cash
+equity instrument key is not proof that the security has no historical price
+record. For older or unavailable cash-equity history, use an independently
+verified licensed source/import process and preserve the source, identity,
+time zone, interval, adjustment policy and original file hashes.
+
+NSE Data & Analytics lists paid historical-data products and 1-minute/5-minute
+snapshot products. These are potential vendor/source routes, not proof that
+a specific historical equity OHLCV archive, symbol coverage, licence or
+retention period is included. Confirm the product specification and rights
+directly before acquisition. No external price history is bundled or
+fabricated by this repository.
