@@ -120,6 +120,19 @@ class OrbBacktestTests(unittest.TestCase):
         result = self.run_bt([])
         self.assertEqual(result["breakdowns"], {"by_symbol": {}, "by_day": {}})
 
+    def test_portfolio_exposure_cap_limits_simulated_position_size(self):
+        result = self.run_bt(
+            session(candle("09:35:00", 103, 108, 102, 107)),
+            max_portfolio_exposure_inr=500,
+        )
+        trade = result["trades"][0]
+        self.assertLessEqual(trade["quantity"] * trade["entry"], 500)
+
+    def test_invalid_fractional_trade_limit_is_rejected(self):
+        with self.assertRaisesRegex(bt.BacktestError, "positive integer"):
+            self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)),
+                        max_trades_per_day=1.5)
+
     def test_invalid_tick_size_rejected(self):
         with self.assertRaises(bt.BacktestError):
             self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)), tick_size=0)
