@@ -254,3 +254,10 @@ risk-checked MANUAL_ONLY plan, records a simulated entry and exit in a temporary
 ledger, and verifies the read-only performance report. It also checks that an
 oversized actual fill and an entry beyond the daily trade-count limit are
 rejected. No broker credentials, network calls or order endpoints are used.
+
+
+The end-to-end integration suite also exercises competing symbol signals against
+aggregate open exposure and carries an open position across a trading-date
+boundary. It verifies that closing the earlier position releases exposure for
+a later-day entry, while the analytics report keeps closed and open positions
+separate by trading date.
