@@ -190,6 +190,18 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
             "coverage_from": "2026-01-01", "coverage_to": "2026-01-10",
             "coverage_verified": True,
             "coverage_source": "https://www.niftyindices.com/reports/historical-data",
+            "coverage_method": "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS",
+            "source_manifest": {
+                "snapshots": [{
+                    "snapshot_date": "2026-01-31", "file": "2026-01.csv",
+                    "sha256": "a" * 64,
+                    "source_urls": ["https://www.niftyindices.com/reports/historical-data"],
+                    "member_count": 1, "evidence_files": {"jan.zip": "b" * 64}
+                }],
+                "changes_file": {"file": "changes.csv", "sha256": "c" * 64,
+                                 "event_count": 0, "evidence_files": {}}
+            },
+            "change_events": [],
             "memberships": [{
                 "exchange": "NSE", "symbol": "AAA", "isin": "INE002A01018",
                 "instrument_key": "NSE_EQ|INE002A01018", "instrument_key_verified": True,
