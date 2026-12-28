@@ -1,0 +1,107 @@
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "audit_historical_price_coverage",
+    ROOT / "trader-india" / "audit_historical_price_coverage.py"
+)
+audit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audit)
+
+
+def universe():
+    return {
+        "schema_version": 1, "universe_name": "TEST INDEX", "exchange": "NSE",
+        "coverage_from": "2026-01-01", "coverage_to": "2026-01-31",
+        "coverage_verified": True, "coverage_source": "https://example.com/universe",
+        "memberships": [
+            {"exchange": "NSE", "symbol": "AAA", "isin": "INE000A01011",
+             "instrument_key": "NSE_EQ|INE000A01011", "instrument_key_verified": True,
+             "effective_from": "2026-01-01", "effective_to": "2026-01-31",
+             "verified": True, "source": "https://example.com/a"},
+            {"exchange": "NSE", "symbol": "BBB", "isin": "INE000B01011",
+             "instrument_key": None, "instrument_key_verified": False,
+             "effective_from": "2026-01-10", "effective_to": "2026-01-31",
+             "verified": True, "source": "https://example.com/b"},
+        ],
+    }
+
+
+def candle(symbol="AAA", day="2026-01-05", isin="INE000A01011", key="NSE_EQ|INE000A01011"):
+    row = {"timestamp": day + "T09:15:00+05:30", "exchange": "NSE", "symbol": symbol,
+           "open": 100, "high": 101, "low": 99, "close": 100, "volume": 100}
+    if isin is not None:
+        row["isin"] = isin
+    if key is not None:
+        row["instrument_key"] = key
+    return row
+
+
+class HistoricalPriceCoverageTests(unittest.TestCase):
+    def test_reports_member_without_any_price_observations(self):
+        result = audit.audit_price_coverage(universe(), {"candles": [candle()]})
+        self.assertEqual(result["members_with_any_observed_candles"], 1)
+        self.assertEqual(result["members_with_no_observed_candles"], 1)
+        self.assertEqual(result["no_candle_members"][0]["symbol"], "BBB")
+        self.assertFalse(result["price_history_completeness_verified"])
+        self.assertFalse(result["safe_to_use_for_point_in_time_backtest"])
+
+    def test_reports_verified_key_gap_for_historical_member(self):
+        result = audit.audit_price_coverage(universe(), {"candles": [candle()]})
+        self.assertEqual(result["members_missing_verified_current_instrument_key"], 1)
+        self.assertEqual(result["missing_key_members"][0]["symbol"], "BBB")
+
+    def test_rejects_isin_mismatch_and_does_not_count_candle(self):
+        result = audit.audit_price_coverage(universe(), {"candles": [
+            candle(isin="INE999Z01011")
+        ]})
+        self.assertEqual(result["identity_mismatch_candle_count"], 1)
+        self.assertEqual(result["members"][0]["candle_count"], 0)
+        self.assertIn("ISIN_MISMATCH", result["identity_mismatch_examples"][0]["reasons"])
+
+    def test_rejects_instrument_key_mismatch(self):
+        result = audit.audit_price_coverage(universe(), {"candles": [
+            candle(key="NSE_EQ|INE999Z01011")
+        ]})
+        self.assertEqual(result["identity_mismatch_candle_count"], 1)
+        self.assertIn("INSTRUMENT_KEY_MISMATCH", result["identity_mismatch_examples"][0]["reasons"])
+
+    def test_counts_unidentified_candles_as_unverified(self):
+        result = audit.audit_price_coverage(universe(), {"candles": [
+            candle(isin=None, key=None)
+        ]})
+        self.assertEqual(result["candles_without_isin_or_instrument_key"], 1)
+        self.assertFalse(result["safe_to_use_for_point_in_time_backtest"])
+
+    def test_separates_out_of_membership_and_unknown_symbols(self):
+        result = audit.audit_price_coverage(universe(), {"candles": [
+            candle(day="2026-02-02"), candle(symbol="ZZZ")
+        ]})
+        self.assertEqual(result["candles_outside_membership_intervals"], 1)
+        self.assertEqual(result["candles_for_symbols_outside_archive"], 1)
+
+    def test_rejects_naive_timestamp(self):
+        row = candle()
+        row["timestamp"] = "2026-01-05T09:15:00"
+        with self.assertRaisesRegex(audit.PriceCoverageError, "timezone"):
+            audit.audit_price_coverage(universe(), {"candles": [row]})
+
+    def test_rejects_duplicate_candle(self):
+        row = candle()
+        with self.assertRaisesRegex(audit.PriceCoverageError, "Duplicate"):
+            audit.audit_price_coverage(universe(), {"candles": [row, row.copy()]})
+
+    def test_rejects_audit_range_outside_archive(self):
+        with self.assertRaisesRegex(audit.PriceCoverageError, "does not cover"):
+            audit.audit_price_coverage(universe(), {"candles": []}, "2025-12-31", "2026-01-31")
+
+    def test_preserves_paper_only_flags(self):
+        result = audit.audit_price_coverage(universe(), {"candles": [candle()]})
+        self.assertIs(result["paper"], True)
+        self.assertIs(result["live_trading_enabled"], False)
+
+
+if __name__ == "__main__":
+    unittest.main()
