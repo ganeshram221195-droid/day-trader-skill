@@ -99,6 +99,24 @@ class PaperAnalyticsTests(unittest.TestCase):
         self.assertEqual(summary["net_pnl_inr"], 0)
         self.assertEqual(summary["profit_factor"], None)
 
+    def test_accepts_utc_close_timestamp_when_ist_trade_date_matches(self):
+        ledger = {"trades": [
+            {"trade_id": "utc-close", "trade_date": "2026-12-29",
+             "closed_at": "2026-12-28T19:30:00+00:00",
+             "status": "CLOSED", "realized_pnl_inr": 10}
+        ]}
+        report = analytics.build_report(ledger)
+        self.assertEqual(report["by_day"]["2026-12-29"]["trade_count"], 1)
+
+    def test_rejects_close_timestamp_when_ist_trade_date_differs(self):
+        ledger = {"trades": [
+            {"trade_id": "wrong-local-day", "trade_date": "2026-12-28",
+             "closed_at": "2026-12-28T19:30:00+00:00",
+             "status": "CLOSED", "realized_pnl_inr": 10}
+        ]}
+        with self.assertRaisesRegex(analytics.AnalyticsError, "IST date"):
+            analytics.build_report(ledger)
+
 
 if __name__ == "__main__":
     unittest.main()
