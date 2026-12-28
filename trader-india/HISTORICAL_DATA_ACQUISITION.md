@@ -1,0 +1,124 @@
+# Historical data acquisition plan
+
+Status: source research complete; no licensed historical intraday price archive has
+been acquired or loaded into this repository.
+
+## Objective
+
+Build an evidence-backed NIFTY 50 ORB research dataset that includes stocks
+which later left the index, changed ticker, merged, or delisted. Keep two
+separate source layers:
+
+1. Point-in-time index membership and effective-dated identity evidence.
+2. Individual cash-equity OHLCV candles at 5-minute resolution (plus any
+   required daily reference data).
+
+A current constituent list paired with today's tradable instruments is not an
+acceptable historical universe.
+
+## Official source findings
+
+### NIFTY Indices membership evidence
+
+- Historical reports portal:
+  https://www.niftyindices.com/reports/historical-data
+- Monthly reports portal:
+  https://www.niftyindices.com/reports/monthly-reports
+- The monthly reports page lists "Indices Market Capitalisation & Weightage
+  (zip)" and "Market Capitalisation, Weightage, Beta (Zip)", with an archive
+  entry. These are promising sources for dated constituent snapshots.
+- Preserve each original monthly ZIP/PDF/CSV. Record the report month, exact
+  publication/effective date, source URL, download date and SHA-256.
+- Use dated index-change notices/press releases to establish effective dates
+  between snapshots. A press-release publication date is not automatically
+  the effective date.
+- Do not assume all indices or all years are present in every monthly archive.
+  Measure coverage month by month and fail closed on unreconciled gaps.
+
+### NSE Data & Analytics price products
+
+- Product overview:
+  https://www.nse.in/static/market-data/real-time-data-subscription
+- Historical/EOD overview:
+  https://www.nse.in/static/market-data/eod-historical-data-subscription
+- NSE describes 1-minute and 5-minute snapshot feeds as quote/trade-related
+  data generated at regular intervals and distributed as binary files over
+  SFTP. This is a real-time snapshot product description; it does **not**
+  establish that a multi-year historical 5-minute OHLCV archive is included.
+- NSE separately lists paid EOD data and historical order/trade data. The
+  published page describes EOD files and historical order/trade information,
+  but does not by itself prove that the required multi-year per-security
+  5-minute OHLCV product, coverage, delisted-security retention or usage
+  rights are included.
+- Treat NSE Data & Analytics as the first official vendor to ask for a written
+  specification and quote, not as a confirmed source until those details are
+  supplied.
+
+## Exact requirements to send to a data provider
+
+Request a written answer and a sample file before purchase:
+
+1. NSE cash-equity 5-minute OHLCV for every security in the NIFTY 50 historical
+   membership period requested; identify earliest and latest dates.
+2. Retention for delisted, suspended, merged, renamed and otherwise inactive
+   securities. Confirm whether old symbols remain queryable.
+3. Stable security identity: ISIN, exchange, historical symbol, and effective
+   dates for ticker/security changes. Explain how symbol reuse is represented.
+4. Candle timestamp convention and timezone (must be unambiguous), interval
+   boundary convention, session coverage, and treatment of opening/closing
+   auctions and special sessions.
+5. Whether no-trade intervals are emitted, omitted, or represented by
+   zero-volume candles. Define volume units and corrections.
+6. Whether OHLC prices are adjusted for splits, bonuses, rights, dividends,
+   mergers or other corporate actions. Require a dated adjustment policy and
+   corporate-action event file.
+7. Treatment of corrected trades, cancelled trades, bad ticks, duplicate
+   timestamps, exchange halts and missing files.
+8. Delivery format, sample data, API/SFTP access, request limits, historical
+   backfill process and update/correction SLA.
+9. Licence scope: personal research, internal use, non-display use, derived
+   data, storage duration, redistribution and use in a hosted application.
+10. Full price, taxes, minimum term, per-exchange/per-security charges and
+    whether a small pilot sample can be purchased first.
+
+Suggested request size: ask for one liquid active stock, one former NIFTY 50
+constituent that later left the index, and one renamed/merged/delisted case,
+covering at least 20 consecutive trading sessions at 5-minute resolution.
+This sample is a schema/quality/rights test, not a strategy backtest.
+
+## Acceptance gates before purchase or use
+
+- The provider supplies a sample whose fields map to
+  `import_historical_prices.py` without guessing or data fabrication.
+- The sample has exchange, symbol, ISIN, timezone-aware timestamps, OHLC,
+  volume and interval. If ISIN is absent, do not infer it from ticker alone.
+- We can reconcile the sample to effective-dated membership and corporate
+  action evidence.
+- The vendor documents historical coverage for inactive/delisted securities.
+- Price adjustment status and licensing are explicit and supported by
+  contractual/product documentation.
+- The sample passes the importer, point-in-time identity gate, intraday data
+  auditor and historical price coverage auditor.
+- Missing bars remain missing; no synthetic candles are introduced.
+- Keep source files immutable and hash them before normalization.
+
+## Current decision
+
+1. Build point-in-time NIFTY 50 membership from official monthly reports and
+   effective-dated index notices, preserving original evidence.
+2. Obtain a written NSE Data & Analytics quote/specification for historical
+   5-minute cash-equity OHLCV, specifically including inactive/delisted
+   securities.
+3. Compare any authorized vendor sample against the acceptance gates above.
+4. Only then populate the archive and run exploratory backtests.
+
+Do not purchase a feed, sign up for a paid plan, or represent a product as
+suitable until its coverage, sample format and licence are verified. No price
+history is currently bundled or claimed complete.
+
+## Project safety boundary
+
+All tools remain offline research / paper-only. No broker order placement,
+modification or cancellation is implemented. Existing capital and risk limits
+remain in force. Even a clean import or backtest does not establish future
+profitability, complete historical coverage or absence of survivorship bias.
