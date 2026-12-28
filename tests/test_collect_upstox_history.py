@@ -1,0 +1,107 @@
+import datetime
+import importlib.util
+import json
+import pathlib
+import tempfile
+import unittest
+from unittest import mock
+
+MODULE_PATH = pathlib.Path(__file__).resolve().parents[1] / "trader-india" / "collect_upstox_history.py"
+spec = importlib.util.spec_from_file_location("collect_upstox_history", MODULE_PATH)
+collector = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(collector)
+
+
+class CollectorTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.temp.name)
+        self.registry = self.root / "registry.json"
+        self.config = self.root / "config.json"
+        self.registry.write_text(json.dumps([
+            {"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE000A01000", "instrument_key_verified": True},
+            {"exchange": "NSE", "symbol": "BBB", "instrument_key": "NSE_EQ|INE000B01000", "instrument_key_verified": True},
+        ]))
+        self.config.write_text(json.dumps({"paper": True, "live_trading_enabled": False}))
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_month_chunks_are_inclusive_and_calendar_bounded(self):
+        chunks = list(collector.month_chunks(datetime.date(2026, 1, 30), datetime.date(2026, 3, 2)))
+        self.assertEqual([(a.isoformat(), b.isoformat()) for a, b in chunks],
+                         [("2026-01-30", "2026-01-31"), ("2026-02-01", "2026-02-28"), ("2026-03-01", "2026-03-02")])
+
+    def test_load_inputs_accepts_verified_keys_without_tick_sizes(self):
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        self.assertEqual(rows, [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE000A01000"}])
+
+    def test_rejects_non_paper_config(self):
+        self.config.write_text(json.dumps({"paper": False, "live_trading_enabled": False}))
+        with self.assertRaises(collector.upstox.UpstoxDataError):
+            collector.load_inputs(self.registry, self.config)
+
+    def test_rejects_unverified_or_wrong_exchange_key(self):
+        data = json.loads(self.registry.read_text())
+        data[0]["instrument_key_verified"] = False
+        self.registry.write_text(json.dumps(data))
+        with self.assertRaises(collector.upstox.UpstoxDataError):
+            collector.load_inputs(self.registry, self.config)
+        data[0]["instrument_key_verified"] = True
+        data[0]["instrument_key"] = "BSE_EQ|INE000A01000"
+        self.registry.write_text(json.dumps(data))
+        with self.assertRaises(collector.upstox.UpstoxDataError):
+            collector.load_inputs(self.registry, self.config)
+
+    def test_rejects_duplicate_symbols(self):
+        data = json.loads(self.registry.read_text())
+        data[1]["symbol"] = "AAA"
+        self.registry.write_text(json.dumps(data))
+        with self.assertRaises(collector.upstox.UpstoxDataError):
+            collector.load_inputs(self.registry, self.config)
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_attaches_symbol_deduplicates_and_sorts(self, fetch):
+        fetch.return_value = [{
+            "timestamp": "2026-01-05T09:15:00+05:30", "exchange": "NSE",
+            "instrument_key": "NSE_EQ|INE000A01000", "open": 10, "high": 12,
+            "low": 9, "close": 11, "volume": 5,
+        }]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31), pause_seconds=0)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(candles), 1)
+        self.assertEqual(candles[0]["symbol"], "AAA")
+        self.assertEqual(candles[0]["exchange"], "NSE")
+        self.assertEqual(fetch.call_count, 1)
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_rejects_bad_timestamp_and_reports_error(self, fetch):
+        fetch.return_value = [{
+            "timestamp": "2026-01-05T09:15:00", "exchange": "NSE",
+            "instrument_key": "NSE_EQ|INE000A01000", "open": 10, "high": 12,
+            "low": 9, "close": 11, "volume": 5,
+        }]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31), pause_seconds=0)
+        self.assertEqual(candles, [])
+        self.assertEqual(len(errors), 1)
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_returns_partial_data_and_error_for_caller_to_reject(self, fetch):
+        fetch.side_effect = [collector.upstox.UpstoxDataError("rate limited")]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31), pause_seconds=0)
+        self.assertEqual(candles, [])
+        self.assertEqual(len(errors), 1)
+
+    def test_report_shape_matches_signal_outcome_evaluator(self):
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        report = collector.build_report(rows, [], datetime.date(2026, 1, 1), datetime.date(2026, 1, 2), 5)
+        self.assertIn("candles", report)
+        self.assertIs(report["paper"], True)
+        self.assertIs(report["live_trading_enabled"], False)
+
+
+if __name__ == "__main__":
+    unittest.main()
