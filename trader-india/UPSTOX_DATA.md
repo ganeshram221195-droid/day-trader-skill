@@ -451,3 +451,36 @@ calendar) before considering any research use. The former compares observed
 candles to membership/identity records; the latter reports intraday interval
 gaps and zero-volume observations. Neither audit proves completeness or
 vendor authenticity.
+
+
+## Point-in-time price identity gate
+
+After importing a vendor CSV, validate every candle against the verified
+effective-dated universe before allowing the normalized file into research:
+
+```bash
+python3 trader-india/validate_historical_price_identity.py \
+  --universe trader-india/historical-universe/nifty50-membership.json \
+  --input trader-india/historical-prices.json \
+  --out trader-india/validated-historical-prices.json \
+  --report reports/price-identity-validation.json
+```
+
+The gate checks exchange, symbol, ISIN and local IST membership date. It
+supports a verified ticker rename because the old and new symbols are mapped
+to the same ISIN on their respective effective dates. It rejects unknown
+symbols, observations outside membership, ISIN mismatches, conflicting
+verified instrument keys, ambiguous membership and duplicate identity/time
+rows. It does not infer ISIN from a ticker or map an unrecognized security.
+
+The output dataset is written only if every input candle passes. If any row
+fails, a report is written and the command exits non-zero without emitting a
+partially filtered dataset. A matching ISIN is sufficient for historical
+identity when a current broker key is unavailable; any supplied key is checked
+against the archive when the archive has a verified key.
+
+A successful identity gate is not backtest approval: it explicitly keeps
+`backtest_ready=false`, price completeness unverified and survivorship bias
+possible. Run the intraday gap auditor and price coverage audit as separate
+checks. A complete authoritative session calendar and independently verified
+corporate-action/source treatment are still required.
