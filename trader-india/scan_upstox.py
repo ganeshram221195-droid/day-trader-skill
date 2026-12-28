@@ -242,7 +242,7 @@ def main(argv=None):
                 handle.write(rendered + "\n")
         print(rendered)
         return 0 if report["results"] and not report["errors"] else 1
-    except upstox.UpstoxDataError as exc:
+    except (upstox.UpstoxDataError, paper_ledger.PaperLedgerError) as exc:
         print("scan_upstox.py: %s" % exc, file=sys.stderr)
         return 1
 
