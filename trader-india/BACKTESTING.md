@@ -19,6 +19,11 @@ operator-supplied assumptions:
 - Exit evaluation begins only on the candle after the entry signal candle.
   A candle touching both stop and target exits at the stop (conservative
   stop-first assumption). Trades with no later completed candle are skipped.
+- For every triggered trade, timestamps must be continuous from the first
+  post-opening-range candle through the simulated exit. Missing/misaligned
+  candles invalidate that candidate. A session-close exit additionally requires
+  the final regular-session candle (15:25 for 5-minute data), so an early final
+  candle is never treated as the market close.
 - At most one ORB trade per symbol per day; the configured daily trade cap is
   enforced across the input universe. Equal-time candidates are processed in
   deterministic exchange/symbol order.
