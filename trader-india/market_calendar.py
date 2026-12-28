@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Validated exchange calendar helpers for conservative historical research."""
+import datetime
+
+EXCHANGES = ("NSE", "BSE")
+
+
+class MarketCalendarError(ValueError):
+    pass
+
+
+def _date(value, label):
+    try:
+        parsed = datetime.date.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        raise MarketCalendarError("%s must be YYYY-MM-DD" % label)
+    if parsed.isoformat() != str(value):
+        raise MarketCalendarError("%s must be YYYY-MM-DD" % label)
+    return parsed.isoformat()
+
+
+def validate_calendar(document):
+    if not isinstance(document, dict) or document.get("schema_version") != 1:
+        raise MarketCalendarError("Unsupported market calendar schema")
+    year = document.get("year")
+    if not isinstance(year, int) or year < 2000 or year > 2200:
+        raise MarketCalendarError("Calendar year must be a valid four-digit year")
+    exchanges = document.get("exchanges")
+    if not isinstance(exchanges, dict):
+        raise MarketCalendarError("Calendar exchanges must be an object")
+    normalized = {}
+    for exchange in EXCHANGES:
+        raw = exchanges.get(exchange)
+        if not isinstance(raw, dict):
+            raise MarketCalendarError("Calendar is missing %s data" % exchange)
+        closed = raw.get("closed_dates", [])
+        special = raw.get("special_sessions", [])
+        if not isinstance(closed, list) or not isinstance(special, list):
+            raise MarketCalendarError("Calendar date collections must be arrays")
+        closed_dates = [_date(item, "%s closed date" % exchange) for item in closed]
+        special_sessions = []
+        for item in special:
+            if not isinstance(item, dict):
+                raise MarketCalendarError("Special sessions must be objects")
+            day = _date(item.get("date"), "%s special-session date" % exchange)
+            start, end = item.get("start_time"), item.get("end_time")
+            for value, label in ((start, "start_time"), (end, "end_time")):
+                if value is not None:
+                    try:
+                        datetime.time.fromisoformat(str(value))
+                    except ValueError:
+                        raise MarketCalendarError("Special-session %s must be HH:MM[:SS]" % label)
+            if start is not None and end is not None and start >= end:
+                raise MarketCalendarError("Special-session end_time must follow start_time")
+            special_sessions.append({
+                "date": day, "description": str(item.get("description") or "Special session"),
+                "start_time": start, "end_time": end,
+            })
+        if len(set(closed_dates)) != len(closed_dates):
+            raise MarketCalendarError("Duplicate closed date for %s" % exchange)
+        special_dates = [item["date"] for item in special_sessions]
+        if len(set(special_dates)) != len(special_dates):
+            raise MarketCalendarError("Duplicate special-session date for %s" % exchange)
+        if set(closed_dates) & set(special_dates):
+            raise MarketCalendarError("A date cannot be both closed and a special session")
+        if any(datetime.date.fromisoformat(day).year != year for day in closed_dates + special_dates):
+            raise MarketCalendarError("Every calendar date must belong to calendar year %s" % year)
+        normalized[exchange] = {
+            "closed_dates": set(closed_dates),
+            "special_sessions": {item["date"]: item for item in special_sessions},
+        }
+    return {"year": year, "exchanges": normalized}
+
+
+def exclusion_reason(calendar, exchange, day):
+    """Return a skip reason for dates that are not standard full sessions."""
+    date_value = day.isoformat() if isinstance(day, datetime.date) else str(day)
+    if calendar is None:
+        parsed = datetime.date.fromisoformat(date_value)
+        return "NON_TRADING_WEEKEND" if parsed.weekday() >= 5 else None
+    if exchange not in calendar["exchanges"]:
+        raise MarketCalendarError("No calendar data for %s" % exchange)
+    if datetime.date.fromisoformat(date_value).year != calendar["year"]:
+        raise MarketCalendarError("Calendar does not cover %s" % date_value)
+    data = calendar["exchanges"][exchange]
+    if date_value in data["closed_dates"]:
+        return "MARKET_HOLIDAY"
+    if date_value in data["special_sessions"]:
+        return "SPECIAL_SESSION_EXCLUDED"
+    if datetime.date.fromisoformat(date_value).weekday() >= 5:
+        return "NON_TRADING_WEEKEND"
+    return None
