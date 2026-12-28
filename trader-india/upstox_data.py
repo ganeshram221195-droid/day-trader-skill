@@ -116,6 +116,27 @@ def _parse_candles(data, exchange, instrument_key):
     return result
 
 
+def fetch_market_holidays(token=None, timeout=DEFAULT_TIMEOUT):
+    """Fetch Upstox's current-year exchange holiday and special-timing calendar."""
+    data = _request_json("/v2/market/holidays", token=token, timeout=timeout)
+    if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
+        raise UpstoxDataError("Upstox market holidays response was malformed")
+    return data
+
+
+def fetch_market_timings(day, token=None, timeout=DEFAULT_TIMEOUT):
+    """Fetch date-specific exchange timings; timestamps are Unix milliseconds."""
+    try:
+        parsed = datetime.date.fromisoformat(str(day))
+    except ValueError:
+        raise UpstoxDataError("Market timing date must use YYYY-MM-DD")
+    data = _request_json("/v2/market/timings/%s" % parsed.isoformat(),
+                         token=token, timeout=timeout)
+    if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
+        raise UpstoxDataError("Upstox market timings response was malformed")
+    return data
+
+
 def fetch_historical_candles(instrument_key, exchange, from_date, to_date,
                              interval=5, token=None, timeout=DEFAULT_TIMEOUT):
     """Fetch historical minute candles; Upstox limits 1-15m requests to one month."""
