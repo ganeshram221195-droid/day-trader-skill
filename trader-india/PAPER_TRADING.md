@@ -114,11 +114,19 @@ touched in one candle, stop-first is assumed and ambiguity is flagged. If
 neither level is touched, the last supplied regular-session candle close is
 used. Non-triggered observations are retained as `NOT_TRIGGERED`.
 
-The report also records maximum favourable/adverse excursion per share.
+The report also records maximum favourable/adverse excursion per share,
+measured only through the hypothetical exit candle (later candles are excluded
+to avoid post-exit look-ahead). Its aggregate performance section includes
+wins/losses, win rate, average and total realised R, average MFE/MAE, and
+stop/target/session-close exit counts. Non-triggered or unevaluable signals
+are excluded from those trade-performance calculations.
+
 These are hypothetical candle-based outcomes, not actual fills: fees,
-slippage, liquidity, gaps and intrabar price paths are not inferred. Keep
-source candle data and reports private. This evaluator is research-only and
-cannot place, modify or cancel orders.
+slippage, liquidity, gaps and intrabar price paths are not inferred. If a
+dataset is incomplete, a session-close exit may reflect the last supplied
+candle rather than the actual market close; verify dataset coverage before
+interpreting results. Keep source candle data and reports private. This
+evaluator is research-only and cannot place, modify or cancel orders.
 
 ## Generate a local trading journal dashboard
 
