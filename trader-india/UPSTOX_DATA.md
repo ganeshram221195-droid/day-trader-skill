@@ -344,8 +344,8 @@ Official source entry points:
 Save each full month-end constituent list as `snapshots/YYYY-MM.csv`. Each CSV must have these columns:
 
 ```csv
-Symbol,ISIN,Source_URL,Verified
-AAA,INE001A01018,https://official-source.example/monthly-report,true
+Symbol,ISIN,Source_URL,Evidence_File,Verified
+AAA,INE001A01018,https://official-source.example/monthly-report,../evidence/monthly-report.zip,true
 ```
 
 The example row is a placeholder, not a real constituent. The file name identifies the snapshot month; the snapshot date is its calendar month-end. Preserve the original official ZIP/PDF/CSV alongside your working evidence archive, and use the exact source-document URL in `Source_URL`. A row is only `Verified=true` after a human has checked it against the source document. The builder does not OCR or guess names from PDFs.
@@ -353,8 +353,8 @@ The example row is a placeholder, not a real constituent. The file name identifi
 Create `changes.csv` from official effective-dated change announcements:
 
 ```csv
-Effective_Date,Action,Symbol,Old_Symbol,ISIN,Source_URL,Verified
-2025-02-10,REMOVE,OLDCO,,INE001A01018,https://official-source.example/change-notice,true
+Effective_Date,Action,Symbol,Old_Symbol,ISIN,Source_URL,Evidence_File,Verified
+2025-02-10,REMOVE,OLDCO,,INE001A01018,https://official-source.example/change-notice,evidence/change-notice.pdf,true
 2025-02-10,ADD,NEWCO,,INE002A01018,https://official-source.example/change-notice,true
 2025-06-02,RENAME,NEWNAME,OLDNAME,INE003A01018,https://official-source.example/rename-notice,true
 ```
@@ -371,7 +371,7 @@ python3 trader-india/build_historical_universe.py \\
   --out trader-india/historical-universe/nifty50-membership.json
 ```
 
-The builder requires consecutive monthly snapshots, verified rows and source URLs, verified effective-dated events, unique symbol/ISIN identities, and exact reconciliation of the reconstructed active set against every month-end snapshot. It fails closed on missing months, undocumented membership differences, conflicting identities, duplicate events or invalid event sequences. The output records SHA-256 hashes of every normalized snapshot and the change-event CSV, source URLs, event provenance and membership interval start/end evidence.
+The builder requires consecutive monthly snapshots, verified rows and source URLs, a local Evidence_File path for each original source document, verified effective-dated events, unique symbol/ISIN identities, and exact reconciliation of the reconstructed active set against every month-end snapshot. It fails closed on missing months, undocumented membership differences, conflicting identities, duplicate events or invalid event sequences. The output records SHA-256 hashes of every normalized snapshot, the change-event CSV, and every referenced original source document, along with source URLs, event provenance and membership interval start/end evidence.
 
 ### Instrument keys and delisted companies
 
