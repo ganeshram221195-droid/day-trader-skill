@@ -102,6 +102,9 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
         "schema_version": 1, "universe_name": document["universe_name"],
         "exchange": exchange, "coverage_from": coverage_from,
         "coverage_to": coverage_to, "coverage_source": source,
+        "coverage_method": document.get("coverage_method"),
+        "coverage_note": document.get("coverage_note"),
+        "source_manifest": document.get("source_manifest"),
         "memberships": parsed,
     }
 
