@@ -8,6 +8,7 @@ import argparse
 import datetime
 import importlib.util
 import json
+import math
 import pathlib
 import sys
 
@@ -67,6 +68,19 @@ def validate_price_dataset(universe_document, dataset):
             issues.append({"row": row_number, "reason": "INVALID_OR_NAIVE_TIMESTAMP"})
             continue
         local_day = stamp.astimezone(IST).date()
+        price_values = [candle.get(field) for field in ("open", "high", "low", "close")]
+        if any(isinstance(value, bool) or not isinstance(value, (int, float))
+               or not math.isfinite(value) or value <= 0 for value in price_values):
+            issues.append({"row": row_number, "reason": "INVALID_OHLC_VALUE"})
+            continue
+        open_price, high_price, low_price, close_price = price_values
+        if high_price < max(open_price, low_price, close_price) or low_price > min(open_price, high_price, close_price):
+            issues.append({"row": row_number, "reason": "INVALID_OHLC_RELATIONSHIP"})
+            continue
+        volume = candle.get("volume")
+        if isinstance(volume, bool) or not isinstance(volume, int) or volume < 0:
+            issues.append({"row": row_number, "reason": "INVALID_VOLUME"})
+            continue
         row_exchange = str(candle.get("exchange") or "").upper()
         symbol = str(candle.get("symbol") or "").strip().upper()
         isin = str(candle.get("isin") or "").strip().upper()
