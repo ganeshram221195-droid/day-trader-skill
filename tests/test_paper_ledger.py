@@ -31,6 +31,22 @@ class PaperLedgerTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_load_rejects_duplicate_trade_ids(self):
+        data = {"trades": [
+            {"trade_id": "duplicate", "trade_date": "2026-12-28", "status": "OPEN"},
+            {"trade_id": "duplicate", "trade_date": "2026-12-28", "status": "CLOSED"},
+        ]}
+        pathlib.Path(self.path).write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "duplicate trade ID"):
+            ledger.load_ledger(self.path)
+
+    def test_load_rejects_missing_trade_id_and_non_object_record(self):
+        for trades in ([{"status": "OPEN"}], ["not-a-trade"]):
+            with self.subTest(trades=trades):
+                pathlib.Path(self.path).write_text(json.dumps({"trades": trades}), encoding="utf-8")
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.load_ledger(self.path)
+
     def test_open_and_close_manual_paper_trade(self):
         trade = ledger.record_open_trade(self.path, self.plan, 100.5, self.risk, "2026-12-28")
         closed = ledger.close_paper_trade(self.path, trade["trade_id"], 110, 5)
