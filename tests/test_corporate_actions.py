@@ -13,7 +13,7 @@ spec.loader.exec_module(ca)
 def action(**updates):
     value = {
         "event_id": "NSE:AAA:BONUS:2026-06-01",
-        "exchange": "NSE", "symbol": "AAA", "action_type": "BONUS",
+        "exchange": "NSE", "symbol": "AAA", "isin": "INE000A01011", "action_type": "BONUS",
         "ex_date": "2026-06-01", "price_factor": 0.5,
         "verified": True, "source": "Official exchange corporate-action notice",
     }
@@ -24,7 +24,7 @@ def action(**updates):
 def candle(day, symbol="AAA"):
     return {
         "timestamp": day + "T09:15:00+05:30", "exchange": "NSE",
-        "symbol": symbol, "open": 100.0, "high": 110.0, "low": 90.0,
+        "symbol": symbol, "isin": "INE000A01011", "open": 100.0, "high": 110.0, "low": 90.0,
         "close": 105.0, "volume": 1000,
     }
 
@@ -71,6 +71,27 @@ class CorporateActionTests(unittest.TestCase):
         bar = candle("2026-05-29")
         bar["corporate_action_adjustments"] = ["NSE:AAA:BONUS:2026-06-01"]
         with self.assertRaisesRegex(ca.CorporateActionError, "already applied"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
+    def test_action_does_not_cross_reused_symbol_with_different_isin(self):
+        bar = candle("2026-05-29")
+        bar["isin"] = "INE999Z01011"
+        adjusted, metadata = ca.apply_split_bonus_adjustments(
+            [bar], {"schema_version": 1, "events": [action()]},
+            "UNADJUSTED_VERIFIED"
+        )
+        self.assertEqual(adjusted[0]["open"], 100.0)
+        self.assertEqual(metadata["adjusted_candle_count"], 0)
+
+    def test_event_and_candle_require_isin_identity(self):
+        with self.assertRaisesRegex(ca.CorporateActionError, "symbol and ISIN"):
+            ca.validate_actions({"schema_version": 1, "events": [action(isin="")]})
+        bar = candle("2026-05-29")
+        del bar["isin"]
+        with self.assertRaisesRegex(ca.CorporateActionError, "needs an ISIN"):
             ca.apply_split_bonus_adjustments(
                 [bar], {"schema_version": 1, "events": [action()]},
                 "UNADJUSTED_VERIFIED"
