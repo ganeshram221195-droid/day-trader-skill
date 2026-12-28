@@ -117,6 +117,20 @@ class PaperLedgerTests(unittest.TestCase):
         second = ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
         self.assertEqual(second["status"], "OPEN")
 
+    def test_portfolio_exposure_includes_open_positions_from_prior_days(self):
+        risk = dict(self.risk, max_portfolio_exposure_inr=1500)
+        prior = ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-27")
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "maximum portfolio exposure"):
+            ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
+        self.assertEqual(ledger.load_ledger(self.path)["trades"][0]["trade_id"], prior["trade_id"])
+
+    def test_closed_position_releases_portfolio_exposure(self):
+        risk = dict(self.risk, max_portfolio_exposure_inr=1500)
+        first = ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
+        ledger.close_paper_trade(self.path, first["trade_id"], 101, 0)
+        second = ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
+        self.assertEqual(second["status"], "OPEN")
+
     def test_rejects_invalid_portfolio_exposure_cap(self):
         for cap in (0, -1, float("nan"), float("inf"), "bad"):
             with self.subTest(cap=cap):
