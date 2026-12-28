@@ -47,10 +47,32 @@ def save_ledger(path, ledger):
 def daily_snapshot(ledger, day=None):
     day = day or datetime.datetime.now(IST).date().isoformat()
     trades = [t for t in ledger["trades"] if t.get("trade_date") == day]
+    if any(not isinstance(t, dict) for t in trades):
+        raise PaperLedgerError("Paper ledger contains a malformed trade record")
     closed = [t for t in trades if t.get("status") == "CLOSED"]
-    realized_pnl = round(sum(float(t.get("realized_pnl_inr", 0)) for t in closed), 2)
     open_trades = [t for t in trades if t.get("status") == "OPEN"]
-    open_planned_risk = round(sum(max(0.0, float(t.get("planned_risk_inr") or 0)) for t in open_trades), 2)
+    if len(closed) + len(open_trades) != len(trades):
+        raise PaperLedgerError("Paper ledger contains an unsupported trade status")
+    realized_values = []
+    for trade in closed:
+        try:
+            value = float(trade["realized_pnl_inr"])
+        except (TypeError, ValueError, KeyError):
+            raise PaperLedgerError("Closed trade has invalid realized P&L")
+        if not math.isfinite(value):
+            raise PaperLedgerError("Closed trade realized P&L must be finite")
+        realized_values.append(value)
+    risk_values = []
+    for trade in open_trades:
+        try:
+            value = float(trade["planned_risk_inr"])
+        except (TypeError, ValueError, KeyError):
+            raise PaperLedgerError("Open trade has invalid planned risk")
+        if not math.isfinite(value) or value < 0:
+            raise PaperLedgerError("Open trade planned risk must be non-negative and finite")
+        risk_values.append(value)
+    realized_pnl = round(sum(realized_values), 2)
+    open_planned_risk = round(sum(risk_values), 2)
     realized_loss = max(0.0, -realized_pnl)
     return {
         "trade_date": day, "trades_opened": len(trades), "open_trades": len(open_trades),
@@ -159,15 +181,18 @@ def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=0.0):
         raise PaperLedgerError("Trade is not open")
     try:
         exit_price, costs = float(exit_fill), float(estimated_costs_inr)
-    except (TypeError, ValueError):
-        raise PaperLedgerError("Exit fill and costs must be numeric")
-    if not math.isfinite(exit_price) or not math.isfinite(costs):
-        raise PaperLedgerError("Exit fill and costs must be finite")
-    if exit_price <= 0 or costs < 0:
-        raise PaperLedgerError("Exit fill must be positive and costs non-negative")
+        actual_entry = float(trade["actual_entry"])
+        raw_quantity = float(trade["quantity"])
+    except (TypeError, ValueError, KeyError):
+        raise PaperLedgerError("Exit fill, costs and stored entry details must be numeric")
+    if not all(map(math.isfinite, (exit_price, costs, actual_entry, raw_quantity))):
+        raise PaperLedgerError("Exit fill, costs and stored entry details must be finite")
+    if exit_price <= 0 or costs < 0 or actual_entry <= 0 or raw_quantity <= 0 or not raw_quantity.is_integer():
+        raise PaperLedgerError("Exit fill and stored trade details must be valid positive values")
+    quantity = int(raw_quantity)
     trade["actual_exit"] = exit_price
     trade["estimated_costs_inr"] = round(costs, 2)
-    trade["realized_pnl_inr"] = round((exit_price - float(trade["actual_entry"])) * int(trade["quantity"]) - costs, 2)
+    trade["realized_pnl_inr"] = round((exit_price - actual_entry) * quantity - costs, 2)
     trade["status"] = "CLOSED"
     trade["closed_at"] = datetime.datetime.now(IST).isoformat()
     save_ledger(path, ledger)
