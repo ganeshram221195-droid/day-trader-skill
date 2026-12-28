@@ -140,3 +140,32 @@ mark-to-market exposure.
 ### Portfolio sequencing
 
 The portfolio replay processes eligible ORB signals in chronological signal-time order across the selected symbols. It permits only one open simulated position at a time: a later signal is skipped with `PORTFOLIO_POSITION_ALREADY_OPEN` when the preceding simulated trade has not yet exited. This conservative single-position assumption makes daily trade-count and realized daily-loss checks sequential rather than applying future trade outcomes to earlier signals. It is a simulation constraint, not a claim that the live market cannot produce overlapping signals.
+
+
+## Exchange calendar integration
+
+Upstox exposes the current-year Market Holidays endpoint and a date-specific
+Market Timings endpoint. Export a calendar with the read-only Analytics Token:
+
+```bash
+export UPSTOX_ANALYTICS_TOKEN="..."
+python3 trader-india/fetch_market_calendar.py --out trader-india/market-calendar-2026.json
+```
+
+Use it in the historical runner:
+
+```bash
+python3 trader-india/backtest_upstox.py \
+  --from-date 2026-01-01 --to-date 2026-12-31 \
+  --split-date 2026-06-30 --calendar trader-india/market-calendar-2026.json
+```
+
+The exporter records exchange-specific closed dates and fetches exact timings
+for special-timing sessions. The ORB engine currently excludes special sessions
+rather than applying a standard 09:15 opening range to them. It also excludes
+weekend candles. A supplied calendar is validated for both NSE and BSE and
+must cover the complete backtest year. Upstox's holiday endpoint is documented
+for the current year; historical-year calendars require an independently
+verified source and must not be extrapolated from the current-year response.
+If no calendar is supplied, the runner marks holiday-calendar verification as
+false; weekday holiday data is not inferred from missing candles.
