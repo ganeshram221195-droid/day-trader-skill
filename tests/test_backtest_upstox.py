@@ -58,13 +58,41 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
                 self.registry_row(instrument_key_verified=False)
             ])
             config = self.write_json(folder, "config.json", self.config())
-            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "No verified"):
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "Unverified or missing instrument key"):
                 runner.load_inputs(registry, config)
 
             registry = self.write_json(folder, "registry.json", [
                 self.registry_row(tick_size=None, tick_size_native=5)
             ])
             with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "Missing verified rupee tick"):
+                runner.load_inputs(registry, config)
+
+    def test_load_inputs_fails_closed_on_zero_tick_and_unverified_rows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = self.write_json(folder, "config.json", self.config(
+                instrument_tick_sizes={"NSE:AAA": 0.05}
+            ))
+            registry = self.write_json(folder, "registry.json", [
+                self.registry_row(tick_size=0)
+            ])
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "Tick size must be finite and positive"):
+                runner.load_inputs(registry, config)
+
+            registry = self.write_json(folder, "registry.json", [
+                self.registry_row(),
+                self.registry_row(symbol="BBB", instrument_key="NSE_EQ|INE003A01018",
+                                  instrument_key_verified=False)
+            ])
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "Unverified or missing instrument key"):
+                runner.load_inputs(registry, config)
+
+    def test_load_inputs_rejects_malformed_tick_size_mapping(self):
+        with tempfile.TemporaryDirectory() as folder:
+            registry = self.write_json(folder, "registry.json", [self.registry_row()])
+            config = self.write_json(folder, "config.json", self.config(
+                instrument_tick_sizes=[]
+            ))
+            with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "must be a JSON object"):
                 runner.load_inputs(registry, config)
 
     def test_load_inputs_rejects_unsafe_config_and_bad_key(self):
