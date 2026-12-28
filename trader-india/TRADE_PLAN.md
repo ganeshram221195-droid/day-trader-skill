@@ -23,11 +23,16 @@ price risk plus round-trip slippage. The output separates gross price risk,
 estimated costs and total planned loss. It also reports gross and estimated-net
 reward/risk ratios.
 
-The example config deliberately leaves cost estimates, risk limits and
-instrument tick sizes unset (`null` / empty map). They must be populated from
-your actual broker fee schedule, execution assumptions and current instrument
-master before relying on the figures. A zero cost input is treated as an
-explicit assumption of zero, not as a broker quote.
+The example config uses a provisional ₹65 round-trip cost buffer and
+₹0.05 per-share slippage per side for NSE equity intraday research. The fixed
+buffer is calibrated against an illustrative ₹25,000 buy / ₹25,000 sell Upstox
+round trip and is intentionally above the published brokerage-and-statutory
+estimate; it is not a dynamic fee calculator or a broker quote. See
+`BACKTESTING.md` for the assumptions and published-rate references. The
+instrument tick-size map remains empty and must be populated only with verified
+rupee tick sizes. Replace the cost and slippage assumptions with current
+broker-specific values before relying on the plan. A zero cost input is treated
+as an explicit assumption of zero, not as a broker quote.
 
 ## Important limitations
 
