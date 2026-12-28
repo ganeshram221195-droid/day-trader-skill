@@ -180,7 +180,7 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertFalse(report["data_quality"]["historical_universe_membership_reconstructed"])
         self.assertFalse(report["data_quality"]["special_or_shortened_sessions_modeled"])
         self.assertFalse(report["data_quality"]["exchange_holiday_calendar_verified"])
-        self.assertEqual(report["data_quality"]["zero_volume_candle_policy"], "ACCEPTED_UNVERIFIED")
+        self.assertEqual(report["data_quality"]["zero_volume_candle_policy"], "PRESERVED_UNVERIFIED_BACKTEST_REJECTS_AFFECTED_CANDIDATES")
 
     def test_corporate_action_adjustment_is_opt_in_and_reported(self):
         rows = [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE002A01018",
