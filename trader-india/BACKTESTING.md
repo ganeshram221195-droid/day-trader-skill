@@ -76,6 +76,8 @@ stress-test assumptions, not broker fee quotes. Do not select a strategy or
 tune parameters based on the out-of-sample scenarios; use them only to assess
 how sensitive the fixed strategy is to higher execution costs.
 
+The report includes a validation section comparing development and out-of-sample win rate, profit factor, expectancy, average R, drawdown and maximum losing streak. It flags an empty or small holdout, negative holdout net P&L/expectancy, and profit factor below 1. These are descriptive diagnostics, not pass/fail acceptance criteria or a strategy score. Fewer than 30 holdout trades is marked as a small sample. Do not tune the strategy to remove these flags using the holdout period.
+
 The runner requires verified instrument keys and a separately verified rupee
 tick size for every exchange row in the registry. It fails closed if any row
 for the selected exchange has a missing/unverified key, duplicate symbol, or
