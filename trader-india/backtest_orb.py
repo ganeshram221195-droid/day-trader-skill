@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """Deterministic historical ORB backtester. Research only; never sends orders."""
 import datetime
+import importlib.util
 import math
+import pathlib
 from collections import defaultdict
+
+_calendar_spec = importlib.util.spec_from_file_location(
+    "market_calendar", pathlib.Path(__file__).resolve().with_name("market_calendar.py")
+)
+market_calendar = importlib.util.module_from_spec(_calendar_spec)
+_calendar_spec.loader.exec_module(market_calendar)
 
 
 class BacktestError(ValueError):
@@ -126,7 +134,8 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                  slippage_per_share_inr=0.0, risk_reward=2.0,
                  max_position_value_inr=None, max_portfolio_exposure_inr=None,
                  max_trades_per_day=2, max_daily_loss_inr=None,
-                 opening_range_minutes=15, interval_minutes=5):
+                 opening_range_minutes=15, interval_minutes=5,
+                 session_calendar=None):
     """Replay completed OHLC bars; one ORB trade per symbol/day at most.
 
     A candle touching both stop and target is conservatively exited at stop.
@@ -164,6 +173,8 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         position_cap = min(position_cap, _finite_positive(
             max_portfolio_exposure_inr, "max_portfolio_exposure_inr"))
     grouped = defaultdict(list)
+    skipped = []
+    calendar_skips = set()
     for raw in bars:
         if not isinstance(raw, dict):
             raise BacktestError("Candles must be objects")
@@ -181,6 +192,17 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         if exchange not in ("NSE", "BSE") or not symbol:
             raise BacktestError("Each candle requires NSE/BSE exchange and symbol")
         day = stamp.date()
+        try:
+            exclusion = market_calendar.exclusion_reason(session_calendar, exchange, day)
+        except market_calendar.MarketCalendarError as exc:
+            raise BacktestError(str(exc))
+        if exclusion:
+            identity = (exchange, symbol, day.isoformat(), exclusion)
+            if identity not in calendar_skips:
+                skipped.append({"exchange": exchange, "symbol": symbol,
+                                "date": day.isoformat(), "reason": exclusion})
+                calendar_skips.add(identity)
+            continue
         if stamp.time() < datetime.time(9, 15) or stamp.time() >= datetime.time(15, 30):
             continue
         session_open = datetime.datetime.combine(day, datetime.time(9, 15), IST)
@@ -197,7 +219,6 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         grouped[(exchange, symbol, day)].append(item)
 
     trades = []
-    skipped = []
     by_day_count = defaultdict(int)
     by_day_pnl = defaultdict(float)
     by_day_last_exit = {}
