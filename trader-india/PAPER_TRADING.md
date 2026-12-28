@@ -66,6 +66,19 @@ mark-to-market equity. Treat the output as a descriptive paper-trading sample,
 not a forecast or proof of a durable trading edge. The tool is read-only and
 does not contact the broker or send orders.
 
+## Generate a local trading journal dashboard
+
+Create a self-contained HTML dashboard from the local paper ledger:
+
+    python trader-india/paper_journal.py
+    python trader-india/paper_journal.py --ledger trader-india/paper_ledger.json --out reports/paper-trading-journal.html
+
+Open the generated HTML file in a browser. It shows summary performance,
+open paper trades, recent closed trades, and day/strategy/symbol breakdowns.
+The report is generated locally and does not send ledger data to a server.
+Scanner signals are not yet persisted, so this first dashboard covers ledger
+trades and performance only. It is read-only and cannot place or manage orders.
+
 ## Monitor open paper trades (read-only)
 
 After manually recording an entry with the `open` command, the monitor can
