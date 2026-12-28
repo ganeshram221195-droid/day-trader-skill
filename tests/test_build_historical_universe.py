@@ -24,6 +24,8 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.snapshots = self.root / "snapshots"
         self.snapshots.mkdir()
         self.changes = self.root / "changes.csv"
+        (self.snapshots / "official-monthly.zip").write_bytes(b"test snapshot source")
+        (self.root / "official-change.pdf").write_bytes(b"test change source")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -34,15 +36,15 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
     def write_snapshot(self, month, members):
         path = self.snapshots / (month + ".csv")
         with path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=["Symbol", "ISIN", "Source_URL", "Verified"])
+            writer = csv.DictWriter(handle, fieldnames=["Symbol", "ISIN", "Source_URL", "Evidence_File", "Verified"])
             writer.writeheader()
             for symbol, isin in members:
-                writer.writerow({"Symbol": symbol, "ISIN": isin, "Source_URL": URL, "Verified": "true"})
+                writer.writerow({"Symbol": symbol, "ISIN": isin, "Source_URL": URL, "Evidence_File": "official-monthly.zip", "Verified": "true"})
         return path
 
     def write_events(self, rows):
         with self.changes.open("w", newline="", encoding="utf-8") as handle:
-            fields = ["Effective_Date", "Action", "Symbol", "Old_Symbol", "ISIN", "Source_URL", "Verified"]
+            fields = ["Effective_Date", "Action", "Symbol", "Old_Symbol", "ISIN", "Source_URL", "Evidence_File", "Verified"]
             writer = csv.DictWriter(handle, fieldnames=fields)
             writer.writeheader()
             for row in rows:
@@ -50,7 +52,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
                     "Effective_Date": row[0], "Action": row[1], "Symbol": row[2],
                     "Old_Symbol": row[3] if len(row) > 3 else "",
                     "ISIN": row[4] if len(row) > 4 else row[3],
-                    "Source_URL": URL, "Verified": "true",
+                    "Source_URL": URL, "Evidence_File": "../official-change.pdf", "Verified": "true",
                 })
 
     def test_builds_and_reconciles_add_remove_intervals(self):
