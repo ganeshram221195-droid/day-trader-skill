@@ -353,13 +353,13 @@ The example row is a placeholder, not a real constituent. The file name identifi
 Create `changes.csv` from official effective-dated change announcements:
 
 ```csv
-Effective_Date,Action,Symbol,Old_Symbol,ISIN,Source_URL,Evidence_File,Verified
-2025-02-10,REMOVE,OLDCO,,INE001A01018,https://official-source.example/change-notice,evidence/change-notice.pdf,true
-2025-02-10,ADD,NEWCO,,INE002A01018,https://official-source.example/change-notice,evidence/change-notice.pdf,true
-2025-06-02,RENAME,NEWNAME,OLDNAME,INE003A01018,https://official-source.example/rename-notice,true
+Index_Name,Effective_Date,Action,Symbol,Old_Symbol,ISIN,Source_URL,Evidence_File,Verified
+NIFTY 50,2025-02-10,REMOVE,OLDCO,,INE001A01018,https://official-source.example/change-notice,evidence/change-notice.pdf,true
+NIFTY 50,2025-02-10,ADD,NEWCO,,INE002A01018,https://official-source.example/change-notice,evidence/change-notice.pdf,true
+NIFTY 50,2025-06-02,RENAME,NEWNAME,OLDNAME,INE003A01018,https://official-source.example/rename-notice,evidence/rename-notice.pdf,true
 ```
 
-These are illustrative rows only. ADD starts membership on the effective date; REMOVE ends membership on the preceding calendar date; RENAME closes the old symbol and opens the new symbol for the same ISIN on the effective date. Use the exchange-published effective date, not the press-release publication date. If a corporate event changes the ISIN, represent the old security as REMOVE and the new security as ADD, backed by the relevant official notices. Do not use RENAME when the legal security identity changes.
+The Index_Name field is mandatory and must match the --universe-name argument (case and repeated spaces are normalized). This prevents a release covering several indices from accidentally adding NIFTY 500 or sector-index events to the NIFTY 50 archive. These are illustrative rows only. ADD starts membership on the effective date; REMOVE ends membership on the preceding calendar date; RENAME closes the old symbol and opens the new symbol for the same ISIN on the effective date. Use the exchange-published effective date, not the press-release publication date. If a corporate event changes the ISIN, represent the old security as REMOVE and the new security as ADD, backed by the relevant official notices. Do not use RENAME when the legal security identity changes.
 
 ### Build command
 
