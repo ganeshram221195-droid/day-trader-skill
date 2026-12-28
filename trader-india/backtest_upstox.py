@@ -124,16 +124,9 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         "interval_minutes": interval,
     }
     def evaluate(period_bars):
-        results = {}
-        for row in rows:
-            symbol_bars = [b for b in period_bars if b["exchange"] == row["exchange"] and b["symbol"] == row["symbol"]]
-            if not symbol_bars:
-                results[row["symbol"]] = {"metrics": {"trade_count": 0}, "trades": [], "skipped": [],
-                                          "warning": "NO_CANDLES"}
-                continue
-            args = dict(base, tick_size=row["tick_size"])
-            results[row["symbol"]] = backtest.run_backtest(symbol_bars, **args)
-        return results
+        tick_sizes = {"%s:%s" % (row["exchange"], row["symbol"]): row["tick_size"] for row in rows}
+        args = dict(base, tick_size=tick_sizes)
+        return backtest.run_backtest(period_bars, **args)
     development = [b for b in bars if datetime.date.fromisoformat(b["timestamp"][:10]) <= split_date]
     holdout = [b for b in bars if datetime.date.fromisoformat(b["timestamp"][:10]) > split_date]
     return {
