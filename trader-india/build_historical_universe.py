@@ -151,12 +151,18 @@ def load_change_events(path):
             "old_symbol": old_symbol, "isin": isin, "source": source,
             "source_file": str(pathlib.Path(path).name), "source_row": number,
         })
-    return sorted(events, key=lambda e: (e["effective_date"], e["action"], e["symbol"]))
+    priority = {"REMOVE": 0, "RENAME": 1, "ADD": 2}
+    return sorted(events, key=lambda e: (e["effective_date"], priority[e["action"]], e["symbol"]))
 
 
 def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
-                  exchange="NSE", instrument_map=None):
+                  exchange="NSE", instrument_map=None, expected_members=50):
     snapshots = load_monthly_snapshots(snapshot_dir)
+    if expected_members is not None:
+        for snap in snapshots:
+            if len(snap["members"]) != expected_members:
+                raise ArchiveBuildError("Snapshot %s has %d members; expected exactly %d" %
+                                        (snap["date"], len(snap["members"]), expected_members))
     events = load_change_events(changes_csv)
     start, end = snapshots[0]["date"], snapshots[-1]["date"]
     if any(event["effective_date"] <= start or event["effective_date"] > end for event in events):
@@ -309,12 +315,15 @@ def main(argv=None):
     parser.add_argument("--changes-csv", required=True, help="Verified effective-dated ADD/REMOVE/RENAME events")
     parser.add_argument("--instrument-map", help="Optional current verified Upstox mapping CSV; historical delisted members may remain unmapped")
     parser.add_argument("--universe-name", default="NIFTY 50")
+    parser.add_argument("--expected-members", type=int, default=50,
+                        help="Expected member count in every snapshot (default: 50; use 0 to disable)")
     parser.add_argument("--exchange", choices=("NSE",), default="NSE")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     try:
         archive = build_archive(args.snapshots_dir, args.changes_csv, args.universe_name,
-                                args.exchange, load_instrument_map(args.instrument_map))
+                                args.exchange, load_instrument_map(args.instrument_map),
+                                None if args.expected_members == 0 else args.expected_members)
         output = pathlib.Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(archive, indent=2) + "\n", encoding="utf-8")
