@@ -186,3 +186,21 @@ No official consolidated point-in-time NIFTY 50 membership file has yet been
 downloaded into this repository. The builder still requires manually
 normalized monthly snapshots and effective-dated event rows, each linked to
 original source evidence. The repository's archive remains unpopulated.
+
+
+## First official event-review queue entry
+
+A first candidate batch has been transcribed into
+`historical-universe/review-queue/nifty50-candidate-events.csv` from the
+official NSE Indices release published February 21, 2025:
+
+https://nsearchives.nseindia.com/web/sites/default/files/2025-02/ind_prs21022025.pdf
+
+The release states that the changes take effect March 28, 2025 (close of
+March 27): BPCL and BRITANNIA are excluded; JIOFIN and ZOMATO are included.
+The queue deliberately marks all four rows
+`NEEDS_INDEPENDENT_ISIN_MATCH`, `ORIGINAL_PDF_NOT_YET_STORED`, and
+`NOT_READY_FOR_ARCHIVE`. These are candidate events only, not verified
+builder input. Before promotion, store and hash the original PDF, verify each
+symbol-to-ISIN identity using authoritative security records, and reconcile
+the event stream against the monthly constituent snapshots.
