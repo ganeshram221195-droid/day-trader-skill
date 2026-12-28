@@ -52,7 +52,7 @@ def build_calendar(holiday_rows, timing_fetcher=None):
                              if isinstance(row, dict) and row.get("exchange") == exchange), None)
             is_special = (str(item.get("holiday_type", "")).upper() == "SPECIAL_TIMING"
                           or open_row is not None)
-            if is_special:
+            if is_special and exchange not in closed:
                 timings = timing_fetcher(day.isoformat()) if timing_fetcher else []
                 timing = next((row for row in timings
                                if isinstance(row, dict) and row.get("exchange") == exchange), None)
