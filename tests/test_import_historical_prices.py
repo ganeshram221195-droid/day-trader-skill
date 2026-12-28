@@ -57,12 +57,18 @@ class HistoricalPriceImportTests(unittest.TestCase):
         with self.assertRaisesRegex(module.PriceImportError, "ISIN"):
             self.run_import(self.write_csv([row]))
 
-    def test_rejects_symbol_reuse_with_different_isin(self):
+    def test_accepts_reused_symbol_with_distinct_isins_for_downstream_date_validation(self):
         second = list(ROW)
         second[0] = "2026-01-05T09:20:00+05:30"
         second[3] = "INE000B01011"
-        with self.assertRaisesRegex(module.PriceImportError, "identity changes ISIN"):
-            self.run_import(self.write_csv([ROW, second]))
+        second[4] = "NSE_EQ|INE000B01011"
+        result = self.run_import(self.write_csv([ROW, second]))
+        self.assertEqual(result["record_count"], 2)
+        self.assertEqual(
+            [(row["symbol"], row["isin"]) for row in result["candles"]],
+            [("AAA", "INE000A01011"), ("AAA", "INE000B01011")],
+        )
+        self.assertIn("effective-dated identity evidence", result["limitations"][-2])
 
     def test_rejects_duplicate_candle(self):
         with self.assertRaisesRegex(module.PriceImportError, "Duplicate"):
