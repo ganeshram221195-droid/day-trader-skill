@@ -249,7 +249,7 @@ class PaperTradeDayIntegrationTests(unittest.TestCase):
         self.assertNotIn("2026-12-29", report["by_day"])
 
     def test_bad_actual_fill_is_rejected_before_paper_entry(self):
-        plan = self._plan()
+        plan = dict(self._plan(), target=self._plan()["entry"] + 20)
         with self.assertRaisesRegex(ledger.PaperLedgerError, "raises estimated risk"):
             ledger.record_open_trade(
                 self.ledger_path, plan, plan["entry"] + 10, self.risk, self.day
