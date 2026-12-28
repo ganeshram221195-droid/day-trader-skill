@@ -1,0 +1,99 @@
+"""Verified split/bonus back-adjustment for private historical OHLCV research.
+
+Adjustment factors use post-action price / pre-action price (normally < 1).
+Only candles strictly before an event's ex-date are adjusted.
+"""
+import copy
+import datetime
+import math
+
+
+class CorporateActionError(ValueError):
+    pass
+
+
+def validate_actions(document):
+    if not isinstance(document, dict) or document.get("schema_version") != 1:
+        raise CorporateActionError("Corporate-actions document must use schema_version=1")
+    events = document.get("events")
+    if not isinstance(events, list):
+        raise CorporateActionError("Corporate-actions events must be an array")
+    seen = set()
+    normalized = []
+    for event in events:
+        if not isinstance(event, dict):
+            raise CorporateActionError("Every corporate action must be an object")
+        event_id = str(event.get("event_id") or "").strip()
+        exchange = str(event.get("exchange") or "").upper()
+        symbol = str(event.get("symbol") or "").upper()
+        action_type = str(event.get("action_type") or "").upper()
+        try:
+            ex_date = datetime.date.fromisoformat(str(event.get("ex_date")))
+            factor = float(event.get("price_factor"))
+        except (TypeError, ValueError):
+            raise CorporateActionError("Every event needs a valid ex_date and numeric price_factor")
+        if not event_id or (exchange, symbol) == ("", "") or exchange not in ("NSE", "BSE") or not symbol:
+            raise CorporateActionError("Every event needs event_id, NSE/BSE exchange and symbol")
+        if action_type not in ("SPLIT", "BONUS"):
+            raise CorporateActionError("Only SPLIT and BONUS events are supported for OHLC adjustment")
+        if not math.isfinite(factor) or not 0 < factor < 1:
+            raise CorporateActionError("price_factor must be finite and between 0 and 1")
+        if event.get("verified") is not True or not str(event.get("source") or "").strip():
+            raise CorporateActionError("Every event must be verified and identify its source")
+        if event_id in seen:
+            raise CorporateActionError("Duplicate corporate-action event_id: %s" % event_id)
+        seen.add(event_id)
+        normalized.append({
+            "event_id": event_id, "exchange": exchange, "symbol": symbol,
+            "action_type": action_type, "ex_date": ex_date,
+            "price_factor": factor, "source": str(event["source"]),
+        })
+    return sorted(normalized, key=lambda item: (item["ex_date"], item["exchange"], item["symbol"], item["event_id"]))
+
+
+def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status):
+    """Return adjusted copies; reject unknown/already-adjusted provider histories."""
+    if source_price_adjustment_status != "UNADJUSTED_VERIFIED":
+        raise CorporateActionError(
+            "Split/bonus adjustment requires source_price_adjustment_status=UNADJUSTED_VERIFIED; "
+            "UNKNOWN or already-adjusted provider data must not be adjusted again"
+        )
+    events = validate_actions(document)
+    output = []
+    for raw in bars:
+        item = copy.deepcopy(raw)
+        try:
+            stamp = datetime.datetime.fromisoformat(str(item["timestamp"]))
+            day = stamp.date()
+        except (KeyError, TypeError, ValueError):
+            raise CorporateActionError("Every candle needs a valid ISO timestamp")
+        exchange = str(item.get("exchange") or "").upper()
+        symbol = str(item.get("symbol") or "").upper()
+        applied = []
+        for event in events:
+            if (event["exchange"], event["symbol"]) != (exchange, symbol) or day >= event["ex_date"]:
+                continue
+            if event["event_id"] in item.get("corporate_action_adjustments", []):
+                raise CorporateActionError("Corporate action already applied: %s" % event["event_id"])
+            factor = event["price_factor"]
+            for field in ("open", "high", "low", "close"):
+                value = float(item[field])
+                if not math.isfinite(value) or value <= 0:
+                    raise CorporateActionError("Candle %s must be positive and finite" % field)
+                item[field] = round(value * factor, 10)
+            if "volume" in item:
+                volume = float(item["volume"])
+                if not math.isfinite(volume) or volume < 0:
+                    raise CorporateActionError("Candle volume must be finite and non-negative")
+                item["volume"] = int(round(volume / factor))
+            applied.append(event["event_id"])
+        if applied:
+            item["corporate_action_adjustments"] = list(item.get("corporate_action_adjustments", [])) + applied
+        output.append(item)
+    return output, {
+        "status": "SPLIT_BONUS_ADJUSTED",
+        "event_count": len(events),
+        "adjusted_candle_count": sum(bool(item.get("corporate_action_adjustments")) for item in output),
+        "adjusted_event_ids": [event["event_id"] for event in events],
+        "dividend_adjustments": "NOT_APPLIED",
+    }
