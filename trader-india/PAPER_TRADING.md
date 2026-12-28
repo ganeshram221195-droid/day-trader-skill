@@ -71,7 +71,13 @@ does not contact the broker or send orders.
 After an ORB scan has been saved to a JSON report, append its signal
 observations to a local JSONL journal:
 
-    python trader-india/scan_upstox.py --registry trader-india/instruments.nifty50.json --config trader-india/india_config.json --exchange NSE --strategy orb --interval 5 --out reports/orb-scan.json
+    python trader-india/scan_upstox.py --registry trader-india/instruments.nifty50.json --config trader-india/india_config.json --exchange NSE --strategy orb --interval 5 --out reports/orb-scan.json --journal trader-india/signal_journal.jsonl
+
+The optional `--journal` flag appends observations automatically after a
+successful complete-universe ORB scan. If any symbol returns a data error,
+the scanner refuses to journal the partial scan. You can still use the
+standalone command below to import a previously saved complete report:
+
     python trader-india/signal_journal.py --report reports/orb-scan.json
 
 The journal records timestamped ORB observations, including triggered and
