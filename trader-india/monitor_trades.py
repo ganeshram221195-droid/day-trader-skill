@@ -147,7 +147,7 @@ def main(argv=None):
         report = monitor_open_trades(ledger, registry, args.interval)
         rendered = json.dumps(report, indent=2)
         if args.out:
-            pathlib.Path(args.out).write_text(rendered + "\\n", encoding="utf-8")
+            pathlib.Path(args.out).write_text(rendered + "\n", encoding="utf-8")
         print(rendered)
         return 1 if report["errors"] else 0
     except (OSError, ValueError, json.JSONDecodeError) as exc:
