@@ -26,14 +26,15 @@ def validate_actions(document):
         event_id = str(event.get("event_id") or "").strip()
         exchange = str(event.get("exchange") or "").upper()
         symbol = str(event.get("symbol") or "").upper()
+        isin = str(event.get("isin") or "").upper()
         action_type = str(event.get("action_type") or "").upper()
         try:
             ex_date = datetime.date.fromisoformat(str(event.get("ex_date")))
             factor = float(event.get("price_factor"))
         except (TypeError, ValueError):
             raise CorporateActionError("Every event needs a valid ex_date and numeric price_factor")
-        if not event_id or (exchange, symbol) == ("", "") or exchange not in ("NSE", "BSE") or not symbol:
-            raise CorporateActionError("Every event needs event_id, NSE/BSE exchange and symbol")
+        if not event_id or exchange not in ("NSE", "BSE") or not symbol or not isin:
+            raise CorporateActionError("Every event needs event_id, NSE/BSE exchange, symbol and ISIN")
         if action_type not in ("SPLIT", "BONUS"):
             raise CorporateActionError("Only SPLIT and BONUS events are supported for OHLC adjustment")
         if not math.isfinite(factor) or factor <= 0 or factor == 1:
@@ -46,7 +47,7 @@ def validate_actions(document):
             raise CorporateActionError("Duplicate corporate-action event_id: %s" % event_id)
         seen.add(event_id)
         normalized.append({
-            "event_id": event_id, "exchange": exchange, "symbol": symbol,
+            "event_id": event_id, "exchange": exchange, "symbol": symbol, "isin": isin,
             "action_type": action_type, "ex_date": ex_date,
             "price_factor": factor, "source": str(event["source"]),
         })
@@ -71,9 +72,12 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             raise CorporateActionError("Every candle needs a valid ISO timestamp")
         exchange = str(item.get("exchange") or "").upper()
         symbol = str(item.get("symbol") or "").upper()
+        isin = str(item.get("isin") or "").upper()
+        if not isin:
+            raise CorporateActionError("Every candle needs an ISIN for corporate-action identity matching")
         applied = []
         for event in events:
-            if (event["exchange"], event["symbol"]) != (exchange, symbol) or day >= event["ex_date"]:
+            if (event["exchange"], event["symbol"], event["isin"]) != (exchange, symbol, isin) or day >= event["ex_date"]:
                 continue
             if event["event_id"] in item.get("corporate_action_adjustments", []):
                 raise CorporateActionError("Corporate action already applied: %s" % event["event_id"])
