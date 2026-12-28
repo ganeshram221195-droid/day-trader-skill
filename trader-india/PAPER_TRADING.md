@@ -85,6 +85,35 @@ state and is ignored by Git. Back it up privately if you want to retain the
 research history. The scanner report itself is saved separately and should
 also be kept private if it contains account-specific research.
 
+## Evaluate every recorded ORB signal
+
+Use a private JSON candle dataset containing completed OHLCV bars with
+`timestamp`, `exchange`, `symbol`, `open`, `high`, `low`, `close`
+and optional `volume` fields. Each timestamp must include its timezone.
+The evaluator reads the signal JSONL journal and subsequent candles only:
+
+    python trader-india/evaluate_signal_outcomes.py --journal trader-india/signal_journal.jsonl --candles data/nifty50-5m.json --config trader-india/india_config.json --out reports/orb-signal-outcomes.json
+
+Only symbols with an explicitly configured rupee tick size in
+`instrument_tick_sizes` are evaluated. Missing tick sizes are reported as
+`CONFIG_REQUIRED`; the evaluator never guesses a tick size from an unverified
+provider field.
+
+For a triggered signal, the hypothetical entry is the trigger candle close
+rounded up to the configured tick. The stop is the opening-range low rounded
+down, and the target uses the selected risk/reward multiple (2R by default).
+Only candles strictly later than the signal candle are considered. The first
+later candle touching stop or target determines the outcome; if both are
+touched in one candle, stop-first is assumed and ambiguity is flagged. If
+neither level is touched, the last supplied regular-session candle close is
+used. Non-triggered observations are retained as `NOT_TRIGGERED`.
+
+The report also records maximum favourable/adverse excursion per share.
+These are hypothetical candle-based outcomes, not actual fills: fees,
+slippage, liquidity, gaps and intrabar price paths are not inferred. Keep
+source candle data and reports private. This evaluator is research-only and
+cannot place, modify or cancel orders.
+
 ## Generate a local trading journal dashboard
 
 Create a self-contained HTML dashboard from the local paper ledger:
