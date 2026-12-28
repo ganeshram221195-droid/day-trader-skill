@@ -83,6 +83,17 @@ class PointInTimeUniverseTests(unittest.TestCase):
         self.assertEqual([bar["timestamp"][:10] for bar in filtered],
                          ["2025-01-01", "2025-12-31"])
 
+    def test_accepts_verified_membership_without_current_broker_key(self):
+        doc = self.document()
+        member = doc["memberships"][0]
+        member["instrument_key"] = None
+        member["instrument_key_verified"] = False
+        loaded = universe.validate_universe(doc)
+        rows = universe.rows_for_period(
+            loaded, datetime.date(2024, 1, 1), datetime.date(2025, 12, 31))
+        self.assertIsNone(rows[0]["instrument_key"])
+        self.assertFalse(rows[0]["instrument_key_verified"])
+
     def test_rejects_bad_exchange_instrument_key(self):
         doc = self.document()
         doc["memberships"][0]["instrument_key"] = "BSE_EQ|INE001A01018"
