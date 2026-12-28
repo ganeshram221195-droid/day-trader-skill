@@ -496,3 +496,27 @@ mistaken for proof of a multi-year historical 5-minute OHLCV archive. The
 historical/EOD page likewise does not, on its own, establish inactive-stock
 intraday retention. Obtain written product coverage, sample data and licence
 terms before relying on or purchasing a feed.
+
+
+## Date-bounded historical price datasets
+
+Use `slice_historical_prices.py` to split a larger imported dataset into an
+inclusive IST-local date range before identity validation and one-calendar-year
+offline replay:
+
+```bash
+python3 trader-india/slice_historical_prices.py \
+  --input trader-india/historical-prices.json \
+  --from-date 2025-01-01 --to-date 2025-12-31 \
+  --out trader-india/historical-prices-2025.json
+```
+
+The slicer converts each timezone-aware timestamp to IST before comparing its
+local calendar date. It preserves source and adjustment metadata, records the
+input dataset SHA-256 and selected row count, and rejects nested slicing or
+empty output. It deliberately removes any prior identity-validation marker:
+run `validate_historical_price_identity.py` again against the exact
+date-bounded dataset before passing it to `backtest_imported_prices.py`.
+Slicing does not validate price coverage, repair gaps, adjust corporate
+actions, or certify source/licensing. Use a single-year slice and a matching
+calendar for the current offline ORB replay.
