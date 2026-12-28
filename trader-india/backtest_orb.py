@@ -77,6 +77,26 @@ def _metrics(trades, starting_capital):
     }
 
 
+
+def _candidate_sort_key(group_key, session, opening_range_minutes, interval_minutes):
+    """Order portfolio candidates by actual signal time, not symbol name."""
+    exchange, symbol, day = group_key
+    session = sorted(session, key=lambda x: x["_stamp"])
+    start = datetime.datetime.combine(day, datetime.time(9, 15), IST)
+    range_end = start + datetime.timedelta(minutes=opening_range_minutes)
+    delta = datetime.timedelta(minutes=interval_minutes)
+    range_bars = [b for b in session if start <= b["_stamp"] < range_end and b["_stamp"] + delta <= range_end]
+    required = opening_range_minutes // interval_minutes
+    if len(range_bars) != required:
+        return (datetime.datetime.max.replace(tzinfo=IST), exchange, symbol, day)
+    range_high = max(b["high"] for b in range_bars)
+    later = [b for b in session if b["_stamp"] >= range_end and
+             b["_stamp"] + delta <= datetime.datetime.combine(day, datetime.time(15, 30), IST)]
+    trigger = next((b for b in later if float(b["close"]) > range_high), None)
+    return (trigger["_stamp"] if trigger else datetime.datetime.max.replace(tzinfo=IST),
+            exchange, symbol, day)
+
+
 def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                  tick_size, estimated_round_trip_cost_inr=0.0,
                  slippage_per_share_inr=0.0, risk_reward=2.0,
@@ -133,7 +153,12 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     skipped = []
     by_day_count = defaultdict(int)
     by_day_pnl = defaultdict(float)
-    for (exchange, symbol, day), session in sorted(grouped.items()):
+    by_day_last_exit = {}
+    ordered_groups = sorted(
+        grouped.items(),
+        key=lambda pair: _candidate_sort_key(pair[0], pair[1], opening_range_minutes, interval_minutes),
+    )
+    for (exchange, symbol, day), session in ordered_groups:
         tick = ticks.get("%s:%s" % (exchange, symbol), ticks.get(symbol, ticks.get("*")))
         if tick is None:
             raise BacktestError("Missing verified tick size for %s:%s" % (exchange, symbol))
@@ -153,6 +178,11 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         later = [b for b in session if b["_stamp"] >= range_end and b["_stamp"] + delta <= datetime.datetime.combine(day, datetime.time(15, 30), IST)]
         trigger_index = next((i for i, b in enumerate(later) if float(b["close"]) > range_high), None)
         if trigger_index is None:
+            continue
+        previous_exit = by_day_last_exit.get(day)
+        if previous_exit is not None and trigger["_stamp"] <= previous_exit:
+            skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                            "reason": "PORTFOLIO_POSITION_ALREADY_OPEN"})
             continue
         if daily_loss_cap is not None and max(0.0, -by_day_pnl[day]) >= daily_loss_cap:
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
@@ -212,6 +242,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         })
         by_day_count[day] += 1
         by_day_pnl[day] += net
+        by_day_last_exit[day] = exit_bar["_stamp"]
     trades.sort(key=lambda x: (x["date"], x["signal_time"], x["exchange"], x["symbol"]))
     return {
         "strategy": "ORB", "interval_minutes": interval_minutes,
