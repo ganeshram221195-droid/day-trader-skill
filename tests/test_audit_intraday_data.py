@@ -85,6 +85,30 @@ class IntradayAuditTests(unittest.TestCase):
         self.assertIs(result["live_trading_enabled"], False)
         self.assertIn("not proof of no trading", result["interpretation"])
 
+    def test_rejects_boolean_ohlc_value(self):
+        row = candle("09:15:00")
+        row["open"] = True
+        with self.assertRaisesRegex(audit.DataAuditError, "OHLC values"):
+            audit.audit_report({"candles": [row]}, 5)
+
+    def test_rejects_non_finite_ohlc_value(self):
+        row = candle("09:15:00")
+        row["close"] = float("nan")
+        with self.assertRaisesRegex(audit.DataAuditError, "OHLC values"):
+            audit.audit_report({"candles": [row]}, 5)
+
+    def test_rejects_non_positive_ohlc_value(self):
+        row = candle("09:15:00")
+        row["low"] = 0
+        with self.assertRaisesRegex(audit.DataAuditError, "OHLC values"):
+            audit.audit_report({"candles": [row]}, 5)
+
+    def test_rejects_invalid_ohlc_relationship(self):
+        row = candle("09:15:00")
+        row["high"] = 99
+        with self.assertRaisesRegex(audit.DataAuditError, "OHLC relationship"):
+            audit.audit_report({"candles": [row]}, 5)
+
 
 if __name__ == "__main__":
     unittest.main()
