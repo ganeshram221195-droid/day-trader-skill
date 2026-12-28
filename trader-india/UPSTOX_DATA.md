@@ -183,3 +183,24 @@ The manual paper ledger is stored locally at `trader-india/paper_ledger.json` (k
 ## Nifty 50 registry builder
 
 Run `python3 trader-india/build_upstox_registry.py --out trader-india/instruments.nifty50.json` to download the current official NSE constituent CSV and Upstox NSE BOD JSON.GZ, then match all 50 EQ symbols to NSE_EQ/EQ instrument records. The script fails closed if it cannot match exactly 50 listings. It stores instrument keys and native tick-size values, but deliberately does not mark the tick-size unit as verified. Until the unit is confirmed, supply rupee-denominated tick sizes separately in `instrument_tick_sizes`; no plan is generated for a missing mapping.
+
+
+## Historical adjustment and universe caveats
+
+The adapter does not verify whether Upstox historical OHLC prices are adjusted
+for splits, bonuses, dividends or other corporate actions. The public V3
+candle documentation specifies the returned OHLCV fields but does not state
+the adjustment policy. Treat adjustment status as UNKNOWN. Do not interpret
+a backtest spanning a corporate action as split-/bonus-adjusted evidence
+unless Upstox confirms the treatment or an independently validated adjustment
+process is applied.
+
+The supplied instrument registry is a snapshot, not a point-in-time universe.
+If generated from today's Nifty 50 constituents, a historical backtest using
+that same list is exposed to survivorship and index-reconstitution bias. It
+does not reconstruct historical index membership.
+
+The historical collector rejects duplicate candle timestamps for the same
+exchange, symbol and timezone-aware timestamp. It records the duplicate as a
+failed symbol/month request; the command-line collector refuses to save a
+dataset if any request or data-validation error occurred.
