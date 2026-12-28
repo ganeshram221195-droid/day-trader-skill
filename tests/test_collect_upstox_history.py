@@ -99,6 +99,9 @@ class CollectorTests(unittest.TestCase):
         rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
         report = collector.build_report(rows, [], datetime.date(2026, 1, 1), datetime.date(2026, 1, 2), 5)
         self.assertIn("candles", report)
+        self.assertEqual(report["data_quality"]["price_adjustment_status"], "UNKNOWN")
+        self.assertEqual(report["data_quality"]["duplicate_timestamps_policy"], "REJECT")
+        self.assertTrue(report["data_quality"]["survivorship_bias_possible"])
         self.assertIs(report["paper"], True)
         self.assertIs(report["live_trading_enabled"], False)
 
