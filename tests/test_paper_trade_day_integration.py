@@ -216,6 +216,38 @@ class PaperTradeDayIntegrationTests(unittest.TestCase):
         self.assertEqual(report["results"][0]["trade_plan"]["status"], "RISK_LIMIT_BLOCKED")
         self.assertEqual(ledger.load_ledger(self.ledger_path)["trades"], [])
 
+    def test_daily_loss_limit_resets_on_new_date_but_open_exposure_persists(self):
+        risk = dict(self.risk, max_daily_loss_inr=100, max_portfolio_exposure_inr=25000)
+        first_plan = self._plan_for_symbol("ALPHA", "2026-12-28")
+        first = ledger.record_open_trade(
+            self.ledger_path, first_plan, first_plan["entry"], risk, "2026-12-28"
+        )
+        # Close below entry to record a loss on day one.
+        ledger.close_paper_trade(
+            self.ledger_path, first["trade_id"], first_plan["stop_loss"],
+            first_plan["estimated_round_trip_cost_inr"],
+        )
+        day_one_gate = ledger.check_daily_limits(
+            ledger.load_ledger(self.ledger_path), risk, "2026-12-28"
+        )
+        self.assertFalse(day_one_gate["allowed"])
+        self.assertIn("Maximum daily loss reached", day_one_gate["reasons"])
+
+        second_plan = self._plan_for_symbol("BETA", "2026-12-29")
+        day_two_gate = ledger.check_daily_limits(
+            ledger.load_ledger(self.ledger_path), risk, "2026-12-29"
+        )
+        self.assertTrue(day_two_gate["allowed"])
+        second = ledger.record_open_trade(
+            self.ledger_path, second_plan, second_plan["entry"], risk, "2026-12-29"
+        )
+        self.assertEqual(second["status"], "OPEN")
+        report = analytics.build_report(ledger.load_ledger(self.ledger_path))
+        self.assertEqual(report["summary"]["closed_trade_count"], 1)
+        self.assertEqual(report["summary"]["open_trade_count"], 1)
+        self.assertIn("2026-12-28", report["by_day"])
+        self.assertNotIn("2026-12-29", report["by_day"])
+
     def test_bad_actual_fill_is_rejected_before_paper_entry(self):
         plan = self._plan()
         with self.assertRaisesRegex(ledger.PaperLedgerError, "raises estimated risk"):
