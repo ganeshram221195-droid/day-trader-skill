@@ -65,12 +65,16 @@ silently presenting partial-universe results. Use `--limit` only for a
 deliberately smaller research run.
 
 The runner requires verified instrument keys and a separately verified rupee
-tick size for every selected symbol. Add tick sizes to
-`instrument_tick_sizes` using keys such as `NSE:RELIANCE`; native Upstox
-tick-size values are not assumed to be rupees. It applies the configured
-portfolio-wide daily trade cap and daily loss cap in deterministic
-exchange/symbol order. The daily loss cap is evaluated from completed
-simulated trades; it does not model intraday mark-to-market exposure.
+tick size for every exchange row in the registry. It fails closed if any row
+for the selected exchange has a missing/unverified key, duplicate symbol, or
+missing/invalid tick size; it does not silently drop incomplete constituents.
+Add tick sizes to `instrument_tick_sizes` using keys such as
+`NSE:RELIANCE`; native Upstox tick-size values are not assumed to be rupees.
+A deliberate `--limit` is applied only after the registry has passed these
+checks. It applies the configured portfolio-wide daily trade cap and daily
+loss cap in deterministic exchange/symbol order. The daily loss cap is
+evaluated from completed simulated trades; it does not model intraday
+mark-to-market exposure.
 
 ### Portfolio sequencing
 
