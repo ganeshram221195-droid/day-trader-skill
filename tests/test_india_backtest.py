@@ -15,11 +15,14 @@ def candle(time, open_, high, low, close, symbol="AAA"):
 
 
 def session(exit_bar):
+    exit_bar = dict(exit_bar)
+    exit_bar["timestamp"] = exit_bar["timestamp"].replace("T09:35:00", "T09:40:00")
     return [
         candle("09:15:00", 100, 101, 99, 100),
         candle("09:20:00", 100, 102, 99, 101),
         candle("09:25:00", 101, 102, 100, 101.5),
         candle("09:30:00", 102, 104, 101, 103),
+        candle("09:35:00", 103, 104, 102, 103.5),
         exit_bar,
     ]
 
@@ -41,6 +44,36 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertGreater(trade["net_pnl_inr"], 0)
         self.assertEqual(result["metrics"]["trade_count"], 1)
         self.assertEqual(result["metrics"]["wins"], 1)
+
+    def test_entry_uses_next_candle_open_not_breakout_close(self):
+        bars = [
+            candle("09:15:00", 100, 101, 99, 100),
+            candle("09:20:00", 100, 102, 99, 101),
+            candle("09:25:00", 101, 102, 100, 101.5),
+            candle("09:30:00", 102, 104, 101, 103),
+            candle("09:35:00", 105, 106, 104, 105.5),
+            candle("09:40:00", 105.5, 112, 105, 111),
+        ]
+        result = self.run_bt(bars)
+        trade = result["trades"][0]
+        self.assertEqual(trade["signal_time"], "2026-12-28T09:30:00+05:30")
+        self.assertEqual(trade["entry_time"], "2026-12-28T09:35:00+05:30")
+        self.assertEqual(trade["entry"], 105)
+        self.assertEqual(trade["exit_reason"], "TARGET")
+
+    def test_entry_candle_is_checked_for_stop_and_target(self):
+        bars = [
+            candle("09:15:00", 100, 101, 99, 100),
+            candle("09:20:00", 100, 102, 99, 101),
+            candle("09:25:00", 101, 102, 100, 101.5),
+            candle("09:30:00", 102, 104, 101, 103),
+            candle("09:35:00", 103, 108, 98, 104),
+        ]
+        result = self.run_bt(bars)
+        trade = result["trades"][0]
+        self.assertEqual(trade["exit_time"], "2026-12-28T09:35:00+05:30")
+        self.assertEqual(trade["exit_reason"], "STOP")
+        self.assertTrue(trade["same_candle_stop_target_ambiguous"])
 
     def test_stop_exit(self):
         result = self.run_bt(session(candle("09:35:00", 103, 104, 98, 99)))
@@ -137,7 +170,8 @@ class OrbBacktestTests(unittest.TestCase):
                 ("09:20:00", 100, 102, 99, 101),
                 ("09:25:00", 101, 102, 100, 101.5),
                 ("09:30:00", 102, 104, 101, 103),
-                ("09:35:00", 103, 108, 102, 107),
+                ("09:35:00", 103, 104, 102, 103.5),
+                ("09:40:00", 103, 108, 102, 107),
             ]
         ]
         result = self.run_bt(
@@ -208,14 +242,18 @@ class OrbBacktestTests(unittest.TestCase):
             candle("09:20:00", 100, 102, 99, 101, "ZZZ"),
             candle("09:25:00", 101, 102, 100, 101.5, "ZZZ"),
             candle("09:30:00", 102, 104, 101, 103, "ZZZ"),
-            candle("09:35:00", 103, 108, 102, 107, "ZZZ"),
+            candle("09:35:00", 103, 104, 102, 103.5, "ZZZ"),
+            candle("09:40:00", 103, 108, 102, 107, "ZZZ"),
         ]
         late = [
             candle("09:15:00", 100, 101, 99, 100, "AAA"),
             candle("09:20:00", 100, 102, 99, 101, "AAA"),
             candle("09:25:00", 101, 102, 100, 101.5, "AAA"),
-            candle("09:35:00", 102, 104, 101, 103, "AAA"),
-            candle("09:40:00", 103, 108, 102, 107, "AAA"),
+            candle("09:30:00", 101.5, 102, 101, 101.5, "AAA"),
+            candle("09:35:00", 102, 103, 101, 102, "AAA"),
+            candle("09:40:00", 102, 104, 101, 103, "AAA"),
+            candle("09:45:00", 103, 104, 102, 103.5, "AAA"),
+            candle("09:50:00", 103, 108, 102, 107, "AAA"),
         ]
         result = self.run_bt(late + early, max_trades_per_day=1)
         self.assertEqual(len(result["trades"]), 1)
