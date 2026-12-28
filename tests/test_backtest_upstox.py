@@ -335,11 +335,30 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
                 "max_position_value_inr": 25000,
                 "estimated_round_trip_cost_inr": 50,
                 "slippage_per_share_inr": 0.05, "interval_minutes": 5}
+        original_bars = json.dumps(bars, sort_keys=True)
+        original_base = dict(base)
         result = runner.cost_sensitivity(bars, rows, base)
         self.assertEqual([item["scenario"] for item in result],
                          ["BASELINE", "COSTS_1_5X", "COSTS_2X"])
         self.assertEqual([item["cost_multiplier"] for item in result], [1.0, 1.5, 2.0])
         self.assertEqual([item["metrics"]["trade_count"] for item in result], [1, 1, 1])
+        # The baseline sensitivity replay must exactly match the ordinary engine
+        # on the same bars and assumptions; stress runs may change sizing/net P&L,
+        # but must not mutate the source data or caller-owned assumptions.
+        direct = runner.backtest.run_backtest(
+            bars, tick_size={"NSE:AAA": 0.05}, **base
+        )
+        self.assertEqual(result[0]["metrics"], direct["metrics"])
+        self.assertEqual(result[0]["trades"], direct["trades"])
+        self.assertEqual(json.dumps(bars, sort_keys=True), original_bars)
+        self.assertEqual(base, original_base)
+        for scenario in result[1:]:
+            self.assertEqual(scenario["trades"][0]["signal_time"],
+                             result[0]["trades"][0]["signal_time"])
+            self.assertEqual(scenario["trades"][0]["entry_time"],
+                             result[0]["trades"][0]["entry_time"])
+            self.assertEqual(scenario["trades"][0]["exit_time"],
+                             result[0]["trades"][0]["exit_time"])
         self.assertGreater(result[0]["trades"][0]["net_pnl_inr"],
                            result[2]["trades"][0]["net_pnl_inr"])
         self.assertGreater(result[0]["trades"][0]["quantity"],
