@@ -282,16 +282,19 @@ are documented in the quote matrix.
 ## Original NSE release downloaded and hashed (28 December 2026)
 
 The original NSE Indices release dated 21 February 2025 was downloaded by the
-user from the official NSE archive URL into a local Windows folder. The user
-reported the following SHA-256 from PowerShell:
+user from the official NSE archive URL and then uploaded into this conversation.
+The SHA-256 was independently recomputed from the uploaded PDF bytes and
+matched the user's PowerShell output exactly:
 
 `1B3A52ABF5954F4B213F5B555EE8776FF596F0ADDE0612CFDD5409B109195370`
 
 The hash is recorded in every row for this release in the review queue. The
-reported local download is not yet copied into this Git repository, so the
-queue explicitly records `NOT_YET_STORED_IN_REPOSITORY`. The hash has not been
-independently recomputed from repository-held bytes. Keep the local original
-unchanged; if it is later added to the repository, recompute the hash from the
-committed file and compare it before upgrading the evidence status. Security
-identity cross-checks and reconciliation against monthly constituent snapshots
-remain pending.
+uploaded PDF is 775,528 bytes and its verified SHA-256 is
+`1B3A52ABF5954F4B213F5B555EE8776FF596F0ADDE0612CFDD5409B109195370`.
+The binary original is not yet committed to this Git repository; the review
+queue records `VERIFIED_USER_UPLOAD_NOT_COMMITTED`. The repository's current
+GitHub integration supports text-file updates and blob creation, but does not
+provide a direct binary-file upload action in this workflow. Do not claim the
+PDF is repository-held until it is actually committed and its hash is
+recomputed from the committed bytes. Security identity cross-checks and
+reconciliation against monthly constituent snapshots remain pending.
