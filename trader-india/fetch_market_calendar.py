@@ -58,13 +58,16 @@ def build_calendar(holiday_rows, timing_fetcher=None):
                                if isinstance(row, dict) and row.get("exchange") == exchange), None)
                 if timing is None and open_row is not None:
                     timing = open_row
-                start = _clock(timing["start_time"]) if timing and timing.get("start_time") is not None else None
-                end = _clock(timing["end_time"]) if timing and timing.get("end_time") is not None else None
-                data["special_sessions"].append({
-                    "date": day.isoformat(),
-                    "description": str(item.get("description") or "Special timing"),
-                    "start_time": start, "end_time": end,
-                })
+                # A special-timing label is exchange-agnostic; only record an
+                # exchange when the API confirms that exchange actually opens.
+                if timing is not None:
+                    start = _clock(timing["start_time"]) if timing.get("start_time") is not None else None
+                    end = _clock(timing["end_time"]) if timing.get("end_time") is not None else None
+                    data["special_sessions"].append({
+                        "date": day.isoformat(),
+                        "description": str(item.get("description") or "Special timing"),
+                        "start_time": start, "end_time": end,
+                    })
     return result
 
 
