@@ -169,6 +169,11 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertEqual(
             report["cost_sensitivity"]["COSTS_2X"]["development"]["trade_count"], 1
         )
+        baseline_pnl = report["cost_sensitivity"]["BASELINE"]["development"]["net_pnl_inr"]
+        one_half_cost_pnl = report["cost_sensitivity"]["COSTS_1_5X"]["development"]["net_pnl_inr"]
+        double_cost_pnl = report["cost_sensitivity"]["COSTS_2X"]["development"]["net_pnl_inr"]
+        self.assertGreater(baseline_pnl, one_half_cost_pnl)
+        self.assertGreater(one_half_cost_pnl, double_cost_pnl)
         self.assertIs(report["paper"], True)
         self.assertIs(report["live_trading_enabled"], False)
 
