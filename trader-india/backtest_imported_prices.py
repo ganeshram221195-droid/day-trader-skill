@@ -99,7 +99,7 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         raise ImportedBacktestError("A single-year authoritative exchange calendar matching the requested period is required")
     exchange = report["exchange"]
     bars = []
-    seen_symbols = set()
+    seen_instruments = set()
     for index, candle in enumerate(validated_dataset["candles"]):
         stamp = datetime.datetime.fromisoformat(candle["timestamp"])
         day = stamp.astimezone(backtest.IST).date()
@@ -111,7 +111,10 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
             raise ImportedBacktestError("Mixed exchanges are not supported")
         if not all(field in candle for field in ("open", "high", "low", "close", "volume")):
             raise ImportedBacktestError("Candle %d is missing OHLCV fields" % (index + 1))
-        seen_symbols.add(candle["symbol"])
+        isin = candle.get("isin")
+        if not isinstance(isin, str) or not isin:
+            raise ImportedBacktestError("Every candle requires a verified ISIN for instrument-specific tick-size lookup")
+        seen_instruments.add(isin)
         bars.append(dict(candle))
     if not bars:
         raise ImportedBacktestError("No candles fall within the requested backtest period")
@@ -120,8 +123,8 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
     if not isinstance(tick_map, dict):
         raise ImportedBacktestError("instrument_tick_sizes must be a JSON object")
     ticks = {}
-    for symbol in sorted(seen_symbols):
-        key = "%s:%s" % (exchange, symbol)
+    for isin in sorted(seen_instruments):
+        key = "%s:%s" % (exchange, isin)
         ticks[key] = _positive(tick_map.get(key), "verified rupee tick size for " + key)
 
     adjustment_status = dataset.get("price_adjustment_status", "UNKNOWN")
