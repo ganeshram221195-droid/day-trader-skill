@@ -78,6 +78,17 @@ def _metrics(trades, starting_capital):
 
 
 
+def _breakdown(trades, field, starting_capital=0.0):
+    grouped = defaultdict(list)
+    for trade in trades:
+        grouped[str(trade[field])].append(trade)
+    return {
+        key: _metrics(sorted(items, key=lambda item: (item["date"], item["signal_time"])),
+                      starting_capital)
+        for key, items in sorted(grouped.items())
+    }
+
+
 def _candidate_sort_key(group_key, session, opening_range_minutes, interval_minutes):
     """Order portfolio candidates by actual signal time, not symbol name."""
     exchange, symbol, day = group_key
@@ -249,5 +260,9 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         "opening_range_minutes": opening_range_minutes,
         "ambiguity_policy": "STOP_FIRST", "trades": trades, "skipped": skipped,
         "metrics": _metrics(trades, capital),
+        "breakdowns": {
+            "by_symbol": _breakdown(trades, "symbol"),
+            "by_day": _breakdown(trades, "date"),
+        },
         "disclaimer": "Historical simulation only; estimates do not guarantee fills, costs, or future results.",
     }
