@@ -72,6 +72,19 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["max_favourable_excursion_per_share"], 2)
         self.assertEqual(result["max_adverse_excursion_per_share"], 6)
 
+
+    def test_performance_summary_aggregates_evaluated_outcomes_only(self):
+        rows = [signal(), signal("NO_BREAKOUT", "BBB")]
+        result = outcomes.evaluate_journal(
+            rows, [bar("09:35:00", 110, 102, 108)],
+            {"NSE:AAA": 0.05}, risk_reward=1,
+        )
+        self.assertEqual(result["performance"]["evaluated_trades"], 1)
+        self.assertEqual(result["performance"]["wins"], 1)
+        self.assertEqual(result["performance"]["win_rate_pct"], 100.0)
+        self.assertEqual(result["performance"]["target_exits"], 1)
+        self.assertEqual(result["performance"]["total_realised_r"], 1.25)
+
     def test_journal_summary_includes_non_triggered_observations(self):
         result = outcomes.evaluate_journal([signal(), signal("NO_BREAKOUT", "BBB")],
                                            [bar("09:35:00", 110, 97, 104)],
