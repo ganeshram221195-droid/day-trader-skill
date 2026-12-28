@@ -76,8 +76,10 @@ populate all of the following from your own documented assumptions:
 - `risk_limits.max_loss_per_trade_inr`
 - `trade_plan_cost_estimates.estimated_round_trip_cost_inr`
 - `trade_plan_cost_estimates.slippage_per_share_inr`
-- `instrument_tick_sizes`, keyed exactly as `EXCHANGE:SYMBOL`, for example
-  `NSE:RELIANCE`
+- `instrument_tick_sizes`, keyed exactly as `EXCHANGE:ISIN` (for example,
+  `NSE:INE002A01018`). This binds the tick size to the security identity,
+  so historical reuse or renaming of a ticker cannot inherit another
+  instrument's tick-size assumption.
 
 An optional `risk_limits.max_position_value_inr` caps the position value.
 If any required value or a verified tick size is missing, a triggered signal
@@ -114,7 +116,7 @@ The Upstox BOD instrument JSON includes `instrument_key`, `trading_symbol`,
 (`NSE_EQ` / `BSE_EQ`, equity type) and preserve the tick size from the
 current instrument master in each registry row. The scanner uses that
 row-level tick size when present; otherwise it requires an explicit
-`EXCHANGE:SYMBOL` value in `instrument_tick_sizes`. Do not use a universal
+`EXCHANGE:ISIN` value in `instrument_tick_sizes`. Do not use a universal
 tick-size default. Upstox refreshes its BOD instrument files daily.
 See the [official instrument documentation](https://upstox.com/developer/api-documentation/instruments/).
 
@@ -329,7 +331,7 @@ Example structure (placeholder values only; not a real constituent record):
 }
 ```
 
-Run with --universe path/to/verified-memberships.json. The requested backtest dates must be fully within the declared coverage. The validator rejects unverified records, wrong exchange keys, malformed dates, overlapping identity intervals and coverage gaps at the document boundary. Backtest reports only clear the index-reconstitution warning when the builder's source manifest, document hashes and provenance structure are present; this does not independently authenticate source documents or guarantee price-history completeness. Candles are excluded outside each symbol's effective membership dates. Each historical member still needs a separately verified rupee tick size in instrument_tick_sizes or a matching registry entry.
+Run with --universe path/to/verified-memberships.json. The requested backtest dates must be fully within the declared coverage. The validator rejects unverified records, wrong exchange keys, malformed dates, overlapping identity intervals and coverage gaps at the document boundary. Backtest reports only clear the index-reconstitution warning when the builder's source manifest, document hashes and provenance structure are present; this does not independently authenticate source documents or guarantee price-history completeness. Candles are excluded outside each symbol's effective membership dates. Each historical member still needs a separately verified rupee tick size in instrument_tick_sizes, keyed by exchange and ISIN.
 
 Important limitations: the coverage flag is an operator assertion, not independent proof that the archive is complete. Current Upstox instrument keys may not resolve delisted or renamed securities; ticker reuse and instrument-key changes require identity-specific historical handling. The current runner fails closed when a ticker has multiple instrument identities in the requested period rather than pretending a single key is valid for all dates. Point-in-time membership alone does not solve missing delisted price history, corporate-action adjustment, IPO availability, liquidity filters or survivorship in the underlying price database.
 
