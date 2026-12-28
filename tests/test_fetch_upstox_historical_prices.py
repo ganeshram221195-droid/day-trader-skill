@@ -103,15 +103,16 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
-    def test_refuses_duplicate_candle_across_chunks(self):
+    def test_refuses_duplicate_candle_within_provider_response(self):
+        row = {
+            "timestamp": "2026-01-15T09:15:00+05:30",
+            "open": 100, "high": 101, "low": 99, "close": 100,
+            "volume": 500,
+        }
         def duplicate_fetch(key, exchange, start, end, interval, token):
-            return [{
-                "timestamp": "2026-01-31T09:15:00+05:30",
-                "open": 100, "high": 101, "low": 99, "close": 100,
-                "volume": 500,
-            }]
-        with self.assertRaisesRegex(module.HistoricalFetchError, "outside requested chunk|Duplicate"):
-            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-02-28",
+            return [dict(row), dict(row)]
+        with self.assertRaisesRegex(module.HistoricalFetchError, "Duplicate candle"):
+            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=duplicate_fetch, sleep_seconds=0,
                                  sleeper=lambda _: None)
 
