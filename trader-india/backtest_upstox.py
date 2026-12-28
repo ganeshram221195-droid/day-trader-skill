@@ -373,6 +373,8 @@ def main(argv=None):
                 tick_map = config.get("instrument_tick_sizes") or {}
                 rows = []
                 for item in point_rows:
+                    if not item.get("instrument_key") or item.get("instrument_key_verified") is not True:
+                        raise upstox.UpstoxDataError("Historical member %s (%s) has no verified Upstox instrument key; membership archive is valid, but this backtest cannot proceed without a separately verified historical price source/mapping" % (item["symbol"], item["isin"]))
                     tick = tick_map.get("%s:%s" % (item["exchange"], item["symbol"]),
                                         registry_ticks.get("%s:%s" % (item["exchange"], item["symbol"])))
                     try:
