@@ -210,3 +210,10 @@ for the current year; historical-year calendars require an independently
 verified source and must not be extrapolated from the current-year response.
 If no calendar is supplied, the runner marks holiday-calendar verification as
 false; weekday holiday data is not inferred from missing candles.
+
+
+## Point-in-time universe requirement
+
+By default, backtest_upstox.py uses the supplied registry snapshot and marks survivorship_bias_possible: true. For historical index-universe research, pass a verified membership archive with --universe. Its schema-version-1 document must explicitly assert complete coverage for the requested dates and include per-member exchange, symbol, ISIN, verified instrument key, inclusive effective dates and authoritative HTTPS source. The validator rejects unverified coverage/memberships, wrong-exchange keys, overlapping identities and periods outside declared coverage. Candles are filtered so a constituent contributes only while it belonged to the historical universe.
+
+Do not create this file by copying today's Nifty 50 constituents backwards. NSE Indices provides historical reports through its archive, but the membership archive must be assembled and checked from the source records; this repository does not bundle invented or unverified historical members. The coverage_verified field is an operator assertion and does not itself prove completeness. Current instrument keys may not represent delisted, renamed or ticker-reused securities, and historical price coverage remains a separate requirement. Tick sizes must still be verified for every selected member. Without --universe, all reports retain the snapshot/survivorship warning. See UPSTOX_DATA.md for the schema and limitations.
