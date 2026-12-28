@@ -63,6 +63,19 @@ class OrbBacktestTests(unittest.TestCase):
                              max_position_value_inr=500)
         self.assertLessEqual(result["trades"][0]["quantity"] * result["trades"][0]["entry"], 500)
 
+    def test_result_includes_symbol_and_day_breakdowns(self):
+        result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)))
+        self.assertIn("AAA", result["breakdowns"]["by_symbol"])
+        self.assertIn("2026-12-28", result["breakdowns"]["by_day"])
+        self.assertEqual(result["breakdowns"]["by_symbol"]["AAA"]["trade_count"], 1)
+        self.assertEqual(result["breakdowns"]["by_day"]["2026-12-28"]["trade_count"], 1)
+        self.assertEqual(result["breakdowns"]["by_symbol"]["AAA"]["net_pnl_inr"],
+                         result["metrics"]["net_pnl_inr"])
+
+    def test_empty_backtest_has_empty_breakdowns(self):
+        result = self.run_bt([])
+        self.assertEqual(result["breakdowns"], {"by_symbol": {}, "by_day": {}})
+
     def test_invalid_tick_size_rejected(self):
         with self.assertRaises(bt.BacktestError):
             self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)), tick_size=0)
