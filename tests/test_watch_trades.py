@@ -64,6 +64,20 @@ class WatchTradesTests(unittest.TestCase):
         self.assertEqual(result["status"], "MONITORED")
         self.assertEqual(result["notification_error"], "offline")
 
+    def test_live_enabled_config_is_rejected(self):
+        self.config.write_text(json.dumps({
+            "exchange_selection": "NSE", "nse_holidays": [],
+            "paper": True, "live_trading_enabled": True,
+        }))
+        now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
+        with self.assertRaises(watch.WatchError):
+            watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
+
+    def test_missing_paper_flags_are_rejected(self):
+        now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
+        with self.assertRaises(watch.WatchError):
+            watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
+
     def test_invalid_exchange_is_rejected(self):
         self.config.write_text(json.dumps({"exchange_selection": "BOTH"}))
         now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
