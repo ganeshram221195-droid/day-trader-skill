@@ -159,6 +159,48 @@ class UpstoxScannerTests(unittest.TestCase):
         with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "only be used"):
             scanner.journal_scan_report({"strategy": "data", "errors": []}, "unused.jsonl")
 
+    def test_cli_wires_successful_orb_scan_to_signal_journal(self):
+        import contextlib
+        import io
+        import tempfile
+        from unittest.mock import patch
+        report = {
+            "strategy": "orb", "paper": True, "live_trading_enabled": False,
+            "results": [{"exchange": "NSE", "symbol": "AAA"}], "errors": [],
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            journal_path = str(pathlib.Path(folder) / "signals.jsonl")
+            stdout = io.StringIO()
+            with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \\
+                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \\
+                 patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \\
+                 patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \\
+                 patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \\
+                 patch.object(scanner, "run_scan", return_value=report), \\
+                 patch.object(scanner, "journal_scan_report", return_value={"new_records": 1}) as journal, \\
+                 contextlib.redirect_stdout(stdout):
+                status = scanner.main([
+                    "--registry", "unused.json", "--config", "unused.json",
+                    "--exchange", "NSE", "--strategy", "orb",
+                    "--journal", journal_path,
+                ])
+            self.assertEqual(status, 0)
+            journal.assert_called_once_with(report, journal_path)
+            self.assertEqual(__import__("json").loads(stdout.getvalue())["signal_journal"]["new_records"], 1)
+
+    def test_cli_refuses_to_journal_limited_universe_scan(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        stderr = io.StringIO()
+        with patch.object(scanner, "run_scan") as run_scan, contextlib.redirect_stderr(stderr):
+            status = scanner.main([
+                "--strategy", "orb", "--journal", "signals.jsonl", "--limit", "2"
+            ])
+        self.assertEqual(status, 1)
+        self.assertIn("complete-universe scan", stderr.getvalue())
+        run_scan.assert_not_called()
+
     def test_config_rejects_live_trading_flag(self):
         import json
         import tempfile
