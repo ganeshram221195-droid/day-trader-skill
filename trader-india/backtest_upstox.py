@@ -23,6 +23,7 @@ backtest = _load("backtest_orb", "backtest_orb.py")
 market_calendar = _load("market_calendar", "market_calendar.py")
 corporate_actions = _load("corporate_actions", "corporate_actions.py")
 point_in_time_universe = _load("point_in_time_universe", "point_in_time_universe.py")
+point_in_time_universe = _load("point_in_time_universe", "point_in_time_universe.py")
 
 
 def month_chunks(start, end):
@@ -184,7 +185,34 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
         raise upstox.UpstoxDataError(
             "Historical data retrieval incomplete (%s failed requests); refusing partial-universe performance report" % len(errors)
         )
-    universe_metadata = {\n        "mode": "CURRENT_REGISTRY_SNAPSHOT",\n        "name": None,\n        "coverage_verified": False,\n        "historical_membership_reconstructed": False,\n        "survivorship_bias_possible": True,\n    }\n    if universe_doc is not None:\n        try:\n            validated_universe = point_in_time_universe.validate_universe(\n                universe_doc, exchange=rows[0]["exchange"],\n                start_date=from_date, end_date=to_date\n            )\n            bars = point_in_time_universe.filter_bars_to_membership(bars, validated_universe)\n            universe_metadata = {\n                "mode": "VERIFIED_POINT_IN_TIME_MEMBERSHIP",\n                "name": validated_universe["universe_name"],\n                "coverage_verified": True,\n                "coverage_from": validated_universe["coverage_from"].isoformat(),\n                "coverage_to": validated_universe["coverage_to"].isoformat(),\n                "membership_source": validated_universe["coverage_source"],\n                "historical_membership_reconstructed": True,\n                "survivorship_bias_possible": False,\n                "warning": "Membership completeness is asserted by the supplied verified archive; price-history survivorship, delisting data, corporate actions and symbol identity still require separate validation.",\n            }\n        except point_in_time_universe.UniverseError as exc:\n            raise upstox.UpstoxDataError(str(exc))\n    action_config = config.get("corporate_actions_adjustment") or {}
+    universe_metadata = {\n        "mode": "CURRENT_REGISTRY_SNAPSHOT",\n        "name": None,\n        "coverage_verified": False,\n        "historical_membership_reconstructed": False,\n        "survivorship_bias_possible": True,\n    }\n    if universe_doc is not None:\n        try:\n            validated_universe = point_in_time_universe.validate_universe(\n                universe_doc, exchange=rows[0]["exchange"],\n                start_date=from_date, end_date=to_date\n            )\n            bars = point_in_time_universe.filter_bars_to_membership(bars, validated_universe)\n            universe_metadata = {\n                "mode": "VERIFIED_POINT_IN_TIME_MEMBERSHIP",\n                "name": validated_universe["universe_name"],\n                "coverage_verified": True,\n                "coverage_from": validated_universe["coverage_from"].isoformat(),\n                "coverage_to": validated_universe["coverage_to"].isoformat(),\n                "membership_source": validated_universe["coverage_source"],\n                "historical_membership_reconstructed": True,\n                "survivorship_bias_possible": False,\n                "warning": "Membership completeness is asserted by the supplied verified archive; price-history survivorship, delisting data, corporate actions and symbol identity still require separate validation.",\n            }\n        except point_in_time_universe.UniverseError as exc:\n            raise upstox.UpstoxDataError(str(exc))\n    universe_metadata = {
+        "mode": "CURRENT_REGISTRY_SNAPSHOT",
+        "name": None,
+        "coverage_verified": False,
+        "historical_membership_reconstructed": False,
+        "survivorship_bias_possible": True,
+    }
+    if universe_doc is not None:
+        try:
+            validated_universe = point_in_time_universe.validate_universe(
+                universe_doc, exchange=rows[0]["exchange"],
+                start_date=from_date, end_date=to_date
+            )
+            bars = point_in_time_universe.filter_bars_to_membership(bars, validated_universe)
+            universe_metadata = {
+                "mode": "VERIFIED_POINT_IN_TIME_MEMBERSHIP",
+                "name": validated_universe["universe_name"],
+                "coverage_verified": True,
+                "coverage_from": validated_universe["coverage_from"].isoformat(),
+                "coverage_to": validated_universe["coverage_to"].isoformat(),
+                "membership_source": validated_universe["coverage_source"],
+                "historical_membership_reconstructed": True,
+                "survivorship_bias_possible": False,
+                "warning": "Membership completeness is an operator assertion; price-history survivorship and identity risks remain separate.",
+            }
+        except point_in_time_universe.UniverseError as exc:
+            raise upstox.UpstoxDataError(str(exc))
+    action_config = config.get("corporate_actions_adjustment") or {}
     if not isinstance(action_config, dict):
         raise upstox.UpstoxDataError("corporate_actions_adjustment must be a JSON object")
     adjustment_enabled = action_config.get("enabled", False)
@@ -257,9 +285,10 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
             "price_adjustment_status": "SPLIT_BONUS_ADJUSTED_BY_PROJECT" if adjustment_enabled else "UNKNOWN",
             "corporate_actions_modeled": adjustment_enabled,
             "corporate_actions_adjustment": adjustment_metadata,
-            "universe_source": "SUPPLIED_REGISTRY_SNAPSHOT",
-            "historical_universe_membership_reconstructed": False,
-            "survivorship_bias_possible": True,
+            "universe_source": universe_metadata["mode"],
+            "universe": universe_metadata,
+            "historical_universe_membership_reconstructed": universe_metadata["historical_membership_reconstructed"],
+            "survivorship_bias_possible": universe_metadata["survivorship_bias_possible"],
             "session_calendar_policy": "UPSTOX_CALENDAR_EXCLUSIONS" if session_calendar else "WEEKENDS_ONLY_NO_HOLIDAY_CALENDAR",
             "special_or_shortened_sessions_modeled": False,
             "exchange_holiday_calendar_verified": bool(session_calendar),
@@ -284,7 +313,8 @@ def main(argv=None):
     parser.add_argument("--limit", type=int)
     parser.add_argument("--pause-seconds", type=float, default=0.25)
     parser.add_argument("--calendar", help="Validated Upstox calendar JSON from fetch_market_calendar.py")
-    parser.add_argument("--corporate-actions", help="Verified split/bonus events JSON; requires config opt-in")\n    parser.add_argument("--universe", help="Verified point-in-time universe membership JSON; without it, snapshot survivorship bias remains possible")
+    parser.add_argument("--corporate-actions", help="Verified split/bonus events JSON; requires config opt-in")
+    parser.add_argument("--universe", help="Verified point-in-time universe membership JSON; without it, snapshot survivorship bias remains possible")
     parser.add_argument("--out")
     args = parser.parse_args(argv)
     try:
@@ -314,8 +344,54 @@ def main(argv=None):
                 )
             except (OSError, ValueError) as exc:
                 raise upstox.UpstoxDataError("Cannot read corporate-actions file: %s" % exc)
+        universe_doc = None
+        if args.universe:
+            try:
+                universe_doc = json.loads(pathlib.Path(args.universe).read_text(encoding="utf-8"))
+                validated = point_in_time_universe.validate_universe(
+                    universe_doc, exchange=args.exchange, start_date=start, end_date=end
+                )
+                point_rows = point_in_time_universe.rows_for_period(validated, start, end)
+                identities_by_symbol = {}
+                for member in point_rows:
+                    identities_by_symbol.setdefault(member["symbol"], set()).add(member["instrument_key"])
+                changed_identity = [symbol for symbol, keys in identities_by_symbol.items() if len(keys) > 1]
+                if changed_identity:
+                    raise upstox.UpstoxDataError(
+                        "Multiple instrument identities for ticker(s) %s in requested period; split the backtest at identity boundaries and use separate verified price histories" %
+                        ", ".join(sorted(changed_identity))
+                    )
+                unique_members = {}
+                for member in point_rows:
+                    unique_members[(member["exchange"], member["symbol"], member["instrument_key"])] = member
+                point_rows = list(unique_members.values())
+                registry_ticks = {"%s:%s" % (row["exchange"], row["symbol"]): row["tick_size"] for row in rows}
+                tick_map = config.get("instrument_tick_sizes") or {}
+                rows = []
+                for item in point_rows:
+                    tick = tick_map.get("%s:%s" % (item["exchange"], item["symbol"]),
+                                        registry_ticks.get("%s:%s" % (item["exchange"], item["symbol"])))
+                    try:
+                        tick = float(tick)
+                    except (TypeError, ValueError):
+                        raise upstox.UpstoxDataError(
+                            "Missing verified rupee tick size for point-in-time member %s; configure instrument_tick_sizes" %
+                            item["symbol"]
+                        )
+                    if not __import__("math").isfinite(tick) or tick <= 0:
+                        raise upstox.UpstoxDataError("Tick size must be finite and positive for point-in-time member %s" % item["symbol"])
+                    item["tick_size"] = tick
+                    rows.append(item)
+                if args.limit is not None:
+                    rows = rows[:args.limit]
+                if not rows:
+                    raise upstox.UpstoxDataError("No point-in-time members selected for requested period")
+            except (OSError, ValueError) as exc:
+                if isinstance(exc, upstox.UpstoxDataError):
+                    raise
+                raise upstox.UpstoxDataError("Cannot read or validate point-in-time universe: %s" % exc)
         report = run_split_backtest(rows, config, start, end, split, args.interval,
-                                    args.pause_seconds, calendar, corporate_actions_doc)
+                                    args.pause_seconds, calendar, corporate_actions_doc, universe_doc)
         rendered = json.dumps(report, indent=2)
         if args.out:
             pathlib.Path(args.out).write_text(rendered + "\n", encoding="utf-8")
