@@ -33,20 +33,42 @@ def _closed_trade_rows(ledger):
     if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
         raise AnalyticsError("Ledger must contain a trades array")
     rows = []
+    seen_ids = set()
+    allowed_statuses = {"OPEN", "CLOSED"}
     for trade in ledger["trades"]:
         if not isinstance(trade, dict):
             raise AnalyticsError("Ledger contains a malformed trade record")
-        if trade.get("status") != "CLOSED":
-            continue
-        trade_id = str(trade.get("trade_id") or "unknown")
-        pnl = _number(trade.get("realized_pnl_inr"), "realized_pnl_inr", trade_id)
+        trade_id = trade.get("trade_id")
+        if not isinstance(trade_id, str) or not trade_id.strip():
+            raise AnalyticsError("Ledger trade has a missing or invalid trade_id")
+        if trade_id in seen_ids:
+            raise AnalyticsError("Ledger contains duplicate trade ID: %s" % trade_id)
+        seen_ids.add(trade_id)
+        status = trade.get("status")
+        if status not in allowed_statuses:
+            raise AnalyticsError("Trade %s has unsupported status" % trade_id)
         date = trade.get("trade_date")
         try:
-            datetime.date.fromisoformat(date)
+            parsed_date = datetime.date.fromisoformat(date)
         except (TypeError, ValueError):
             raise AnalyticsError("Trade %s has invalid trade_date" % trade_id)
+        if parsed_date.isoformat() != date:
+            raise AnalyticsError("Trade %s trade_date must use YYYY-MM-DD" % trade_id)
+        if status == "OPEN":
+            _number(trade.get("planned_risk_inr"), "planned_risk_inr", trade_id)
+            continue
+        pnl = _number(trade.get("realized_pnl_inr"), "realized_pnl_inr", trade_id)
+        closed_at = trade.get("closed_at")
+        try:
+            parsed_close = datetime.datetime.fromisoformat(closed_at)
+        except (TypeError, ValueError):
+            raise AnalyticsError("Trade %s has invalid closed_at" % trade_id)
+        if parsed_close.tzinfo is None or parsed_close.utcoffset() is None:
+            raise AnalyticsError("Trade %s closed_at must include a timezone" % trade_id)
+        if parsed_close.date().isoformat() != date:
+            raise AnalyticsError("Trade %s closed_at date does not match trade_date" % trade_id)
         rows.append({
-            "trade_id": trade_id, "trade_date": date, "closed_at": trade.get("closed_at") or "",
+            "trade_id": trade_id, "trade_date": date, "closed_at": closed_at,
             "exchange": str(trade.get("exchange") or "UNKNOWN"),
             "symbol": str(trade.get("symbol") or "UNKNOWN"),
             "strategy": str(trade.get("strategy") or "UNKNOWN"),
