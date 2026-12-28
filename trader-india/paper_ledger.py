@@ -54,8 +54,19 @@ def save_ledger(path, ledger):
             os.unlink(temp_path)
 
 
+def _validated_trade_date(day=None):
+    value = day or datetime.datetime.now(IST).date().isoformat()
+    try:
+        parsed = datetime.date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise PaperLedgerError("Trade date must be a valid ISO date (YYYY-MM-DD)")
+    if parsed.isoformat() != value:
+        raise PaperLedgerError("Trade date must use ISO format YYYY-MM-DD")
+    return value
+
+
 def daily_snapshot(ledger, day=None):
-    day = day or datetime.datetime.now(IST).date().isoformat()
+    day = _validated_trade_date(day)
     trades = [t for t in ledger["trades"] if t.get("trade_date") == day]
     if any(not isinstance(t, dict) for t in trades):
         raise PaperLedgerError("Paper ledger contains a malformed trade record")
@@ -169,7 +180,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         raise PaperLedgerError("; ".join(gate["reasons"]))
     trade = {
         "trade_id": str(uuid.uuid4()),
-        "trade_date": day or datetime.datetime.now(IST).date().isoformat(),
+        "trade_date": _validated_trade_date(day),
         "opened_at": datetime.datetime.now(IST).isoformat(),
         "exchange": plan.get("exchange"), "symbol": plan.get("symbol"),
         "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
