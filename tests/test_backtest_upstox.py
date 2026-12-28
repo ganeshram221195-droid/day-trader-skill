@@ -202,6 +202,19 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "at least 1"):
             runner.cost_sensitivity([], [], {}, [("INVALID", 0.5)])
 
+    def test_validation_summary_flags_weak_or_small_holdout(self):
+        development = {"metrics": {"trade_count": 45, "win_rate_pct": 52.0, "profit_factor": 1.2, "expectancy_inr": 12.0, "average_r": 0.2, "max_drawdown_inr": 300.0, "max_consecutive_losses": 4}}
+        holdout = {"metrics": {"trade_count": 12, "win_rate_pct": 40.0, "profit_factor": 0.8, "expectancy_inr": -8.0, "average_r": -0.1, "max_drawdown_inr": 450.0, "max_consecutive_losses": 6, "net_pnl_inr": -96.0}}
+        result = runner.validation_summary(development, holdout)
+        self.assertEqual(result["out_of_sample_trade_count"], 12)
+        self.assertEqual(result["comparisons"]["win_rate_pct"]["out_of_sample_minus_development"], -12.0)
+        self.assertEqual(result["flags"], ["SMALL_OUT_OF_SAMPLE_SAMPLE", "OUT_OF_SAMPLE_NET_LOSS", "OUT_OF_SAMPLE_PROFIT_FACTOR_BELOW_1", "OUT_OF_SAMPLE_NEGATIVE_EXPECTANCY"])
+
+    def test_validation_summary_marks_empty_holdout_inconclusive(self):
+        result = runner.validation_summary({"metrics": {"trade_count": 10}}, {"metrics": {"trade_count": 0, "net_pnl_inr": 0}})
+        self.assertIn("NO_OUT_OF_SAMPLE_TRADES", result["flags"])
+        self.assertIn("inconclusive", result["interpretation"])
+
     def test_split_date_must_leave_holdout_period(self):
         with self.assertRaises(runner.upstox.UpstoxDataError):
             runner.run_split_backtest(
