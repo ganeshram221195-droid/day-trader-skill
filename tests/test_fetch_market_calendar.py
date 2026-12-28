@@ -1,0 +1,71 @@
+import datetime
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location(
+    "fetch_market_calendar", ROOT / "trader-india" / "fetch_market_calendar.py"
+)
+exporter = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(exporter)
+
+
+class FetchMarketCalendarTests(unittest.TestCase):
+    def test_builds_exchange_specific_holidays_and_special_sessions(self):
+        rows = [
+            {"date": "2026-12-25", "description": "Christmas",
+             "holiday_type": "TRADING_HOLIDAY",
+             "closed_exchanges": ["NSE", "BSE"], "open_exchanges": []},
+            {"date": "2026-11-08", "description": "Muhurat",
+             "holiday_type": "SPECIAL_TIMING", "closed_exchanges": [],
+             "open_exchanges": [{"exchange": "NSE"}]},
+        ]
+        timing_calls = []
+        def timings(day):
+            timing_calls.append(day)
+            start = datetime.datetime(2026, 11, 8, 14, 20,
+                                      tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+            end = datetime.datetime(2026, 11, 8, 15, 30,
+                                    tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+            return [{"exchange": "NSE", "start_time": int(start.timestamp() * 1000),
+                     "end_time": int(end.timestamp() * 1000)}]
+        result = exporter.build_calendar(rows, timing_fetcher=timings)
+        self.assertIn("2026-12-25", result["exchanges"]["NSE"]["closed_dates"])
+        self.assertIn("2026-12-25", result["exchanges"]["BSE"]["closed_dates"])
+        special = result["exchanges"]["NSE"]["special_sessions"][0]
+        self.assertEqual(special["date"], "2026-11-08")
+        self.assertEqual(special["start_time"], "14:20")
+        self.assertEqual(special["end_time"], "15:30")
+        self.assertEqual(result["exchanges"]["BSE"]["special_sessions"], [])
+        self.assertEqual(timing_calls, ["2026-11-08"])
+
+    def test_does_not_mark_closed_exchange_as_special(self):
+        rows = [{"date": "2026-12-25", "description": "Closed",
+                 "holiday_type": "SPECIAL_TIMING",
+                 "closed_exchanges": ["NSE"], "open_exchanges": []}]
+        result = exporter.build_calendar(rows)
+        self.assertEqual(result["exchanges"]["NSE"]["closed_dates"], ["2026-12-25"])
+        self.assertEqual(result["exchanges"]["NSE"]["special_sessions"], [])
+
+    def test_uses_open_exchange_timing_when_included_in_holiday_response(self):
+        start = datetime.datetime(2026, 11, 8, 14, 20,
+                                  tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+        end = datetime.datetime(2026, 11, 8, 15, 30,
+                                tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+        rows = [{"date": "2026-11-08", "description": "Special",
+                 "holiday_type": "SPECIAL_TIMING", "closed_exchanges": [],
+                 "open_exchanges": [{"exchange": "NSE",
+                                     "start_time": int(start.timestamp() * 1000),
+                                     "end_time": int(end.timestamp() * 1000)}]}]
+        result = exporter.build_calendar(rows)
+        special = result["exchanges"]["NSE"]["special_sessions"][0]
+        self.assertEqual((special["start_time"], special["end_time"]), ("14:20", "15:30"))
+
+    def test_rejects_malformed_holiday_rows(self):
+        with self.assertRaises(exporter.upstox.UpstoxDataError):
+            exporter.build_calendar([{"date": "not-a-date"}])
+
+
+if __name__ == "__main__":
+    unittest.main()
