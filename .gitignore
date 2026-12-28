@@ -7,3 +7,5 @@ trader-india/paper_ledger.json
 trader-india/alert_state.json
 monitor-report.json
 trader-india/signal_journal.jsonl
+
+data/*.json
