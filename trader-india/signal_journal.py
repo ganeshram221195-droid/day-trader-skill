@@ -112,7 +112,7 @@ def record_report(report, path):
         try:
             with target.open("a", encoding="utf-8") as handle:
                 for item in additions:
-                    handle.write(json.dumps(item, separators=(",", ":"), allow_nan=False) + "\\n")
+                    handle.write(json.dumps(item, separators=(",", ":"), allow_nan=False) + "\n")
         except (OSError, ValueError) as exc:
             raise SignalJournalError("Cannot append signal journal: %s" % exc)
     return {"path": str(path), "existing_records": len(existing),
