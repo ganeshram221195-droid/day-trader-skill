@@ -1,0 +1,79 @@
+import importlib.util
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).parents[1]
+spec = importlib.util.spec_from_file_location("backtest_orb", ROOT / "trader-india" / "backtest_orb.py")
+bt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bt)
+
+
+def candle(time, open_, high, low, close, symbol="AAA"):
+    return {"timestamp": "2026-12-28T%s+05:30" % time, "exchange": "NSE",
+            "symbol": symbol, "open": open_, "high": high, "low": low,
+            "close": close, "volume": 1000}
+
+
+def session(exit_bar):
+    return [
+        candle("09:15:00", 100, 101, 99, 100),
+        candle("09:20:00", 100, 102, 99, 101),
+        candle("09:25:00", 101, 102, 100, 101.5),
+        candle("09:30:00", 102, 104, 101, 103),
+        exit_bar,
+    ]
+
+
+class OrbBacktestTests(unittest.TestCase):
+    def run_bt(self, bars, **overrides):
+        args = {"capital_inr": 25000, "max_loss_per_trade_inr": 250,
+                "tick_size": 0.05, "risk_reward": 1.0,
+                "estimated_round_trip_cost_inr": 5,
+                "slippage_per_share_inr": 0.05}
+        args.update(overrides)
+        return bt.run_backtest(bars, **args)
+
+    def test_target_exit_and_net_metrics(self):
+        result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)))
+        trade = result["trades"][0]
+        self.assertEqual(trade["exit_reason"], "TARGET")
+        self.assertEqual(trade["exit"], 107)
+        self.assertGreater(trade["net_pnl_inr"], 0)
+        self.assertEqual(result["metrics"]["trade_count"], 1)
+        self.assertEqual(result["metrics"]["wins"], 1)
+
+    def test_stop_exit(self):
+        result = self.run_bt(session(candle("09:35:00", 103, 104, 98, 99)))
+        self.assertEqual(result["trades"][0]["exit_reason"], "STOP")
+        self.assertLess(result["trades"][0]["net_pnl_inr"], 0)
+
+    def test_same_candle_stop_and_target_uses_conservative_stop(self):
+        result = self.run_bt(session(candle("09:35:00", 103, 108, 98, 104)))
+        trade = result["trades"][0]
+        self.assertEqual(trade["exit_reason"], "STOP")
+        self.assertTrue(trade["same_candle_stop_target_ambiguous"])
+
+    def test_incomplete_opening_range_is_skipped(self):
+        result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107))[:3])
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_OPENING_RANGE")
+
+    def test_position_value_cap(self):
+        result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)),
+                             max_position_value_inr=500)
+        self.assertLessEqual(result["trades"][0]["quantity"] * result["trades"][0]["entry"], 500)
+
+    def test_invalid_tick_size_rejected(self):
+        with self.assertRaises(bt.BacktestError):
+            self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)), tick_size=0)
+
+    def test_daily_trade_limit_applies_across_symbols(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars += [dict(row, symbol="BBB") for row in session(candle("09:35:00", 103, 108, 102, 107))]
+        result = self.run_bt(bars, max_trades_per_day=1)
+        self.assertEqual(len(result["trades"]), 1)
+        self.assertEqual(result["skipped"][0]["reason"], "DAILY_TRADE_LIMIT")
+
+
+if __name__ == "__main__":
+    unittest.main()
