@@ -270,7 +270,13 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             if hit_stop or hit_target:
                 exit_bar = bar
                 if hit_stop:
-                    exit_price, exit_reason = stop, "STOP"
+                    # A stop-market exit cannot assume the stop price after a
+                    # gap through the stop; use the candle open as the adverse
+                    # executable reference when it opens below the stop.
+                    if float(bar["open"]) < stop:
+                        exit_price, exit_reason = float(bar["open"]), "STOP_GAP"
+                    else:
+                        exit_price, exit_reason = stop, "STOP"
                     ambiguous = hit_target
                 else:
                     exit_price, exit_reason = target, "TARGET"
