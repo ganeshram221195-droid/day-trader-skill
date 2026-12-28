@@ -42,7 +42,7 @@ class ImportedPriceBacktestTests(unittest.TestCase):
                             "max_trades_per_day": 2, "max_position_value_inr": 25000},
             "trade_plan_cost_estimates": {"estimated_round_trip_cost_inr": 65,
                                           "slippage_per_share_inr": 0.05},
-            "instrument_tick_sizes": {"NSE:AAA": 0.05},
+            "instrument_tick_sizes": {"NSE:INE000A01011": 0.05},
             "corporate_actions_adjustment": {"enabled": False}
         }
         self.calendar = {
@@ -81,6 +81,18 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         config["risk_limits"]["max_loss_per_trade_inr"] = 251
         with self.assertRaisesRegex(module.ImportedBacktestError, "exceeds project limits"):
             self.run_it(config=config)
+
+    def test_refuses_symbol_keyed_tick_size_without_isin_key(self):
+        config = copy.deepcopy(self.config)
+        config["instrument_tick_sizes"] = {"NSE:AAA": 0.05}
+        with self.assertRaisesRegex(module.ImportedBacktestError, "verified rupee tick size for NSE:INE000A01011"):
+            self.run_it(config=config)
+
+    def test_refuses_missing_candle_isin_for_tick_size_lookup(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0].pop("isin")
+        with self.assertRaisesRegex(module.ImportedBacktestError, "requires a verified ISIN"):
+            self.run_it(dataset=data)
 
     def test_refuses_missing_verified_tick_size(self):
         config = copy.deepcopy(self.config)
