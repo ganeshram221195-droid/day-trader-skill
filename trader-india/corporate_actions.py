@@ -8,6 +8,9 @@ import datetime
 import math
 
 
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
 class CorporateActionError(ValueError):
     pass
 
@@ -67,9 +70,11 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
         item = copy.deepcopy(raw)
         try:
             stamp = datetime.datetime.fromisoformat(str(item["timestamp"]))
-            day = stamp.date()
+            if stamp.tzinfo is None or stamp.utcoffset() is None:
+                raise ValueError("timezone missing")
+            day = stamp.astimezone(IST).date()
         except (KeyError, TypeError, ValueError):
-            raise CorporateActionError("Every candle needs a valid ISO timestamp")
+            raise CorporateActionError("Every candle needs a valid timezone-aware ISO timestamp")
         exchange = str(item.get("exchange") or "").upper()
         symbol = str(item.get("symbol") or "").upper()
         isin = str(item.get("isin") or "").upper()
@@ -77,7 +82,9 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             raise CorporateActionError("Every candle needs an ISIN for corporate-action identity matching")
         applied = []
         for event in events:
-            if (event["exchange"], event["symbol"], event["isin"]) != (exchange, symbol, isin) or day >= event["ex_date"]:
+            # Tickers can change while the security identity (ISIN) remains stable.
+            # Keep symbol in the event for provenance, but match by exchange + ISIN.
+            if (event["exchange"], event["isin"]) != (exchange, isin) or day >= event["ex_date"]:
                 continue
             if event["event_id"] in item.get("corporate_action_adjustments", []):
                 raise CorporateActionError("Corporate action already applied: %s" % event["event_id"])
