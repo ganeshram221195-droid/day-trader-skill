@@ -28,6 +28,9 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def build(self, **kwargs):
+        return builder.build_archive(self.snapshots, self.changes, expected_members=None, **kwargs)
+
     def write_snapshot(self, month, members):
         path = self.snapshots / (month + ".csv")
         with path.open("w", newline="", encoding="utf-8") as handle:
@@ -58,7 +61,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
             ("2025-02-10", "REMOVE", B[0], "", B[1]),
             ("2025-02-10", "ADD", C[0], "", C[1]),
         ])
-        archive = builder.build_archive(self.snapshots, self.changes)
+        archive = self.build()
         by_identity = {(row["symbol"], row["isin"]): row for row in archive["memberships"]}
         self.assertEqual(by_identity[A]["effective_from"], "2025-01-31")
         self.assertEqual(by_identity[A]["effective_to"], "2025-03-31")
@@ -73,14 +76,14 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.write_snapshot("2025-02", [A, C])
         self.write_events([])
         with self.assertRaisesRegex(builder.ArchiveBuildError, "Snapshot reconciliation failed"):
-            builder.build_archive(self.snapshots, self.changes)
+            self.build()
 
     def test_rejects_monthly_snapshot_gap(self):
         self.write_snapshot("2025-01", [A])
         self.write_snapshot("2025-03", [A])
         self.write_events([])
         with self.assertRaisesRegex(builder.ArchiveBuildError, "Monthly snapshot gap"):
-            builder.build_archive(self.snapshots, self.changes)
+            self.build()
 
     def test_rejects_unverified_snapshot_row(self):
         self.write_snapshot("2025-01", [A])
@@ -89,7 +92,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         path.write_text(content)
         self.write_events([])
         with self.assertRaisesRegex(builder.ArchiveBuildError, "must be explicitly true"):
-            builder.build_archive(self.snapshots, self.changes)
+            self.build()
 
     def test_rejects_unverified_change_event(self):
         self.write_snapshot("2025-01", [A])
@@ -98,7 +101,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         content = self.changes.read_text().replace(",true", ",false")
         self.changes.write_text(content)
         with self.assertRaisesRegex(builder.ArchiveBuildError, "must be explicitly true"):
-            builder.build_archive(self.snapshots, self.changes)
+            self.build()
 
     def test_rejects_change_without_source_url(self):
         self.write_snapshot("2025-01", [A])
@@ -107,13 +110,13 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         content = self.changes.read_text().replace(URL, "not-a-url")
         self.changes.write_text(content)
         with self.assertRaisesRegex(builder.ArchiveBuildError, "must be an HTTPS URL"):
-            builder.build_archive(self.snapshots, self.changes)
+            self.build()
 
     def test_supports_rename_by_isin(self):
         self.write_snapshot("2025-01", [A])
         self.write_snapshot("2025-02", [("NEWAAA", A[1])])
         self.write_events([("2025-02-10", "RENAME", "NEWAAA", "AAA", A[1])])
-        archive = builder.build_archive(self.snapshots, self.changes)
+        archive = self.build()
         old = next(row for row in archive["memberships"] if row["symbol"] == "AAA")
         new = next(row for row in archive["memberships"] if row["symbol"] == "NEWAAA")
         self.assertEqual(old["effective_to"], "2025-02-09")
@@ -124,7 +127,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.write_snapshot("2025-01", [A])
         self.write_snapshot("2025-02", [A])
         self.write_events([])
-        archive = builder.build_archive(self.snapshots, self.changes)
+        archive = self.build()
         self.assertIsNone(archive["memberships"][0]["instrument_key"])
         self.assertFalse(archive["memberships"][0]["instrument_key_verified"])
 
@@ -133,7 +136,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.write_snapshot("2025-02", [A])
         self.write_events([("2025-02-10", "ADD", A[0], "", A[1])])
         with self.assertRaisesRegex(builder.ArchiveBuildError, "already active ISIN"):
-            builder.build_archive(self.snapshots, self.changes)
+            self.build()
 
 
 if __name__ == "__main__":
