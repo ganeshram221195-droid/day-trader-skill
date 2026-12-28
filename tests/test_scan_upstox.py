@@ -180,12 +180,12 @@ class UpstoxScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             journal_path = str(pathlib.Path(folder) / "signals.jsonl")
             stdout = io.StringIO()
-            with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \\
-                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \\
-                 patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \\
-                 patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \\
-                 patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \\
-                 patch.object(scanner, "run_scan", return_value=report), \\
+            with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \
+                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \
+                 patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \
+                 patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \
+                 patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \
+                 patch.object(scanner, "run_scan", return_value=report), \
                  contextlib.redirect_stdout(stdout):
                 status = scanner.main([
                     "--registry", "unused.json", "--config", "unused.json",
@@ -214,12 +214,12 @@ class UpstoxScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             journal_path = str(pathlib.Path(folder) / "signals.jsonl")
             stderr = io.StringIO()
-            with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \\
-                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \\
-                 patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \\
-                 patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \\
-                 patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \\
-                 patch.object(scanner, "run_scan", return_value=report), \\
+            with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \
+                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \
+                 patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \
+                 patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \
+                 patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \
+                 patch.object(scanner, "run_scan", return_value=report), \
                  contextlib.redirect_stderr(stderr):
                 status = scanner.main([
                     "--registry", "unused.json", "--config", "unused.json",
