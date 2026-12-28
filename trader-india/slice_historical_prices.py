@@ -16,6 +16,13 @@ import sys
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30), "IST")
 
 
+def _parse_timestamp(value):
+    text = str(value)
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    return datetime.datetime.fromisoformat(text)
+
+
 class PriceSliceError(ValueError):
     pass
 
@@ -45,7 +52,7 @@ def slice_dataset(dataset, source_bytes, from_date, to_date):
             raise PriceSliceError("Candle %d must be an object" % number)
         raw = candle.get("timestamp")
         try:
-            stamp = datetime.datetime.fromisoformat(str(raw))
+            stamp = _parse_timestamp(raw)
         except (TypeError, ValueError):
             raise PriceSliceError("Candle %d timestamp must be ISO-8601 with an explicit timezone" % number)
         if stamp.tzinfo is None or stamp.utcoffset() is None:
@@ -57,7 +64,7 @@ def slice_dataset(dataset, source_bytes, from_date, to_date):
     if not selected:
         raise PriceSliceError("No candles fall within the requested IST date range")
 
-    selected.sort(key=lambda candle: datetime.datetime.fromisoformat(candle["timestamp"]).astimezone(IST))
+    selected.sort(key=lambda candle: _parse_timestamp(candle["timestamp"]).astimezone(IST))
     result = {key: value for key, value in dataset.items()
               if key not in ("candles", "identity_validation", "slice_provenance")}
     result["candles"] = selected
