@@ -217,3 +217,37 @@ false; weekday holiday data is not inferred from missing candles.
 By default, backtest_upstox.py uses the supplied registry snapshot and marks survivorship_bias_possible: true. For historical index-universe research, pass a verified membership archive with --universe. Its schema-version-1 document must explicitly assert complete coverage for the requested dates and include per-member exchange, symbol, ISIN, verified instrument key, inclusive effective dates and authoritative HTTPS source. The validator rejects unverified coverage/memberships, wrong-exchange keys, overlapping identities and periods outside declared coverage. Candles are filtered so a constituent contributes only while it belonged to the historical universe.
 
 Do not create this file by copying today's Nifty 50 constituents backwards. NSE Indices provides historical reports through its archive, but the membership archive must be assembled and checked from the source records; this repository does not bundle invented or unverified historical members. The coverage_verified field is an operator assertion and does not itself prove completeness. Current instrument keys may not represent delisted, renamed or ticker-reused securities, and historical price coverage remains a separate requirement. Tick sizes must still be verified for every selected member. Without --universe, all reports retain the snapshot/survivorship warning. See UPSTOX_DATA.md for the schema and limitations.
+
+
+## Historical price coverage audit
+
+After building a verified point-in-time membership archive and importing the
+historical candles available to you, run the local coverage audit:
+
+```bash
+python3 trader-india/audit_historical_price_coverage.py \
+  --universe trader-india/historical-universe/nifty50-membership.json \
+  --input trader-india/historical-prices.json \
+  --from-date 2022-01-01 --to-date 2026-12-28 \
+  --out reports/historical-price-coverage.json
+```
+
+The audit compares every membership interval overlapping the requested period
+with observed candles, reports members with no observed candles, members
+without a verified current Upstox key, out-of-membership observations, unknown
+symbols and ISIN/instrument-key mismatches. Candle identity fields
+(`isin`, `instrument_key`) are optional in the input schema, but a candle
+without either is counted as identity-unverified and prevents a safe-use
+result. A verified membership interval does not prove that prices exist for
+the full interval. No expected trading-session count is fabricated: without
+a complete authoritative historical exchange calendar, absent dates remain
+unclassified observation gaps.
+
+The audit always sets `price_history_completeness_verified=false` and
+`price_history_survivorship_bias_possible=true`. A member with no candles
+is not thereby classified as delisted, suspended, halted, illiquid, or omitted
+by a provider. Even a clean report does not prove intraday interval continuity,
+corporate-action adjustment, source authenticity, or the absence of
+survivorship bias. Resolve identity mismatches and obtain independently
+verified historical prices before backtesting. This tool is local JSON-only;
+it makes no broker/API requests and does not place orders.
