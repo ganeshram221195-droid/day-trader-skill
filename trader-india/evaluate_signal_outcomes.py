@@ -185,7 +185,7 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0, interval_minut
 
 
 def evaluate_journal(journal, candles, tick_sizes, risk_reward=2.0, interval_minutes=None):
-    outcomes = [evaluate_signal(item, candles, tick_sizes, risk_reward) for item in journal]
+    outcomes = [evaluate_signal(item, candles, tick_sizes, risk_reward, interval_minutes) for item in journal]
     counts = {}
     for item in outcomes:
         key = item["outcome_status"]
