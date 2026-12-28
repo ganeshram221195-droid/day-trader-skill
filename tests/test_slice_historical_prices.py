@@ -60,7 +60,7 @@ class HistoricalPriceSliceTests(unittest.TestCase):
     def test_rejects_naive_timestamp_even_if_outside_range(self):
         data = copy.deepcopy(self.dataset)
         data["candles"][0]["timestamp"] = "2020-01-01T09:15:00"
-        with self.assertRaisesRegex(module.PriceSliceError, "explicit timezone"):
+        with self.assertRaisesRegex(module.PriceSliceError, "timezone offset"):
             module.slice_dataset(data, self.source_bytes, "2026-01-01", "2026-01-02")
 
     def test_rejects_empty_range(self):
