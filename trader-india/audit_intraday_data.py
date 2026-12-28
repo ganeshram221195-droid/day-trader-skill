@@ -1,0 +1,130 @@
+"""Audit collected intraday candles without imputing missing market data."""
+import argparse
+import datetime
+import importlib.util
+import json
+import pathlib
+import sys
+from collections import defaultdict
+
+HERE = pathlib.Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("market_calendar", HERE / "market_calendar.py")
+market_calendar = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(market_calendar)
+
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+class DataAuditError(ValueError):
+    pass
+
+
+def audit_report(dataset, interval_minutes, calendar_document=None):
+    if not isinstance(dataset, dict) or not isinstance(dataset.get("candles"), list):
+        raise DataAuditError("Input must be a collected dataset object with a candles array")
+    if isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int) or interval_minutes <= 0:
+        raise DataAuditError("interval_minutes must be a positive integer")
+    calendar = None
+    if calendar_document is not None:
+        try:
+            calendar = market_calendar.validate_calendar(calendar_document)
+        except market_calendar.MarketCalendarError as exc:
+            raise DataAuditError(str(exc))
+    grouped = defaultdict(list)
+    for raw in dataset["candles"]:
+        if not isinstance(raw, dict):
+            raise DataAuditError("Every candle must be an object")
+        try:
+            stamp = datetime.datetime.fromisoformat(str(raw["timestamp"]))
+            volume = int(raw["volume"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise DataAuditError("Every candle needs an ISO timestamp and integer volume")
+        if stamp.tzinfo is None:
+            raise DataAuditError("Candle timestamps must include a timezone")
+        if volume < 0:
+            raise DataAuditError("Candle volume cannot be negative")
+        exchange = str(raw.get("exchange") or "").upper()
+        symbol = str(raw.get("symbol") or "").upper()
+        if exchange not in ("NSE", "BSE") or not symbol:
+            raise DataAuditError("Every candle needs NSE/BSE exchange and symbol")
+        local_stamp = stamp.astimezone(IST)
+        grouped[(exchange, symbol, local_stamp.date())].append((local_stamp, volume))
+
+    sessions = []
+    for (exchange, symbol, day), records in sorted(grouped.items()):
+        try:
+            exclusion = market_calendar.exclusion_reason(calendar, exchange, day)
+        except market_calendar.MarketCalendarError as exc:
+            raise DataAuditError(str(exc))
+        if exclusion:
+            continue
+        observed = {}
+        for stamp, volume in records:
+            if stamp.time() < datetime.time(9, 15) or stamp.time() >= datetime.time(15, 30):
+                continue
+            seconds = (stamp - datetime.datetime.combine(day, datetime.time(9, 15), IST)).total_seconds()
+            if seconds < 0 or seconds % (interval_minutes * 60) != 0:
+                raise DataAuditError("Misaligned candle timestamp: %s" % stamp.isoformat())
+            if stamp in observed:
+                raise DataAuditError("Duplicate candle timestamp: %s" % stamp.isoformat())
+            observed[stamp] = volume
+        if not observed:
+            continue
+        session_start = datetime.datetime.combine(day, datetime.time(9, 15), IST)
+        session_end = datetime.datetime.combine(day, datetime.time(15, 30), IST)
+        expected = []
+        stamp = session_start
+        delta = datetime.timedelta(minutes=interval_minutes)
+        while stamp + delta <= session_end:
+            expected.append(stamp)
+            stamp += delta
+        missing = [stamp.isoformat() for stamp in expected if stamp not in observed]
+        zero_volume = [stamp.isoformat() for stamp, volume in observed.items() if volume == 0]
+        sessions.append({
+            "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+            "expected_intervals": len(expected), "observed_intervals": len(observed),
+            "missing_interval_count": len(missing), "missing_timestamps": missing,
+            "zero_volume_count": len(zero_volume), "zero_volume_timestamps": sorted(zero_volume),
+        })
+    return {
+        "schema_version": 1,
+        "provider": dataset.get("provider", "unknown"),
+        "interval_minutes": interval_minutes,
+        "calendar_policy": "VERIFIED_UPSTOX_CALENDAR" if calendar else "WEEKENDS_ONLY_NO_HOLIDAY_VERIFICATION",
+        "session_count_audited": len(sessions),
+        "sessions_with_missing_intervals": sum(1 for item in sessions if item["missing_interval_count"]),
+        "sessions_with_zero_volume": sum(1 for item in sessions if item["zero_volume_count"]),
+        "sessions": sessions,
+        "interpretation": "A missing timestamp is an observation gap, not proof of no trading, suspension, or provider failure. Zero-volume candles are preserved and flagged; neither condition is imputed or assigned a cause.",
+        "paper": True, "live_trading_enabled": False,
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Audit collected Upstox intraday candle continuity")
+    parser.add_argument("--input", required=True, help="Collected historical dataset JSON")
+    parser.add_argument("--interval", type=int, default=5)
+    parser.add_argument("--calendar", help="Optional validated Upstox market calendar JSON")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    try:
+        dataset = json.loads(pathlib.Path(args.input).read_text(encoding="utf-8"))
+        calendar = json.loads(pathlib.Path(args.calendar).read_text(encoding="utf-8")) if args.calendar else None
+        result = audit_report(dataset, args.interval, calendar)
+        destination = pathlib.Path(args.out)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        print(json.dumps({
+            "status": "success", "sessions_audited": result["session_count_audited"],
+            "sessions_with_missing_intervals": result["sessions_with_missing_intervals"],
+            "sessions_with_zero_volume": result["sessions_with_zero_volume"],
+            "output": str(destination),
+        }, indent=2))
+        return 0
+    except (OSError, ValueError) as exc:
+        print("audit_intraday_data.py: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
