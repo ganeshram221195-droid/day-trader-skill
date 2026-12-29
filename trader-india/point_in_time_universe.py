@@ -5,6 +5,7 @@ interval is also inclusive and asserts that the supplied membership list is
 complete for the named universe and exchange during that interval.
 """
 import datetime
+from urllib.parse import urlsplit
 
 
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
@@ -24,6 +25,17 @@ def _date(value, field):
     if parsed.isoformat() != value:
         raise UniverseError("%s must use YYYY-MM-DD" % field)
     return parsed
+
+
+def _valid_https_url(value):
+    if not isinstance(value, str) or not value or any(
+            character.isspace() or ord(character) < 32 for character in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        return parsed.scheme.lower() == "https" and bool(parsed.hostname)
+    except ValueError:
+        return False
 
 
 def _source_manifest_complete(document):
@@ -47,8 +59,7 @@ def _source_manifest_complete(document):
             return False
         source_urls = snapshot.get("source_urls")
         if (not isinstance(source_urls, list) or not source_urls
-                or not all(isinstance(url, str) and url.startswith("https://")
-                           for url in source_urls)):
+                or not all(_valid_https_url(url) for url in source_urls)):
             return False
         evidence = snapshot.get("evidence_files")
         if (not isinstance(evidence, dict) or not evidence
@@ -103,7 +114,7 @@ def _source_manifest_complete(document):
     for event in events:
         if not isinstance(event, dict) or not isinstance(event.get("source"), str):
             return False
-        if not event["source"].startswith("https://"):
+        if not _valid_https_url(event["source"]):
             return False
         evidence_file = event.get("evidence_file")
         evidence_hash = event.get("evidence_sha256")
@@ -129,8 +140,8 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
     if not isinstance(document_exchange, str) or document_exchange.strip().upper() != exchange:
         raise UniverseError("Universe exchange does not match requested exchange")
     source = document.get("coverage_source")
-    if not isinstance(source, str) or not source.startswith("https://"):
-        raise UniverseError("coverage_source must be an HTTPS source URL")
+    if not _valid_https_url(source):
+        raise UniverseError("coverage_source must be a valid HTTPS source URL")
     coverage_from = _date(document.get("coverage_from"), "coverage_from")
     coverage_to = _date(document.get("coverage_to"), "coverage_to")
     if coverage_to < coverage_from:
