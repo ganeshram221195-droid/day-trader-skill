@@ -242,6 +242,43 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
                     module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
                                          fetcher=lambda *a, **k: response, sleep_seconds=0)
 
+    def test_rejects_malformed_ohlcv_from_custom_fetcher(self):
+        valid = {
+            "timestamp": "2026-01-15T09:15:00+05:30",
+            "open": 100, "high": 101, "low": 99, "close": 100, "volume": 500,
+        }
+        malformed = [
+            ("open", "100"), ("high", float("nan")), ("low", float("inf")),
+            ("close", True), ("open", 0), ("high", 99), ("low", 102),
+            ("volume", -1), ("volume", 1.5), ("volume", float("nan")),
+            ("volume", True), ("volume", "500"),
+        ]
+        for field, value in malformed:
+            row = dict(valid)
+            row[field] = value
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(module.HistoricalFetchError):
+                    module.fetch_dataset(
+                        manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                        fetcher=lambda *a, **k: [row], sleep_seconds=0,
+                    )
+
+    def test_sorts_provider_candles_by_utc_instant(self):
+        rows = [
+            {"timestamp": "2026-01-15T09:20:00+05:30",
+             "open": 100, "high": 101, "low": 99, "close": 100, "volume": 500},
+            {"timestamp": "2026-01-15T03:45:00+00:00",
+             "open": 100, "high": 101, "low": 99, "close": 100, "volume": 500},
+        ]
+        result = module.fetch_dataset(
+            manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+            fetcher=lambda *a, **k: rows, sleep_seconds=0,
+        )
+        self.assertEqual(
+            [row["timestamp"] for row in result["candles"]],
+            ["2026-01-15T03:45:00+00:00", "2026-01-15T09:20:00+05:30"],
+        )
+
     def test_rejects_non_string_provider_timestamp(self):
         with self.assertRaisesRegex(module.HistoricalFetchError, "timestamp must be a string"):
             module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
