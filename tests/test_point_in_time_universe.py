@@ -164,6 +164,67 @@ class PointInTimeUniverseTests(unittest.TestCase):
                 loaded,
             )
 
+    def source_backed_document(self):
+        doc = self.document()
+        doc["coverage_from"] = "2024-01-31"
+        doc["coverage_to"] = "2025-12-31"
+        doc["memberships"][0]["effective_from"] = "2024-01-31"
+        doc["memberships"][0]["effective_to"] = "2025-12-31"
+        snapshots = []
+        year, month = 2024, 1
+        while (year, month) <= (2025, 12):
+            first_next = (datetime.date(year + (month == 12),
+                                        1 if month == 12 else month + 1, 1))
+            month_end = first_next - datetime.timedelta(days=1)
+            snapshots.append({
+                "snapshot_date": month_end.isoformat(),
+                "file": "%04d-%02d.csv" % (year, month),
+                "sha256": "a" * 64,
+                "source_urls": ["https://example.com/snapshot"],
+                "member_count": 1,
+                "evidence_files": {"snapshot-evidence.pdf": "b" * 64},
+            })
+            if month == 12:
+                year, month = year + 1, 1
+            else:
+                month += 1
+        doc["coverage_method"] = (
+            "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS"
+        )
+        doc["source_manifest"] = {
+            "snapshots": snapshots,
+            "changes_file": {
+                "file": "changes.csv", "sha256": "c" * 64,
+                "event_count": 1, "evidence_files": {"change.pdf": "d" * 64},
+            },
+        }
+        doc["change_events"] = [{
+            "source": "https://example.com/change",
+            "evidence_file": "change.pdf", "evidence_sha256": "d" * 64,
+        }]
+        return doc
+
+    def test_source_manifest_requires_monthly_snapshot_continuity(self):
+        doc = self.source_backed_document()
+        self.assertTrue(universe.validate_universe(doc)["source_evidence_complete"])
+        doc["source_manifest"]["snapshots"].pop(8)
+        self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
+
+    def test_source_manifest_event_count_must_match_events(self):
+        doc = self.source_backed_document()
+        doc["source_manifest"]["changes_file"]["event_count"] = 2
+        self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
+
+    def test_source_manifest_event_evidence_hash_must_match_manifest(self):
+        doc = self.source_backed_document()
+        doc["change_events"][0]["evidence_sha256"] = "e" * 64
+        self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
+
+    def test_source_manifest_rejects_boolean_event_count(self):
+        doc = self.source_backed_document()
+        doc["source_manifest"]["changes_file"]["event_count"] = True
+        self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
+
     def test_unverified_manual_archive_has_no_complete_source_evidence_flag(self):
         loaded = universe.validate_universe(self.document())
         self.assertFalse(loaded["source_evidence_complete"])
