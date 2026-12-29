@@ -12,6 +12,7 @@ import math
 import pathlib
 import sys
 import time
+from urllib.parse import urlsplit
 
 import upstox_data
 
@@ -53,6 +54,22 @@ def _month_chunks(start, end):
         cursor = chunk_end + datetime.timedelta(days=1)
 
 
+def _valid_https_url(value):
+    if not isinstance(value, str) or not value or any(
+            character.isspace() or ord(character) < 32 or ord(character) == 127
+            for character in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        return (parsed.scheme.lower() == "https" and bool(parsed.hostname)
+                and parsed.username is None and parsed.password is None
+                and parsed.port is not None if parsed.port is not None else
+                parsed.scheme.lower() == "https" and bool(parsed.hostname)
+                and parsed.username is None and parsed.password is None)
+    except ValueError:
+        return False
+
+
 def _validate_manifest(manifest, exchange, start, end):
     if (not isinstance(manifest, dict) or isinstance(manifest.get("schema_version"), bool)
             or not isinstance(manifest.get("schema_version"), int)
@@ -82,8 +99,8 @@ def _validate_manifest(manifest, exchange, start, end):
         source = raw_source.strip()
         if not symbol or len(isin) != 12 or not isin.startswith("IN"):
             raise HistoricalFetchError("Manifest instrument %d requires symbol and 12-character Indian ISIN" % number)
-        if not source.startswith("https://"):
-            raise HistoricalFetchError("Manifest instrument %d requires HTTPS identity evidence" % number)
+        if not _valid_https_url(source):
+            raise HistoricalFetchError("Manifest instrument %d requires a valid HTTPS identity evidence URL" % number)
         try:
             upstox_data._instrument_key(key, exchange)
         except upstox_data.UpstoxDataError as exc:
