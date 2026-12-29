@@ -205,10 +205,28 @@ class PointInTimeUniverseTests(unittest.TestCase):
         return doc
 
     def test_rejects_malformed_coverage_source_url(self):
-        for source in ("https://", "https:///missing-host",
-                       "https:// bad.example/path", "https://bad.example/has space"):
+        for source in (
+            "https://", "https:///missing-host",
+            "https:// bad.example/path", "https://bad.example/has space",
+            "https://user:password@example.com/notice",
+            "https://example.com:invalid/notice",
+            "https://example.com\\\\notice",
+        ):
             doc = self.document()
             doc["coverage_source"] = source
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(universe.UniverseError, "valid HTTPS"):
+                    universe.validate_universe(doc)
+
+    def test_rejects_malformed_membership_source_url(self):
+        for source in (
+            "https://", "https:///missing-host",
+            "https://user:password@example.com/notice",
+            "https://example.com:invalid/notice",
+            "https://example.com\\\\notice",
+        ):
+            doc = self.document()
+            doc["memberships"][0]["source"] = source
             with self.subTest(source=source):
                 with self.assertRaisesRegex(universe.UniverseError, "valid HTTPS"):
                     universe.validate_universe(doc)
