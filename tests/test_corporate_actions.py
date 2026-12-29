@@ -63,6 +63,28 @@ class CorporateActionTests(unittest.TestCase):
                 with self.assertRaises(ca.CorporateActionError):
                     ca.validate_actions({"schema_version": 1, "events": [event]})
 
+    def test_rejects_non_string_candle_identity_fields(self):
+        for field in ("exchange", "symbol", "isin"):
+            with self.subTest(field=field):
+                bar = candle("2026-05-29")
+                bar[field] = 123
+                with self.assertRaisesRegex(ca.CorporateActionError, "string exchange"):
+                    ca.apply_split_bonus_adjustments(
+                        [bar], {"schema_version": 1, "events": [action()]},
+                        "UNADJUSTED_VERIFIED"
+                    )
+
+    def test_rejects_unsupported_or_empty_candle_identity(self):
+        for field, value in (("exchange", "OTHER"), ("symbol", " "), ("isin", "")):
+            with self.subTest(field=field, value=value):
+                bar = candle("2026-05-29")
+                bar[field] = value
+                with self.assertRaisesRegex(ca.CorporateActionError, "supported NSE/BSE"):
+                    ca.apply_split_bonus_adjustments(
+                        [bar], {"schema_version": 1, "events": [action()]},
+                        "UNADJUSTED_VERIFIED"
+                    )
+
     def test_rejects_non_array_or_empty_candle_collection(self):
         for bars in (None, {}, "not-candles", []):
             with self.subTest(bars=bars):
