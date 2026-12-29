@@ -63,6 +63,22 @@ class CorporateActionTests(unittest.TestCase):
                 with self.assertRaises(ca.CorporateActionError):
                     ca.validate_actions({"schema_version": 1, "events": [event]})
 
+    def test_rejects_non_array_or_empty_candle_collection(self):
+        for bars in (None, {}, "not-candles", []):
+            with self.subTest(bars=bars):
+                with self.assertRaisesRegex(ca.CorporateActionError, "non-empty array"):
+                    ca.apply_split_bonus_adjustments(
+                        bars, {"schema_version": 1, "events": [action()]},
+                        "UNADJUSTED_VERIFIED"
+                    )
+
+    def test_rejects_non_object_candle(self):
+        with self.assertRaisesRegex(ca.CorporateActionError, "candle must be an object"):
+            ca.apply_split_bonus_adjustments(
+                ["not-a-candle"], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
     def test_rejects_string_or_boolean_price_factor(self):
         for factor in ("0.5", True, False):
             with self.subTest(factor=factor):
