@@ -102,6 +102,14 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         with self.assertRaisesRegex(module.ImportedBacktestError, "identity revalidation failed"):
             self.run_it(dataset=data)
 
+    def test_rejects_non_object_corporate_action_config_even_when_empty(self):
+        for value in ([], "", False):
+            with self.subTest(value=value):
+                config = copy.deepcopy(self.config)
+                config["corporate_actions_adjustment"] = value
+                with self.assertRaisesRegex(module.ImportedBacktestError, "corporate_actions_adjustment must be an object"):
+                    self.run_it(config=config)
+
     def test_refuses_unknown_adjustment_status(self):
         data = copy.deepcopy(self.dataset)
         data["price_adjustment_status"] = "UNKNOWN"
