@@ -36,6 +36,18 @@ class CollectorTests(unittest.TestCase):
         rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
         self.assertEqual(rows, [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE000A01000"}])
 
+    def test_rejects_non_string_registry_identity_fields(self):
+        data = json.loads(self.registry.read_text())
+        data[0]["symbol"] = 123
+        self.registry.write_text(json.dumps(data))
+        with self.assertRaisesRegex(collector.upstox.UpstoxDataError, "symbol must be a string"):
+            collector.load_inputs(self.registry, self.config)
+        data[0]["symbol"] = "AAA"
+        data[0]["exchange"] = 123
+        self.registry.write_text(json.dumps(data))
+        with self.assertRaisesRegex(collector.upstox.UpstoxDataError, "exchange must be a string"):
+            collector.load_inputs(self.registry, self.config)
+
     def test_rejects_non_paper_config(self):
         self.config.write_text(json.dumps({"paper": False, "live_trading_enabled": False}))
         with self.assertRaises(collector.upstox.UpstoxDataError):
@@ -59,6 +71,37 @@ class CollectorTests(unittest.TestCase):
         self.registry.write_text(json.dumps(data))
         with self.assertRaises(collector.upstox.UpstoxDataError):
             collector.load_inputs(self.registry, self.config)
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_rejects_boolean_or_fractional_volume(self, fetch):
+        base = {
+            "timestamp": "2026-01-05T09:15:00+05:30", "exchange": "NSE",
+            "open": 10, "high": 12, "low": 9, "close": 11,
+        }
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        for volume in (True, 5.5, "5"):
+            with self.subTest(volume=volume):
+                fetch.return_value = [dict(base, volume=volume)]
+                candles, errors = collector.collect(
+                    rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31), pause_seconds=0
+                )
+                self.assertEqual(candles, [])
+                self.assertEqual(len(errors), 1)
+                self.assertIn("Volume must be a non-negative integer", errors[0]["error"])
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_rejects_boolean_ohlc(self, fetch):
+        fetch.return_value = [{
+            "timestamp": "2026-01-05T09:15:00+05:30", "exchange": "NSE",
+            "open": True, "high": 12, "low": 9, "close": 11, "volume": 5,
+        }]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(
+            rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31), pause_seconds=0
+        )
+        self.assertEqual(candles, [])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("OHLC values must be numeric", errors[0]["error"])
 
     @mock.patch.object(collector.upstox, "fetch_historical_candles")
     def test_collect_rejects_duplicate_candle_timestamps(self, fetch):
