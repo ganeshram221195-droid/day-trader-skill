@@ -105,6 +105,14 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
         isin = str(item.get("isin") or "").upper()
         if not isin:
             raise CorporateActionError("Every candle needs an ISIN for corporate-action identity matching")
+        existing_adjustments = item.get("corporate_action_adjustments", [])
+        if (not isinstance(existing_adjustments, list)
+                or any(not isinstance(value, str) or not value.strip()
+                       for value in existing_adjustments)
+                or len(existing_adjustments) != len(set(existing_adjustments))):
+            raise CorporateActionError(
+                "corporate_action_adjustments must be a unique array of non-empty event IDs"
+            )
         applied = []
         for event in events:
             # Tickers can change while the security identity (ISIN) remains stable.
