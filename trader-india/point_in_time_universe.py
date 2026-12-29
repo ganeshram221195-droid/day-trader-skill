@@ -120,8 +120,11 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
         else:
             if row.get("instrument_key_verified") is not True:
                 raise UniverseError("%s instrument key must be verified" % prefix)
-            if not key.startswith("NSE_EQ|" if exchange == "NSE" else "BSE_EQ|"):
-                raise UniverseError("%s instrument_key has the wrong exchange prefix" % prefix)
+            expected_key = ("NSE_EQ|" if exchange == "NSE" else "BSE_EQ|") + isin
+            if key != expected_key:
+                raise UniverseError(
+                    "%s instrument_key must match the exchange and membership ISIN" % prefix
+                )
         first = _date(row.get("effective_from"), prefix + ".effective_from")
         last = _date(row.get("effective_to"), prefix + ".effective_to")
         if last < first or first < coverage_from or last > coverage_to:
