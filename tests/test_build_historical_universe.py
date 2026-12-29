@@ -124,6 +124,39 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(builder.ArchiveBuildError, "must be explicitly true"):
             self.build()
 
+    def test_rejects_snapshot_evidence_path_traversal(self):
+        self.write_snapshot("2025-01", [A])
+        (self.root / "outside.bin").write_bytes(b"outside evidence")
+        path = self.snapshots / "2025-01.csv"
+        path.write_text(path.read_text().replace("official-monthly.zip", "../outside.bin"))
+        self.write_events([])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "must stay within the source directory"):
+            self.build()
+
+    def test_rejects_change_evidence_path_traversal(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_snapshot("2025-02", [A, B])
+        self.write_events([("2025-02-10", "ADD", B[0], "", B[1])])
+        (self.root / "outside.bin").write_bytes(b"outside evidence")
+        self.changes.write_text(self.changes.read_text().replace("official-change.pdf", "../outside.bin"))
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "must stay within the source directory"):
+            self.build()
+
+    def test_rejects_symlink_evidence_escape(self):
+        self.write_snapshot("2025-01", [A])
+        outside = self.root / "outside.bin"
+        outside.write_bytes(b"outside evidence")
+        link = self.snapshots / "escaped-evidence.bin"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are unavailable")
+        path = self.snapshots / "2025-01.csv"
+        path.write_text(path.read_text().replace("official-monthly.zip", "escaped-evidence.bin"))
+        self.write_events([])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "must stay within the source directory"):
+            self.build()
+
     def test_rejects_change_without_source_url(self):
         self.write_snapshot("2025-01", [A])
         self.write_snapshot("2025-02", [A, B])
