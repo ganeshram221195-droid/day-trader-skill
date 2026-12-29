@@ -102,6 +102,19 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
         self.assertIs(result["paper"], True)
         self.assertIs(result["live_trading_enabled"], False)
 
+    def test_rejects_duplicate_candle_instants_across_timezone_offsets(self):
+        first = candle()
+        second = candle()
+        second["timestamp"] = "2026-01-05T03:45:00+00:00"
+        with self.assertRaisesRegex(audit.PriceCoverageError, "Duplicate"):
+            audit.audit_price_coverage(universe(), {"candles": [first, second]})
+
+    def test_rejects_timestamp_with_invalid_timezone_offset(self):
+        row = candle()
+        row["timestamp"] = "2026-01-05T09:15:00+99:99"
+        with self.assertRaisesRegex(audit.PriceCoverageError, "ISO timestamp"):
+            audit.audit_price_coverage(universe(), {"candles": [row]})
+
 
 if __name__ == "__main__":
     unittest.main()
