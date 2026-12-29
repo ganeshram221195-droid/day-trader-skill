@@ -119,6 +119,18 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         self.assertIsNone(output)
         self.assertEqual(report["issues"][0]["reason"], "INVALID_OHLC_VALUE")
 
+    def test_rejects_oversized_ohlc_and_non_string_timestamp(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["high"] = 10 ** 10000
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_OHLC_VALUE")
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["timestamp"] = 20250701091500
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_OR_NAIVE_TIMESTAMP")
+
     def test_rejects_invalid_ohlc_relationship(self):
         data = copy.deepcopy(self.dataset)
         data["candles"][0]["high"] = 99.5
