@@ -128,6 +128,18 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.PriceCoverageError, "timezone"):
             audit.audit_price_coverage(universe(), {"candles": [row]})
 
+    def test_rejects_out_of_session_timestamp_without_interval_metadata(self):
+        row = candle()
+        row["timestamp"] = "2026-01-05T15:30:00+05:30"
+        with self.assertRaisesRegex(audit.PriceCoverageError, "outside the regular IST session"):
+            audit.audit_price_coverage(universe(), {"candles": [row]})
+
+    def test_rejects_sub_minute_timestamp_without_interval_metadata(self):
+        row = candle()
+        row["timestamp"] = "2026-01-05T09:15:30+05:30"
+        with self.assertRaisesRegex(audit.PriceCoverageError, "sub-minute precision"):
+            audit.audit_price_coverage(universe(), {"candles": [row]})
+
     def test_rejects_non_string_timestamp_and_oversized_ohlc(self):
         row = candle()
         row["timestamp"] = 20260105091500
