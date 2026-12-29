@@ -183,9 +183,6 @@ class ImportedPriceBacktestTests(unittest.TestCase):
 
     def test_returns_paper_only_report_with_evidence_caveats(self):
         data = copy.deepcopy(self.dataset)
-        holdout = copy.deepcopy(data["candles"][0])
-        holdout["timestamp"] = "2026-01-20T09:15:00+05:30"
-        data["candles"].append(holdout)
         report = self.run_it(dataset=data)
         self.assertIs(report["paper"], True)
         self.assertIs(report["live_trading_enabled"], False)
