@@ -155,6 +155,31 @@ class HistoricalPriceImportTests(unittest.TestCase):
         with self.assertRaisesRegex(module.PriceImportError, "different number of fields"):
             self.run_import(path)
 
+    def test_rejects_malformed_https_source_urls(self):
+        path = self.write_csv([ROW])
+        for source in ("https://", "https:///missing-host", "https:// bad.example/path",
+                       "https://bad.example/has space", "https://?query=value"):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(module.PriceImportError, "valid HTTPS URL"):
+                    module.import_csv(path, "Vendor", 5, "UNKNOWN", "UNKNOWN", source)
+
+    def test_accepts_valid_https_source_url(self):
+        path = self.write_csv([ROW])
+        result = module.import_csv(
+            path, "Vendor", 5, "UNKNOWN", "UNKNOWN",
+            "https://data.vendor.example/products/intraday",
+        )
+        self.assertEqual(
+            result["source"]["source_url"],
+            "https://data.vendor.example/products/intraday",
+        )
+
+    def test_rejects_ohlc_decimal_overflow_without_traceback(self):
+        row = list(ROW)
+        row[5] = "1e999999999"
+        with self.assertRaisesRegex(module.PriceImportError, "finite numeric range"):
+            self.run_import(self.write_csv([row]))
+
     def test_rejects_non_string_timestamp(self):
         with self.assertRaisesRegex(module.PriceImportError, "timestamp must be a string"):
             module._timestamp(123, 2)
