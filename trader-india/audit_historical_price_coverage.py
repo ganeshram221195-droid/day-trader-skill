@@ -122,17 +122,20 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         if isinstance(volume, bool) or not isinstance(volume, int) or volume < 0:
             raise PriceCoverageError("candles[%d] volume must be a non-negative integer" % index)
         local = stamp.astimezone(IST)
-        if interval is not None:
-            session_start = datetime.datetime.combine(local.date(), datetime.time(9, 15), IST)
-            session_end = datetime.datetime.combine(local.date(), datetime.time(15, 30), IST)
-            offset_seconds = (local - session_start).total_seconds()
-            if (local < session_start or local >= session_end
-                    or local.second != 0 or local.microsecond != 0
-                    or offset_seconds % (interval * 60) != 0):
-                raise PriceCoverageError(
-                    "candles[%d] timestamp is outside or misaligned to the regular %d-minute IST session grid"
-                    % (index, interval)
-                )
+        session_start = datetime.datetime.combine(local.date(), datetime.time(9, 15), IST)
+        session_end = datetime.datetime.combine(local.date(), datetime.time(15, 30), IST)
+        offset_seconds = (local - session_start).total_seconds()
+        if (local < session_start or local >= session_end
+                or local.second != 0 or local.microsecond != 0):
+            raise PriceCoverageError(
+                "candles[%d] timestamp is outside the regular IST session or has sub-minute precision"
+                % index
+            )
+        if interval is not None and offset_seconds % (interval * 60) != 0:
+            raise PriceCoverageError(
+                "candles[%d] timestamp is misaligned to the regular %d-minute IST session grid"
+                % (index, interval)
+            )
         day = local.date()
         raw_exchange = raw.get("exchange")
         raw_symbol = raw.get("symbol")
