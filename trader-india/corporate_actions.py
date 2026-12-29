@@ -6,6 +6,7 @@ Only candles strictly before an event's ex-date are adjusted.
 import copy
 import datetime
 import math
+import re
 
 
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
@@ -71,10 +72,22 @@ def validate_actions(document):
             raise CorporateActionError("price_factor must be positive, finite and different from 1")
         if action_type == "BONUS" and factor >= 1:
             raise CorporateActionError("BONUS price_factor must be below 1")
+        source_url = event.get("source_url")
+        source_file = event.get("source_document_file")
+        source_hash = event.get("source_document_sha256")
         if (event.get("verified") is not True
-                or not isinstance(event.get("source"), str)
-                or not event["source"].strip()):
-            raise CorporateActionError("Every event must be verified and identify its source")
+                or not isinstance(source_url, str)
+                or not source_url.startswith("https://")
+                or any(char.isspace() or char == "\\" for char in source_url)
+                or not isinstance(source_file, str)
+                or not source_file.strip()
+                or source_file.strip() in (".", "..")
+                or "/" in source_file or "\\" in source_file
+                or not isinstance(source_hash, str)
+                or not re.fullmatch(r"[0-9a-fA-F]{64}", source_hash)):
+            raise CorporateActionError(
+                "Every event requires verified=true, an HTTPS source_url, a source_document_file and a SHA-256 source_document_sha256"
+            )
         if event_id in seen:
             raise CorporateActionError("Duplicate corporate-action event_id: %s" % event_id)
         seen.add(event_id)
@@ -88,7 +101,8 @@ def validate_actions(document):
         normalized.append({
             "event_id": event_id, "exchange": exchange, "symbol": symbol, "isin": isin,
             "action_type": action_type, "ex_date": ex_date,
-            "price_factor": factor, "source": str(event["source"]),
+            "price_factor": factor, "source_url": source_url.strip(),
+            "source_document_file": source_file.strip(), "source_document_sha256": source_hash.lower(),
         })
     return sorted(normalized, key=lambda item: (item["ex_date"], item["exchange"], item["symbol"], item["event_id"]))
 
