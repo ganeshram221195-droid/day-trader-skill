@@ -119,6 +119,32 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(snapshot["daily_loss_inr"], 100.0)
         self.assertFalse(ledger.check_daily_limits(ledger.load_ledger(self.path), risk, "2026-12-28")["allowed"])
 
+    def test_rejects_boolean_plan_and_risk_values(self):
+        cases = (
+            (dict(self.plan, quantity=True), self.risk),
+            (dict(self.plan, max_planned_loss_inr=True), self.risk),
+            (dict(self.plan, stop_loss=True), self.risk),
+            (dict(self.plan, target=True), self.risk),
+            (self.plan, dict(self.risk, max_loss_per_trade_inr=True)),
+            (self.plan, dict(self.risk, max_daily_loss_inr=True)),
+            (self.plan, dict(self.risk, max_trades_per_day=True)),
+        )
+        for plan, risk in cases:
+            with self.subTest(plan=plan, risk=risk):
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.record_open_trade(self.path, plan, 100, risk, "2026-12-28")
+        self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
+
+    def test_rejects_boolean_exit_fill_and_costs(self):
+        trade = ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
+        for exit_fill, costs in ((True, 0), (110, True)):
+            with self.subTest(exit_fill=exit_fill, costs=costs):
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.close_paper_trade(self.path, trade["trade_id"], exit_fill, costs)
+        still_open = ledger.load_ledger(self.path)["trades"][0]
+        self.assertEqual(still_open["status"], "OPEN")
+        self.assertNotIn("actual_exit", still_open)
+
     def test_rejects_fractional_or_non_finite_plan_quantity(self):
         for quantity in (10.5, float("nan"), float("inf"), 0, -1):
             with self.subTest(quantity=quantity):
