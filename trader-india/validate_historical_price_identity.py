@@ -166,7 +166,8 @@ def validate_price_dataset(universe_document, dataset):
             continue
         if raw_key is not None and (
                 not key or any(character.isspace() for character in key)
-                or "|" not in key or key.rsplit("|", 1)[-1] != isin):
+                or key.count("|") != 1 or not key.split("|", 1)[0]
+                or key.split("|", 1)[1] != isin):
             issues.append({
                 "row": row_number, "reason": "MALFORMED_OR_ISIN_MISMATCHED_INSTRUMENT_KEY",
                 "exchange": exchange, "symbol": symbol,
