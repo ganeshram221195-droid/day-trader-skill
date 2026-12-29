@@ -199,8 +199,20 @@ def filter_bars_to_membership(bars, validated):
             raise UniverseError("Candle symbol and exchange must be strings")
         symbol = symbol_value.strip().upper()
         exchange = exchange_value.strip().upper()
-        if any(row["exchange"] == exchange and row["symbol"] == symbol
-               and row["effective_from"] <= day <= row["effective_to"]
-               for row in memberships):
+        isin_value = bar.get("isin")
+        key_value = bar.get("instrument_key")
+        if isin_value is not None and not isinstance(isin_value, str):
+            raise UniverseError("Candle ISIN must be a string when supplied")
+        if key_value is not None and not isinstance(key_value, str):
+            raise UniverseError("Candle instrument_key must be a string when supplied")
+        isin = isin_value.strip().upper() if isin_value is not None else None
+        key = key_value.strip() if key_value is not None else None
+        if any(
+            row["exchange"] == exchange and row["symbol"] == symbol
+            and row["effective_from"] <= day <= row["effective_to"]
+            and (isin is None or row["isin"] == isin)
+            and (key is None or row["instrument_key"] == key)
+            for row in memberships
+        ):
             output.append(bar)
     return output
