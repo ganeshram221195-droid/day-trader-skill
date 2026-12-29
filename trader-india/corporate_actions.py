@@ -37,9 +37,12 @@ def validate_actions(document):
             ex_date = datetime.date.fromisoformat(ex_date_text)
             if ex_date.isoformat() != ex_date_text:
                 raise ValueError("ex_date must use YYYY-MM-DD")
-            factor = float(event.get("price_factor"))
         except (TypeError, ValueError):
             raise CorporateActionError("Every event needs a valid ex_date and numeric price_factor")
+        raw_factor = event.get("price_factor")
+        if isinstance(raw_factor, bool) or not isinstance(raw_factor, (int, float)):
+            raise CorporateActionError("price_factor must be a JSON number, not a string or boolean")
+        factor = float(raw_factor)
         if not event_id or exchange not in ("NSE", "BSE") or not symbol or not isin:
             raise CorporateActionError("Every event needs event_id, NSE/BSE exchange, symbol and ISIN")
         if action_type not in ("SPLIT", "BONUS"):
