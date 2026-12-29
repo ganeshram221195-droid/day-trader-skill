@@ -157,8 +157,13 @@ class HistoricalPriceImportTests(unittest.TestCase):
 
     def test_rejects_malformed_https_source_urls(self):
         path = self.write_csv([ROW])
-        for source in ("https://", "https:///missing-host", "https:// bad.example/path",
-                       "https://bad.example/has space", "https://?query=value"):
+        for source in (
+            "https://", "https:///missing-host", "https:// bad.example/path",
+            "https://bad.example/has space", "https://?query=value",
+            "https://user:password@example.com/notice",
+            "https://example.com:invalid/notice",
+            "https://example.com\notice",
+        ):
             with self.subTest(source=source):
                 with self.assertRaisesRegex(module.PriceImportError, "valid HTTPS URL"):
                     module.import_csv(path, "Vendor", 5, "UNKNOWN", "UNKNOWN", source)
