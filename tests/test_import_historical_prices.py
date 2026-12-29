@@ -109,6 +109,11 @@ class HistoricalPriceImportTests(unittest.TestCase):
         with self.assertRaisesRegex(module.PriceImportError, "HTTPS"):
             module.import_csv(path, "Vendor", 5, "UNKNOWN", "UNKNOWN", "http://example.com")
 
+    def test_accepts_private_use_only_rights_status(self):
+        path = self.write_csv([ROW])
+        result = module.import_csv(path, "Upstox", 5, "UNKNOWN", "PRIVATE_USE_ONLY")
+        self.assertEqual(result["rights_status"], "PRIVATE_USE_ONLY")
+
     def test_rejects_unsupported_adjustment_or_rights_status(self):
         path = self.write_csv([ROW])
         with self.assertRaisesRegex(module.PriceImportError, "adjustment_status"):
