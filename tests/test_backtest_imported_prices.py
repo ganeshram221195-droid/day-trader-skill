@@ -165,6 +165,17 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         with self.assertRaisesRegex(module.ImportedBacktestError, "exceeds ₹25,000"):
             self.run_it(config=config)
 
+    def test_refuses_empty_development_or_out_of_sample_partition(self):
+        for day, message in (
+            ("2026-01-20", "No validated candles exist in the development period"),
+            ("2026-01-05", "No validated candles exist in the out-of-sample period"),
+        ):
+            with self.subTest(day=day):
+                data = copy.deepcopy(self.dataset)
+                data["candles"][0]["timestamp"] = day + "T09:15:00+05:30"
+                with self.assertRaisesRegex(module.ImportedBacktestError, message):
+                    self.run_it(dataset=data)
+
     def test_returns_paper_only_report_with_evidence_caveats(self):
         report = self.run_it()
         self.assertIs(report["paper"], True)
