@@ -34,33 +34,86 @@ def _source_manifest_complete(document):
     changes = manifest.get("changes_file")
     if not isinstance(snapshots, list) or not snapshots or not isinstance(changes, dict):
         return False
+
     def valid_hash(value):
-        return isinstance(value, str) and len(value) == 64 and all(ch in "0123456789abcdef" for ch in value.lower())
+        return (isinstance(value, str) and len(value) == 64
+                and all(ch in "0123456789abcdef" for ch in value.lower()))
+
+    snapshot_dates = []
     for snapshot in snapshots:
         if not isinstance(snapshot, dict) or not valid_hash(snapshot.get("sha256")):
             return False
-        if not snapshot.get("file") or not isinstance(snapshot.get("source_urls"), list) or not snapshot["source_urls"]:
+        if not isinstance(snapshot.get("file"), str) or not snapshot["file"].strip():
             return False
-        if not all(isinstance(url, str) and url.startswith("https://") for url in snapshot["source_urls"]):
+        source_urls = snapshot.get("source_urls")
+        if (not isinstance(source_urls, list) or not source_urls
+                or not all(isinstance(url, str) and url.startswith("https://")
+                           for url in source_urls)):
             return False
         evidence = snapshot.get("evidence_files")
-        if not isinstance(evidence, dict) or not evidence or not all(valid_hash(value) for value in evidence.values()):
+        if (not isinstance(evidence, dict) or not evidence
+                or not all(isinstance(name, str) and name.strip() and valid_hash(value)
+                           for name, value in evidence.items())):
             return False
-    if not valid_hash(changes.get("sha256")) or not changes.get("file"):
+        member_count = snapshot.get("member_count")
+        if (isinstance(member_count, bool) or not isinstance(member_count, int)
+                or member_count <= 0):
+            return False
+        try:
+            snapshot_date = _date(snapshot.get("snapshot_date"), "snapshot_date")
+        except UniverseError:
+            return False
+        if snapshot_date.day != (
+                (snapshot_date.replace(day=28) + datetime.timedelta(days=4))
+                .replace(day=1) - datetime.timedelta(days=1)).day:
+            return False
+        snapshot_dates.append(snapshot_date)
+
+    if snapshot_dates != sorted(snapshot_dates) or len(set(snapshot_dates)) != len(snapshot_dates):
+        return False
+    for previous, current in zip(snapshot_dates, snapshot_dates[1:]):
+        next_month = (previous.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+        expected = (next_month.replace(year=next_month.year + 1, month=1)
+                    if next_month.month == 12 else next_month.replace(month=next_month.month + 1))
+        expected = expected - datetime.timedelta(days=1)
+        if current != expected:
+            return False
+    try:
+        if (snapshot_dates[0] != _date(document.get("coverage_from"), "coverage_from")
+                or snapshot_dates[-1] != _date(document.get("coverage_to"), "coverage_to")):
+            return False
+    except UniverseError:
+        return False
+
+    if (not valid_hash(changes.get("sha256"))
+            or not isinstance(changes.get("file"), str) or not changes["file"].strip()):
+        return False
+    event_count = changes.get("event_count")
+    if (isinstance(event_count, bool) or not isinstance(event_count, int)
+            or event_count < 0):
         return False
     event_evidence = changes.get("evidence_files")
-    if not isinstance(event_evidence, dict) or not all(valid_hash(value) for value in event_evidence.values()):
+    if not isinstance(event_evidence, dict) or not all(
+            isinstance(name, str) and name.strip() and valid_hash(value)
+            for name, value in event_evidence.items()):
         return False
     events = document.get("change_events", [])
-    if not isinstance(events, list):
+    if not isinstance(events, list) or event_count != len(events):
         return False
     for event in events:
-        if not isinstance(event, dict) or not str(event.get("source") or "").startswith("https://"):
+        if not isinstance(event, dict) or not isinstance(event.get("source"), str):
             return False
-        if not event.get("evidence_file") or not valid_hash(event.get("evidence_sha256")):
+        if not event["source"].startswith("https://"):
             return False
+        evidence_file = event.get("evidence_file")
+        evidence_hash = event.get("evidence_sha256")
+        if (not isinstance(evidence_file, str) or not evidence_file.strip()
+                or not valid_hash(evidence_hash)
+                or event_evidence.get(evidence_file, "").lower() != evidence_hash.lower()):
+            return False
+    if set(event_evidence) != {event.get("evidence_file") for event in events}:
+        return False
     return document.get("coverage_method") == "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS"
-
 
 def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
     if (not isinstance(document, dict) or isinstance(document.get("schema_version"), bool)
