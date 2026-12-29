@@ -47,13 +47,21 @@ def _day(value, field):
 def audit_price_coverage(universe_document, dataset, start_date=None, end_date=None):
     if not isinstance(dataset, dict) or not isinstance(dataset.get("candles"), list):
         raise PriceCoverageError("Price dataset must be an object with a candles array")
+    provider = dataset.get("provider")
+    if provider is not None and (not isinstance(provider, str) or not provider.strip()):
+        raise PriceCoverageError("dataset provider must be a non-empty string when supplied")
+    if not isinstance(universe_document, dict):
+        raise PriceCoverageError("Point-in-time universe must be an object")
+    declared_exchange = universe_document.get("exchange")
+    if not isinstance(declared_exchange, str) or not declared_exchange.strip():
+        raise PriceCoverageError("Universe exchange must be a non-empty string")
     try:
         coverage_from = _day(universe_document.get("coverage_from"), "coverage_from")
         coverage_to = _day(universe_document.get("coverage_to"), "coverage_to")
         start = _day(start_date, "start_date") if start_date else coverage_from
         end = _day(end_date, "end_date") if end_date else coverage_to
         validated = point_in_time_universe.validate_universe(
-            universe_document, exchange=str(universe_document.get("exchange") or "NSE").upper(),
+            universe_document, exchange=declared_exchange.strip().upper(),
             start_date=start, end_date=end
         )
     except (point_in_time_universe.UniverseError, AttributeError) as exc:
@@ -217,7 +225,7 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
     return {
         "schema_version": 1,
         "audit_type": "POINT_IN_TIME_MEMBERSHIP_VS_HISTORICAL_PRICE_OBSERVATIONS",
-        "provider": dataset.get("provider", "unknown"),
+        "provider": provider if provider is not None else "unknown",
         "universe_name": validated["universe_name"],
         "exchange": validated["exchange"],
         "requested_from": start.isoformat(), "requested_to": end.isoformat(),
