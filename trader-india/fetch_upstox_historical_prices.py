@@ -55,7 +55,7 @@ def _month_chunks(start, end):
 
 
 def _valid_https_url(value):
-    if not isinstance(value, str) or not value or any(
+    if not isinstance(value, str) or not value or "\\" in value or any(
             character.isspace() or ord(character) < 32 or ord(character) == 127
             for character in value):
         return False
