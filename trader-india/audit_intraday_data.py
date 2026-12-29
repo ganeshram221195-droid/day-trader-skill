@@ -20,6 +20,13 @@ class DataAuditError(ValueError):
     pass
 
 
+def _is_finite_number(value):
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def audit_report(dataset, interval_minutes, calendar_document=None):
     if not isinstance(dataset, dict) or not isinstance(dataset.get("candles"), list):
         raise DataAuditError("Input must be a collected dataset object with a candles array")
@@ -49,7 +56,7 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
             raise DataAuditError("Every candle needs an ISO timestamp")
         prices = [raw.get(field) for field in ("open", "high", "low", "close")]
         if any(isinstance(value, bool) or not isinstance(value, (int, float))
-               or not math.isfinite(value) or value <= 0 for value in prices):
+               or not _is_finite_number(value) or value <= 0 for value in prices):
             raise DataAuditError("Candle OHLC values must be positive finite numbers")
         open_price, high_price, low_price, close_price = prices
         if high_price < max(open_price, low_price, close_price) or low_price > min(open_price, high_price, close_price):
