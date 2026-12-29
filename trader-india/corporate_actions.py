@@ -72,6 +72,8 @@ def validate_actions(document):
             raise CorporateActionError("price_factor must be positive, finite and different from 1")
         if action_type == "BONUS" and factor >= 1:
             raise CorporateActionError("BONUS price_factor must be below 1")
+        if "source" in event and not isinstance(event.get("source"), str):
+            raise CorporateActionError("Every event must identify its source with a string")
         source_url = event.get("source_url")
         source_file = event.get("source_document_file")
         source_hash = event.get("source_document_sha256")
