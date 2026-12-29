@@ -63,7 +63,9 @@ def _source_manifest_complete(document):
 
 
 def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
-    if not isinstance(document, dict) or document.get("schema_version") != 1:
+    if (not isinstance(document, dict) or isinstance(document.get("schema_version"), bool)
+            or not isinstance(document.get("schema_version"), int)
+            or document.get("schema_version") != 1):
         raise UniverseError("Point-in-time universe must use schema_version 1")
     if document.get("coverage_verified") is not True:
         raise UniverseError("Universe coverage must be explicitly verified")
