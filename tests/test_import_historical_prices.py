@@ -38,6 +38,10 @@ class HistoricalPriceImportTests(unittest.TestCase):
         self.assertEqual(candle["timestamp"], "2026-01-05T09:15:00+05:30")
         self.assertEqual(result["source"]["sha256"].__len__(), 64)
         self.assertFalse(result["live_trading_enabled"])
+        self.assertEqual(
+            result["identity_policy"],
+            "EXCHANGE_SYMBOL_ISIN_REQUIRED; SYMBOL_REUSE_ALLOWED_WITH_EFFECTIVE_DATED_VALIDATION; INSTRUMENT_KEY_OPTIONAL",
+        )
 
     def test_supports_common_header_aliases(self):
         header = ["Date Time", "Exch", "Ticker", "Security_ISIN", "O", "H", "L", "C", "Vol"]
