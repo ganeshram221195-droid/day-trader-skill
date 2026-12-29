@@ -34,7 +34,9 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
         config = json.loads(pathlib.Path(config_path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise upstox.UpstoxDataError("Cannot read registry/config JSON: %s" % exc)
-    exchange = str(exchange).upper()
+    if not isinstance(exchange, str):
+        raise upstox.UpstoxDataError("Exchange must be NSE or BSE")
+    exchange = exchange.strip().upper()
     if exchange not in ("NSE", "BSE"):
         raise upstox.UpstoxDataError("Exchange must be NSE or BSE")
     if not isinstance(config, dict) or config.get("paper") is not True or config.get("live_trading_enabled") is not False:
@@ -42,12 +44,22 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
     if not isinstance(registry, list):
         raise upstox.UpstoxDataError("Instrument registry must be a JSON array")
     rows, seen = [], set()
-    exchange_rows = [row for row in registry
-                     if isinstance(row, dict) and str(row.get("exchange", "")).upper() == exchange]
+    exchange_rows = []
+    for row in registry:
+        if not isinstance(row, dict):
+            raise upstox.UpstoxDataError("Every instrument registry entry must be an object")
+        row_exchange = row.get("exchange")
+        if not isinstance(row_exchange, str):
+            raise upstox.UpstoxDataError("Registry exchange must be a string")
+        if row_exchange.strip().upper() == exchange:
+            exchange_rows.append(row)
     if not exchange_rows:
         raise upstox.UpstoxDataError("Registry contains no %s instruments" % exchange)
     for row in exchange_rows:
-        symbol = str(row.get("symbol") or "").strip().upper()
+        symbol_value = row.get("symbol")
+        if not isinstance(symbol_value, str):
+            raise upstox.UpstoxDataError("Registry symbol must be a string")
+        symbol = symbol_value.strip().upper()
         if not symbol:
             raise upstox.UpstoxDataError("%s registry row is missing its symbol" % exchange)
         if symbol in seen:
@@ -83,8 +95,15 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                         raise upstox.UpstoxDataError("Invalid candle timestamp for %s" % row["symbol"])
                     if stamp.tzinfo is None:
                         raise upstox.UpstoxDataError("Naive candle timestamp for %s" % row["symbol"])
-                    values = [float(item[k]) for k in ("open", "high", "low", "close")]
-                    volume = int(item["volume"])
+                    raw_values = [item[k] for k in ("open", "high", "low", "close")]
+                    if any(isinstance(value, bool) or not isinstance(value, (int, float))
+                           for value in raw_values):
+                        raise upstox.UpstoxDataError("OHLC values must be numeric for %s" % row["symbol"])
+                    values = [float(value) for value in raw_values]
+                    raw_volume = item["volume"]
+                    if isinstance(raw_volume, bool) or not isinstance(raw_volume, int):
+                        raise upstox.UpstoxDataError("Volume must be a non-negative integer for %s" % row["symbol"])
+                    volume = raw_volume
                     if (not all(math.isfinite(v) and v > 0 for v in values) or volume < 0 or
                             values[1] < max(values[0], values[2], values[3]) or
                             values[2] > min(values[0], values[1], values[3])):
