@@ -65,8 +65,10 @@ def _decimal(value, field, row_number):
 
 
 def _timestamp(value, row_number):
+    if not isinstance(value, str):
+        raise PriceImportError("Row %d timestamp must be a string" % row_number)
     try:
-        stamp = datetime.datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+        stamp = datetime.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     except ValueError:
         raise PriceImportError("Row %d timestamp must be ISO-8601" % row_number)
     if stamp.tzinfo is None or stamp.utcoffset() is None:
@@ -92,12 +94,12 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
     if isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int) or interval_minutes <= 0:
         raise PriceImportError("interval_minutes must be a positive integer")
     allowed_adjustment = {"UNKNOWN", "UNADJUSTED_VERIFIED", "ADJUSTED_VERIFIED"}
-    if adjustment_status not in allowed_adjustment:
+    if not isinstance(adjustment_status, str) or adjustment_status not in allowed_adjustment:
         raise PriceImportError("adjustment_status must be one of %s" % sorted(allowed_adjustment))
     allowed_rights = {"UNKNOWN", "LICENSED_FOR_RESEARCH", "PUBLIC_DATA", "RESTRICTED", "PRIVATE_USE_ONLY"}
-    if rights_status not in allowed_rights:
+    if not isinstance(rights_status, str) or rights_status not in allowed_rights:
         raise PriceImportError("rights_status must be one of %s" % sorted(allowed_rights))
-    if source_url is not None and not str(source_url).startswith("https://"):
+    if source_url is not None and (not isinstance(source_url, str) or not source_url.startswith("https://")):
         raise PriceImportError("source_url must use HTTPS")
 
     candles = []
@@ -106,8 +108,14 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
         reader = csv.DictReader(handle)
         if not reader.fieldnames:
             raise PriceImportError("CSV must have a header row")
+        if any(header is None or not str(header).strip() for header in reader.fieldnames):
+            raise PriceImportError("CSV header names must be non-empty strings")
+        if len(set(reader.fieldnames)) != len(reader.fieldnames):
+            raise PriceImportError("CSV contains duplicate header names")
         columns = _mapping(reader.fieldnames)
         for row_number, raw in enumerate(reader, 2):
+            if None in raw or any(value is None for value in raw.values()):
+                raise PriceImportError("Row %d has a different number of fields than the CSV header" % row_number)
             def value(name):
                 return raw.get(columns[name]) if name in columns else None
             stamp = _timestamp(value("timestamp"), row_number)
@@ -123,7 +131,8 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
             instrument_key = str(value("instrument_key") or "").strip() or None
             if instrument_key:
                 prefix = "NSE_EQ|" if exchange == "NSE" else "BSE_EQ|"
-                if not instrument_key.startswith(prefix) or any(ch.isspace() for ch in instrument_key):
+                if (not instrument_key.startswith(prefix) or any(ch.isspace() for ch in instrument_key)
+                        or instrument_key.split("|", 1)[1] != isin):
                     raise PriceImportError("Row %d instrument_key has wrong exchange prefix or whitespace" % row_number)
             prices = {name: _decimal(value(name), name, row_number)
                       for name in ("open", "high", "low", "close")}
@@ -153,7 +162,10 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
 
     if not candles:
         raise PriceImportError("CSV contains no candle rows")
-    candles.sort(key=lambda row: (row["exchange"], row["isin"], row["timestamp"]))
+    candles.sort(key=lambda row: (
+        row["exchange"], row["isin"],
+        datetime.datetime.fromisoformat(row["timestamp"]).astimezone(datetime.timezone.utc),
+    ))
     return {
         "schema_version": 1,
         "dataset_type": "HISTORICAL_CASH_EQUITY_OHLCV",
