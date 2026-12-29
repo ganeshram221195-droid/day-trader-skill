@@ -6,6 +6,7 @@ placement, modification, cancellation, or account endpoints.
 """
 import datetime
 import json
+import math
 import os
 import urllib.error
 import urllib.parse
