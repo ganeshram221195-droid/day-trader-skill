@@ -72,6 +72,17 @@ class MarketCalendarTests(unittest.TestCase):
         with self.assertRaisesRegex(calendar.MarketCalendarError, "both closed"):
             calendar.validate_calendar(document)
 
+    def test_rejects_non_string_calendar_dates_and_times(self):
+        document = self.document()
+        document["exchanges"]["NSE"]["closed_dates"] = [20261225]
+        with self.assertRaisesRegex(calendar.MarketCalendarError, "YYYY-MM-DD string"):
+            calendar.validate_calendar(document)
+
+        document = self.document()
+        document["exchanges"]["NSE"]["special_sessions"][0]["start_time"] = 1420
+        with self.assertRaisesRegex(calendar.MarketCalendarError, "start_time must be a time string"):
+            calendar.validate_calendar(document)
+
     def test_rejects_invalid_special_timing(self):
         document = self.document()
         document["exchanges"]["NSE"]["special_sessions"][0]["end_time"] = "13:00"
