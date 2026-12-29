@@ -8,6 +8,7 @@ import argparse
 import datetime
 import importlib.util
 import json
+import math
 import pathlib
 import sys
 from collections import defaultdict
@@ -81,6 +82,16 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
             raise PriceCoverageError("candles[%d] requires an ISO timestamp" % index)
         if stamp.tzinfo is None or stamp.utcoffset() is None:
             raise PriceCoverageError("candles[%d] timestamp must include a valid timezone offset" % index)
+        raw_prices = [raw.get(field) for field in ("open", "high", "low", "close")]
+        if (any(isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or value <= 0 for value in raw_prices)):
+            raise PriceCoverageError("candles[%d] has invalid OHLC values" % index)
+        open_price, high, low, close = raw_prices
+        if high < max(open_price, low, close) or low > min(open_price, high, close):
+            raise PriceCoverageError("candles[%d] has invalid OHLC relationship" % index)
+        volume = raw.get("volume")
+        if isinstance(volume, bool) or not isinstance(volume, int) or volume < 0:
+            raise PriceCoverageError("candles[%d] volume must be a non-negative integer" % index)
         local = stamp.astimezone(IST)
         day = local.date()
         exchange = str(raw.get("exchange") or "").upper()
