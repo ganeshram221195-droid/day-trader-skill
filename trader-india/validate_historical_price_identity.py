@@ -21,6 +21,13 @@ _spec.loader.exec_module(universe_module)
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 
+def _is_finite_number(value):
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 class PriceIdentityError(ValueError):
     pass
 
@@ -62,8 +69,11 @@ def validate_price_dataset(universe_document, dataset):
             issues.append({"row": row_number, "reason": "CANDLE_NOT_OBJECT"})
             continue
         try:
+            timestamp_value = candle.get("timestamp")
+            if not isinstance(timestamp_value, str):
+                raise ValueError("timestamp must be a string")
             stamp = datetime.datetime.fromisoformat(
-                str(candle.get("timestamp") or "").replace("Z", "+00:00")
+                timestamp_value.replace("Z", "+00:00")
             )
             if stamp.tzinfo is None or stamp.utcoffset() is None:
                 raise ValueError("timezone missing")
@@ -82,7 +92,7 @@ def validate_price_dataset(universe_document, dataset):
             continue
         price_values = [candle.get(field) for field in ("open", "high", "low", "close")]
         if any(isinstance(value, bool) or not isinstance(value, (int, float))
-               or not math.isfinite(value) or value <= 0 for value in price_values):
+               or not _is_finite_number(value) or value <= 0 for value in price_values):
             issues.append({"row": row_number, "reason": "INVALID_OHLC_VALUE"})
             continue
         open_price, high_price, low_price, close_price = price_values
