@@ -82,8 +82,12 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             "UNKNOWN or already-adjusted provider data must not be adjusted again"
         )
     events = validate_actions(document)
+    if not isinstance(bars, list) or not bars:
+        raise CorporateActionError("Candles must be a non-empty array")
     output = []
     for raw in bars:
+        if not isinstance(raw, dict):
+            raise CorporateActionError("Every candle must be an object")
         item = copy.deepcopy(raw)
         try:
             stamp = datetime.datetime.fromisoformat(str(item["timestamp"]))
