@@ -126,8 +126,14 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
                     % (index, interval)
                 )
         day = local.date()
-        exchange = str(raw.get("exchange") or "").upper()
-        symbol = str(raw.get("symbol") or "").strip().upper()
+        raw_exchange = raw.get("exchange")
+        raw_symbol = raw.get("symbol")
+        if not isinstance(raw_exchange, str) or not isinstance(raw_symbol, str):
+            raise PriceCoverageError(
+                "candles[%d] needs string exchange and symbol identity fields" % index
+            )
+        exchange = raw_exchange.strip().upper()
+        symbol = raw_symbol.strip().upper()
         if exchange != validated["exchange"] or not symbol:
             raise PriceCoverageError("candles[%d] needs matching exchange and non-empty symbol" % index)
         if day < start or day > end:
