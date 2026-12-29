@@ -33,6 +33,33 @@ class PointInTimeUniverseTests(unittest.TestCase):
         with self.assertRaisesRegex(universe.UniverseError, "schema_version 1"):
             universe.validate_universe(doc)
 
+    def test_rejects_non_string_universe_identity_fields(self):
+        for field, value in (("universe_name", 50), ("exchange", True)):
+            doc = self.document()
+            doc[field] = value
+            with self.subTest(field=field):
+                with self.assertRaises(universe.UniverseError):
+                    universe.validate_universe(doc)
+
+    def test_rejects_non_string_membership_identity_fields(self):
+        for field, value in (("exchange", 1), ("symbol", False), ("isin", 123),
+                             ("instrument_key", 42)):
+            doc = self.document()
+            doc["memberships"][0][field] = value
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(universe.UniverseError, "must be strings"):
+                    universe.validate_universe(doc)
+
+    def test_rejects_non_string_candle_identity_fields(self):
+        loaded = universe.validate_universe(self.document())
+        for field, value in (("symbol", 123), ("exchange", False)):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(universe.UniverseError, "Candle symbol and exchange"):
+                    universe.filter_bars_to_membership(
+                        [{"timestamp": "2025-01-01T09:15:00+05:30", field: value}],
+                        loaded,
+                    )
+
     def test_validates_and_returns_period_members(self):
         loaded = universe.validate_universe(
             self.document(), start_date=datetime.date(2024, 2, 1),
