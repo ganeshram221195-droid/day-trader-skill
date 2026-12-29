@@ -133,6 +133,29 @@ class PointInTimeUniverseTests(unittest.TestCase):
         self.assertEqual([bar["timestamp"] for bar in filtered],
                          ["2024-12-31T20:00:00Z", "2025-01-01T18:00:00Z"])
 
+    def test_filters_optional_candle_isin_and_instrument_key(self):
+        loaded = universe.validate_universe(self.document())
+        bars = [
+            {"timestamp": "2025-01-01T09:15:00+05:30", "symbol": "AAA",
+             "exchange": "NSE", "isin": "INE001A01018",
+             "instrument_key": "NSE_EQ|INE001A01018"},
+            {"timestamp": "2025-01-01T09:15:00+05:30", "symbol": "AAA",
+             "exchange": "NSE", "isin": "INE999A01018",
+             "instrument_key": "NSE_EQ|INE999A01018"},
+        ]
+        filtered = universe.filter_bars_to_membership(bars, loaded)
+        self.assertEqual(len(filtered), 1)
+        self.assertEqual(filtered[0]["isin"], "INE001A01018")
+
+    def test_rejects_non_string_optional_candle_identity(self):
+        loaded = universe.validate_universe(self.document())
+        for field, value in (("isin", 123), ("instrument_key", False)):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(universe.UniverseError, "must be a string"):
+                    universe.filter_bars_to_membership(
+                        [{"timestamp": "2025-01-01T09:15:00+05:30",
+                          "symbol": "AAA", "exchange": "NSE", field: value}], loaded)
+
     def test_rejects_naive_timestamp_during_membership_filtering(self):
         loaded = universe.validate_universe(self.document())
         with self.assertRaisesRegex(universe.UniverseError, "timezone-naive"):
