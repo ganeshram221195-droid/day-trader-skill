@@ -201,6 +201,26 @@ class CorporateActionTests(unittest.TestCase):
                 "UNADJUSTED_VERIFIED"
             )
 
+    def test_non_string_candle_timestamp_is_rejected(self):
+        for value in (20260529091500, None):
+            with self.subTest(value=value):
+                bar = candle("2026-05-29")
+                bar["timestamp"] = value
+                with self.assertRaisesRegex(ca.CorporateActionError, "timezone-aware"):
+                    ca.apply_split_bonus_adjustments(
+                        [bar], {"schema_version": 1, "events": [action()]},
+                        "UNADJUSTED_VERIFIED"
+                    )
+
+    def test_rejects_volume_integer_too_large_for_float_adjustment(self):
+        bar = candle("2026-05-29")
+        bar["volume"] = 10 ** 10000
+        with self.assertRaisesRegex(ca.CorporateActionError, "invalid adjusted volume"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
+
     def test_action_does_not_cross_exchange_even_when_isin_matches(self):
         bar = candle("2026-05-29")
         bar["exchange"] = "BSE"
