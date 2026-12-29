@@ -46,8 +46,16 @@ def validate_price_dataset(universe_document, dataset):
         raise PriceIdentityError(
             "interval_minutes must be a positive integer divisor of the 375-minute regular session"
         )
-    exchange_values = {str(row.get("exchange") or "").upper()
-                       for row in candles if isinstance(row, dict)}
+    exchange_values = {
+        row["exchange"].strip().upper()
+        for row in candles
+        if isinstance(row, dict) and isinstance(row.get("exchange"), str)
+        and row["exchange"].strip()
+    }
+    if not exchange_values:
+        declared_exchange = universe_document.get("exchange") if isinstance(universe_document, dict) else None
+        if isinstance(declared_exchange, str) and declared_exchange.strip():
+            exchange_values = {declared_exchange.strip().upper()}
     if len(exchange_values) != 1 or not exchange_values.issubset({"NSE", "BSE"}):
         raise PriceIdentityError("Dataset must contain candles for exactly one supported exchange")
     exchange = next(iter(exchange_values))
