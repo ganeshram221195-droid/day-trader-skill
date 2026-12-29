@@ -60,15 +60,28 @@ def parse_upstox_bod(gzip_bytes):
             continue
         if row.get("segment") != "NSE_EQ" or row.get("exchange") != "NSE" or row.get("instrument_type") != "EQ":
             continue
-        symbol = str(row.get("trading_symbol") or "").strip().upper()
-        key = str(row.get("instrument_key") or "").strip()
-        isin = str(row.get("isin") or "").strip().upper()
+        raw_symbol = row.get("trading_symbol")
+        raw_key = row.get("instrument_key")
+        raw_isin = row.get("isin")
+        raw_tick = row.get("tick_size")
+        if not all(isinstance(value, str) for value in (raw_symbol, raw_key, raw_isin)):
+            raise RegistryBuildError("Upstox BOD identity fields must be strings")
+        symbol = raw_symbol.strip().upper()
+        key = raw_key.strip()
+        isin = raw_isin.strip().upper()
         try:
-            tick = float(row.get("tick_size"))
-        except (TypeError, ValueError):
-            continue
-        if symbol and key.startswith("NSE_EQ|") and isin and tick > 0:
-            result[symbol] = row
+            tick = decimal.Decimal(str(raw_tick))
+        except (decimal.InvalidOperation, ValueError):
+            raise RegistryBuildError("Invalid Upstox tick size for %s" % (symbol or "<blank>"))
+        if not symbol or not isin or not key.startswith("NSE_EQ|") or len(key) <= len("NSE_EQ|"):
+            raise RegistryBuildError("Malformed Upstox NSE EQ identity record")
+        if any(ch.isspace() for ch in key):
+            raise RegistryBuildError("Upstox instrument key contains whitespace for %s" % symbol)
+        if not tick.is_finite() or tick <= 0:
+            raise RegistryBuildError("Upstox tick size must be finite and positive for %s" % symbol)
+        if symbol in result:
+            raise RegistryBuildError("Duplicate Upstox NSE EQ trading symbol: " + symbol)
+        result[symbol] = row
     return result
 
 
