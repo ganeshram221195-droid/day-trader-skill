@@ -146,7 +146,11 @@ def validate_price_dataset(universe_document, dataset):
                 "dataset_isin": isin, "archive_isin": member["isin"],
             })
             continue
-        key = str(candle.get("instrument_key") or "").strip() or None
+        raw_key = candle.get("instrument_key")
+        if raw_key is not None and not isinstance(raw_key, str):
+            issues.append({"row": row_number, "reason": "INVALID_INSTRUMENT_KEY_TYPE"})
+            continue
+        key = raw_key.strip() or None if raw_key is not None else None
         if key and member["instrument_key_verified"] and key != member["instrument_key"]:
             issues.append({
                 "row": row_number, "reason": "INSTRUMENT_KEY_MISMATCH",
