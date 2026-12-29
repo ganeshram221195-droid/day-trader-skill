@@ -176,10 +176,10 @@ class UpstoxDataTests(unittest.TestCase):
     def test_candles_sort_by_absolute_time_across_offsets(self):
         rows = upstox._parse_candles({"candles": [
             ["2026-12-24T09:20:00+05:30", 101, 103, 100, 102, 9],
-            ["2026-12-24T03:50:00+00:00", 100, 102, 99, 101, 8],
+            ["2026-12-24T03:48:00+00:00", 100, 102, 99, 101, 8],
             ["2026-12-24T09:15:00+05:30", 99, 101, 98, 100, 7],
         ]}, "NSE", "NSE_EQ|INE002A01018")
-        self.assertEqual([x["volume"] for x in rows], [8, 7, 9])
+        self.assertEqual([x["volume"] for x in rows], [7, 8, 9])
 
     def test_request_rejects_malformed_json_shapes_and_timeout(self):
         for payload in ([], None, {"status": "success", "data": None},
