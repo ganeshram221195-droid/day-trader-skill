@@ -146,6 +146,20 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         with self.assertRaisesRegex(module.PriceIdentityError, "divisor"):
             module.validate_price_dataset(self.universe, data)
 
+    def test_accepts_utc_timestamp_aligned_to_ist_session_grid(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["timestamp"] = "2025-07-01T03:45:00Z"
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertTrue(report["identity_validation_passed"])
+        self.assertIsNotNone(output)
+
+    def test_rejects_seconds_in_session_grid_timestamp(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["timestamp"] = "2025-07-01T09:15:30+05:30"
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_SESSION_GRID")
+
 
 if __name__ == "__main__":
     unittest.main()
