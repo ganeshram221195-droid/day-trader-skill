@@ -89,6 +89,22 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
             report["issues"][0]["reason"], "INVALID_INSTRUMENT_KEY_TYPE"
         )
 
+    def test_rejects_malformed_or_isin_mismatched_unverified_instrument_key(self):
+        universe = copy.deepcopy(self.universe)
+        for member in universe["memberships"]:
+            member["instrument_key"] = None
+            member["instrument_key_verified"] = False
+        for key in ("", "   ", "NSE_EQ|INE999Z01011", "NSE_EQ|INE000A01011 extra", "NO_SEPARATOR"):
+            with self.subTest(key=key):
+                data = copy.deepcopy(self.dataset)
+                data["candles"][0]["instrument_key"] = key
+                report, output = module.validate_price_dataset(universe, data)
+                self.assertIsNone(output)
+                self.assertEqual(
+                    report["issues"][0]["reason"],
+                    "MALFORMED_OR_ISIN_MISMATCHED_INSTRUMENT_KEY"
+                )
+
     def test_rejects_instrument_key_mismatch(self):
         data = copy.deepcopy(self.dataset)
         data["candles"][0]["instrument_key"] = "NSE_EQ|WRONG"
