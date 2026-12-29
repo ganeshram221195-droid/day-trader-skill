@@ -34,8 +34,11 @@ def validate_price_dataset(universe_document, dataset):
     if not isinstance(candles, list) or not candles:
         raise PriceIdentityError("Price dataset must contain a non-empty candles array")
     interval = dataset.get("interval_minutes")
-    if isinstance(interval, bool) or not isinstance(interval, int) or interval <= 0:
-        raise PriceIdentityError("interval_minutes must be a positive integer")
+    if (isinstance(interval, bool) or not isinstance(interval, int)
+            or interval <= 0 or 375 % interval != 0):
+        raise PriceIdentityError(
+            "interval_minutes must be a positive integer divisor of the 375-minute regular session"
+        )
     exchange_values = {str(row.get("exchange") or "").upper()
                        for row in candles if isinstance(row, dict)}
     if len(exchange_values) != 1 or not exchange_values.issubset({"NSE", "BSE"}):
@@ -67,7 +70,16 @@ def validate_price_dataset(universe_document, dataset):
         except ValueError:
             issues.append({"row": row_number, "reason": "INVALID_OR_NAIVE_TIMESTAMP"})
             continue
-        local_day = stamp.astimezone(IST).date()
+        local_stamp = stamp.astimezone(IST)
+        local_day = local_stamp.date()
+        session_start = datetime.datetime.combine(local_day, datetime.time(9, 15), IST)
+        session_end = datetime.datetime.combine(local_day, datetime.time(15, 30), IST)
+        offset_seconds = (local_stamp - session_start).total_seconds()
+        if (local_stamp < session_start or local_stamp >= session_end
+                or local_stamp.second != 0 or local_stamp.microsecond != 0
+                or offset_seconds % (interval * 60) != 0):
+            issues.append({"row": row_number, "reason": "INVALID_SESSION_GRID"})
+            continue
         price_values = [candle.get(field) for field in ("open", "high", "low", "close")]
         if any(isinstance(value, bool) or not isinstance(value, (int, float))
                or not math.isfinite(value) or value <= 0 for value in price_values):
