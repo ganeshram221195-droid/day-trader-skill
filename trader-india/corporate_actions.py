@@ -117,11 +117,18 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             volume_value = item["volume"]
             if isinstance(volume_value, bool) or not isinstance(volume_value, int) or volume_value < 0:
                 raise CorporateActionError("Candle volume must be a non-negative integer")
-        exchange = str(item.get("exchange") or "").upper()
-        symbol = str(item.get("symbol") or "").upper()
-        isin = str(item.get("isin") or "").upper()
-        if not isin:
-            raise CorporateActionError("Every candle needs an ISIN for corporate-action identity matching")
+        candle_identity_fields = ("exchange", "symbol", "isin")
+        if any(not isinstance(item.get(field), str) for field in candle_identity_fields):
+            raise CorporateActionError(
+                "Every candle needs string exchange, symbol and ISIN identity fields"
+            )
+        exchange = item["exchange"].strip().upper()
+        symbol = item["symbol"].strip().upper()
+        isin = item["isin"].strip().upper()
+        if exchange not in ("NSE", "BSE") or not symbol or not isin:
+            raise CorporateActionError(
+                "Every candle needs a supported NSE/BSE exchange, symbol and ISIN"
+            )
         existing_adjustments = item.get("corporate_action_adjustments", [])
         if (not isinstance(existing_adjustments, list)
                 or any(not isinstance(value, str) or not value.strip()
