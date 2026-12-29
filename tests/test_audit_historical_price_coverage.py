@@ -40,6 +40,18 @@ def candle(symbol="AAA", day="2026-01-05", isin="INE000A01011", key="NSE_EQ|INE0
 
 
 class HistoricalPriceCoverageTests(unittest.TestCase):
+    def test_rejects_non_string_universe_exchange(self):
+        doc = universe()
+        doc["exchange"] = 123
+        with self.assertRaisesRegex(audit.PriceCoverageError, "Universe exchange"):
+            audit.audit_price_coverage(doc, {"candles": []})
+
+    def test_rejects_invalid_dataset_provider(self):
+        for provider in (123, "", "   "):
+            with self.subTest(provider=provider):
+                with self.assertRaisesRegex(audit.PriceCoverageError, "provider"):
+                    audit.audit_price_coverage(universe(), {"provider": provider, "candles": []})
+
     def test_reports_member_without_any_price_observations(self):
         result = audit.audit_price_coverage(universe(), {"candles": [candle()]})
         self.assertEqual(result["members_with_any_observed_candles"], 1)
