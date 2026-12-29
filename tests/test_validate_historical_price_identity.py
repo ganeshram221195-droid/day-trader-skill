@@ -110,7 +110,7 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         data["candles"][0]["instrument_key"] = "NSE_EQ|WRONG"
         report, output = module.validate_price_dataset(self.universe, data)
         self.assertIsNone(output)
-        self.assertEqual(report["issues"][0]["reason"], "INSTRUMENT_KEY_MISMATCH")
+        self.assertEqual(report["issues"][0]["reason"], "MALFORMED_OR_ISIN_MISMATCHED_INSTRUMENT_KEY")
 
     def test_accepts_missing_current_key_when_isin_matches(self):
         universe = copy.deepcopy(self.universe)
