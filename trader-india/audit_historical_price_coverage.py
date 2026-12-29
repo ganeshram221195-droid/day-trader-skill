@@ -151,8 +151,14 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         if len(candidates) != 1:
             raise PriceCoverageError("Ambiguous active membership for %s:%s on %s" % (exchange, symbol, day))
         member = candidates[0]
-        candle_isin = str(raw.get("isin") or "").strip().upper() or None
-        candle_key = str(raw.get("instrument_key") or "").strip() or None
+        raw_isin = raw.get("isin")
+        raw_key = raw.get("instrument_key")
+        if raw_isin is not None and not isinstance(raw_isin, str):
+            raise PriceCoverageError("candles[%d] isin must be a string when supplied" % index)
+        if raw_key is not None and not isinstance(raw_key, str):
+            raise PriceCoverageError("candles[%d] instrument_key must be a string when supplied" % index)
+        candle_isin = raw_isin.strip().upper() or None if raw_isin is not None else None
+        candle_key = raw_key.strip() or None if raw_key is not None else None
         reasons = []
         if candle_isin and candle_isin != member["isin"]:
             reasons.append("ISIN_MISMATCH")
