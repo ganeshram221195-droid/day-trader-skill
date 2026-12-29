@@ -62,6 +62,42 @@ class IndiaTradePlanTests(unittest.TestCase):
                                            max_position_value_inr=1000)
         self.assertLessEqual(result["capital_required_inr"], 1000)
 
+    def test_rejects_boolean_numeric_inputs(self):
+        cases = (
+            {"capital_inr": True},
+            {"max_loss_per_trade_inr": True},
+            {"risk_reward": True},
+            {"tick_size": True},
+            {"estimated_round_trip_cost_inr": True},
+            {"slippage_per_share_inr": True},
+            {"max_position_value_inr": True},
+        )
+        for override in cases:
+            kwargs = {
+                "capital_inr": 25000,
+                "max_loss_per_trade_inr": 125,
+            }
+            kwargs.update(override)
+            with self.subTest(override=override):
+                with self.assertRaises(plan.TradePlanError):
+                    plan.build_orb_trade_plan(signal(), **kwargs)
+
+    def test_rejects_boolean_market_prices(self):
+        for field in ("close",):
+            item = signal()
+            item["trigger"][field] = True
+            with self.subTest(field=field):
+                with self.assertRaises(plan.TradePlanError):
+                    plan.build_orb_trade_plan(
+                        item, capital_inr=25000, max_loss_per_trade_inr=125
+                    )
+        item = signal()
+        item["opening_range_low"] = True
+        with self.assertRaises(plan.TradePlanError):
+            plan.build_orb_trade_plan(
+                item, capital_inr=25000, max_loss_per_trade_inr=125
+            )
+
     def test_rejects_invalid_risk_settings(self):
         with self.assertRaises(plan.TradePlanError):
             plan.build_orb_trade_plan(signal(), capital_inr=25000,
