@@ -171,15 +171,17 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
             expected_prefix = "NSE_EQ|" if exchange == "NSE" else "BSE_EQ|"
             if (any(character.isspace() for character in candle_key)
                     or not candle_key.startswith(expected_prefix)
-                    or candle_key.count("|") != 1
-                    or candle_key.split("|", 1)[1] != member["isin"]):
+                    or candle_key.count("|") != 1):
                 raise PriceCoverageError(
                     "candles[%d] instrument_key is malformed or mismatched with exchange/ISIN" % index
                 )
         reasons = []
         if candle_isin and candle_isin != member["isin"]:
             reasons.append("ISIN_MISMATCH")
-        if candle_key and member["instrument_key"] and candle_key != member["instrument_key"]:
+        if candle_key and (
+                candle_key.split("|", 1)[1] != member["isin"]
+                or (member["instrument_key"] and candle_key != member["instrument_key"])
+        ):
             reasons.append("INSTRUMENT_KEY_MISMATCH")
         if reasons:
             mismatch_count += 1
