@@ -7,6 +7,7 @@ import copy
 import datetime
 import math
 import re
+from urllib.parse import urlsplit
 
 
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
@@ -77,14 +78,27 @@ def validate_actions(document):
         source_url = event.get("source_url")
         source_file = event.get("source_document_file")
         source_hash = event.get("source_document_sha256")
+        valid_source_url = False
+        if isinstance(source_url, str) and source_url and not any(
+                char.isspace() or ord(char) < 32 or ord(char) == 127 or char == "\\\\"
+                for char in source_url):
+            try:
+                parsed_source_url = urlsplit(source_url)
+                parsed_source_url.port  # Reject malformed and out-of-range ports.
+                valid_source_url = (
+                    parsed_source_url.scheme.lower() == "https"
+                    and bool(parsed_source_url.hostname)
+                    and parsed_source_url.username is None
+                    and parsed_source_url.password is None
+                )
+            except ValueError:
+                valid_source_url = False
         if (event.get("verified") is not True
-                or not isinstance(source_url, str)
-                or not source_url.startswith("https://")
-                or any(char.isspace() or char == "\\" for char in source_url)
+                or not valid_source_url
                 or not isinstance(source_file, str)
                 or not source_file.strip()
                 or source_file.strip() in (".", "..")
-                or "/" in source_file or "\\" in source_file
+                or "/" in source_file or "\\\\" in source_file
                 or not isinstance(source_hash, str)
                 or not re.fullmatch(r"[0-9a-fA-F]{64}", source_hash)):
             raise CorporateActionError(
