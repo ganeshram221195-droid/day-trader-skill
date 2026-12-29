@@ -30,7 +30,7 @@ def _date(value, field):
 def _valid_https_url(value):
     if not isinstance(value, str) or not value or any(
             character.isspace() or ord(character) < 32
-            or ord(character) == 127 or character == "\\\\"
+            or ord(character) == 127 or character == "\\"
             for character in value):
         return False
     try:
