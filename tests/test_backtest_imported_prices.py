@@ -33,6 +33,10 @@ class ImportedPriceBacktestTests(unittest.TestCase):
                 "timestamp": "2026-01-05T09:15:00+05:30", "exchange": "NSE",
                 "symbol": "AAA", "isin": "INE000A01011",
                 "open": 100, "high": 101, "low": 99, "close": 100, "volume": 1000
+            }, {
+                "timestamp": "2026-01-20T09:15:00+05:30", "exchange": "NSE",
+                "symbol": "AAA", "isin": "INE000A01011",
+                "open": 100, "high": 101, "low": 99, "close": 100, "volume": 1000
             }],
             "identity_validation": {"status": "PASSED"}
         }
@@ -172,6 +176,7 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         ):
             with self.subTest(day=day):
                 data = copy.deepcopy(self.dataset)
+                data["candles"] = [copy.deepcopy(data["candles"][0])]
                 data["candles"][0]["timestamp"] = day + "T09:15:00+05:30"
                 with self.assertRaisesRegex(module.ImportedBacktestError, message):
                     self.run_it(dataset=data)
