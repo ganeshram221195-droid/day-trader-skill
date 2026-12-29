@@ -80,7 +80,7 @@ def validate_actions(document):
         source_hash = event.get("source_document_sha256")
         valid_source_url = False
         if isinstance(source_url, str) and source_url and not any(
-                char.isspace() or ord(char) < 32 or ord(char) == 127 or char == "\\\\"
+                char.isspace() or ord(char) < 32 or ord(char) == 127 or char == "\\"
                 for char in source_url):
             try:
                 parsed_source_url = urlsplit(source_url)
@@ -98,7 +98,7 @@ def validate_actions(document):
                 or not isinstance(source_file, str)
                 or not source_file.strip()
                 or source_file.strip() in (".", "..")
-                or "/" in source_file or "\\\\" in source_file
+                or "/" in source_file or "\\" in source_file
                 or not isinstance(source_hash, str)
                 or not re.fullmatch(r"[0-9a-fA-F]{64}", source_hash)):
             raise CorporateActionError(
