@@ -79,8 +79,8 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
             stamp = datetime.datetime.fromisoformat(str(raw["timestamp"]))
         except (KeyError, TypeError, ValueError):
             raise PriceCoverageError("candles[%d] requires an ISO timestamp" % index)
-        if stamp.tzinfo is None:
-            raise PriceCoverageError("candles[%d] timestamp must include a timezone" % index)
+        if stamp.tzinfo is None or stamp.utcoffset() is None:
+            raise PriceCoverageError("candles[%d] timestamp must include a valid timezone offset" % index)
         local = stamp.astimezone(IST)
         day = local.date()
         exchange = str(raw.get("exchange") or "").upper()
@@ -132,7 +132,7 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
             member["first_candle"] = iso
         if member["last_candle"] is None or iso > member["last_candle"]:
             member["last_candle"] = iso
-        key = (exchange, symbol, stamp.isoformat())
+        key = (exchange, symbol, stamp.astimezone(datetime.timezone.utc).isoformat())
         if key in seen:
             raise PriceCoverageError("Duplicate candle identity/timestamp: %s %s %s" % key)
         seen.add(key)
