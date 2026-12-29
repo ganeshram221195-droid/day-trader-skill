@@ -244,7 +244,9 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         actions = {"schema_version": 1, "events": [{
             "event_id": "AAA-BONUS-1", "exchange": "NSE", "symbol": "AAA", "isin": "INE002A01018",
             "action_type": "BONUS", "ex_date": "2026-01-06", "price_factor": 0.5,
-            "verified": True, "source": "Official exchange notice"
+            "verified": True, "source_url": "https://www.nseindia.com/corporates/corporateActions",
+            "source_document_file": "official-notice.pdf",
+            "source_document_sha256": "a" * 64
         }]}
         enabled = self.config(corporate_actions_adjustment={
             "enabled": True, "source_price_adjustment_status": "UNADJUSTED_VERIFIED"
