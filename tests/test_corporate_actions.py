@@ -68,7 +68,8 @@ class CorporateActionTests(unittest.TestCase):
             with self.subTest(field=field):
                 bar = candle("2026-05-29")
                 bar[field] = 123
-                with self.assertRaisesRegex(ca.CorporateActionError, "string exchange"):
+                message = "needs an ISIN" if field == "isin" else "string exchange"
+                with self.assertRaisesRegex(ca.CorporateActionError, message):
                     ca.apply_split_bonus_adjustments(
                         [bar], {"schema_version": 1, "events": [action()]},
                         "UNADJUSTED_VERIFIED"
