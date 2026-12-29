@@ -135,7 +135,7 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         ticks[key] = _positive(tick_map.get(key), "verified rupee tick size for " + key)
 
     adjustment_status = dataset.get("price_adjustment_status", "UNKNOWN")
-    action_config = config.get("corporate_actions_adjustment") or {}
+    action_config = config.get("corporate_actions_adjustment", {})
     if not isinstance(action_config, dict):
         raise ImportedBacktestError("corporate_actions_adjustment must be an object")
     adjustment_enabled = action_config.get("enabled", False)
