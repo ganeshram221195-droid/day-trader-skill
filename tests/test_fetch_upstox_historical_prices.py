@@ -207,5 +207,45 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
+
+    def test_rejects_boolean_manifest_schema_version(self):
+        data = manifest()
+        data["schema_version"] = True
+        with self.assertRaisesRegex(module.HistoricalFetchError, "schema_version 1"):
+            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=lambda *a, **k: [])
+
+    def test_rejects_non_string_manifest_identity_fields(self):
+        for field, value in (("symbol", 123), ("isin", None),
+                             ("instrument_key", 123), ("source_url", 42)):
+            data = manifest()
+            data["instruments"][0][field] = value
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(module.HistoricalFetchError, "identity fields must be strings"):
+                    module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                                         fetcher=lambda *a, **k: [])
+
+    def test_rejects_boolean_interval_and_non_finite_delay(self):
+        with self.assertRaisesRegex(module.HistoricalFetchError, "Supported Upstox"):
+            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 interval=True, fetcher=lambda *a, **k: [])
+        for delay in (float("nan"), float("inf"), True):
+            with self.subTest(delay=delay):
+                with self.assertRaisesRegex(module.HistoricalFetchError, "sleep_seconds"):
+                    module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                                         sleep_seconds=delay, fetcher=lambda *a, **k: [])
+
+    def test_rejects_malformed_provider_response_shape(self):
+        for response in (None, {}, [None], "not-a-list"):
+            with self.subTest(response=response):
+                with self.assertRaisesRegex(module.HistoricalFetchError, "list of candle objects"):
+                    module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                                         fetcher=lambda *a, **k: response, sleep_seconds=0)
+
+    def test_rejects_non_string_provider_timestamp(self):
+        with self.assertRaisesRegex(module.HistoricalFetchError, "timestamp must be a string"):
+            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                                 fetcher=lambda *a, **k: [{"timestamp": 123}], sleep_seconds=0)
+
 if __name__ == "__main__":
     unittest.main()
