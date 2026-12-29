@@ -12,6 +12,7 @@ import json
 import math
 import pathlib
 import sys
+from urllib.parse import urlsplit
 from decimal import Decimal, InvalidOperation
 
 
@@ -99,8 +100,16 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
     allowed_rights = {"UNKNOWN", "LICENSED_FOR_RESEARCH", "PUBLIC_DATA", "RESTRICTED", "PRIVATE_USE_ONLY"}
     if not isinstance(rights_status, str) or rights_status not in allowed_rights:
         raise PriceImportError("rights_status must be one of %s" % sorted(allowed_rights))
-    if source_url is not None and (not isinstance(source_url, str) or not source_url.startswith("https://")):
-        raise PriceImportError("source_url must use HTTPS")
+    if source_url is not None:
+        if not isinstance(source_url, str) or not source_url or any(ch.isspace() or ord(ch) < 32 for ch in source_url):
+            raise PriceImportError("source_url must be a valid HTTPS URL")
+        try:
+            parsed_source = urlsplit(source_url)
+            valid_source = parsed_source.scheme.lower() == "https" and bool(parsed_source.hostname)
+        except ValueError:
+            valid_source = False
+        if not valid_source:
+            raise PriceImportError("source_url must be a valid HTTPS URL")
 
     candles = []
     seen = set()
@@ -146,7 +155,10 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
             if duplicate_key in seen:
                 raise PriceImportError("Duplicate candle for %s/%s at %s" % duplicate_key)
             seen.add(duplicate_key)
-            numeric_prices = {name: float(number) for name, number in prices.items()}
+            try:
+                numeric_prices = {name: float(number) for name, number in prices.items()}
+            except (OverflowError, ValueError):
+                raise PriceImportError("Row %d OHLC values exceed supported finite numeric range" % row_number)
             if any(not math.isfinite(number) or number <= 0 for number in numeric_prices.values()):
                 raise PriceImportError("Row %d OHLC values exceed supported finite numeric range" % row_number)
             candle = {
