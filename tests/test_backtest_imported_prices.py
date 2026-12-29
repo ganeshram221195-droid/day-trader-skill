@@ -58,6 +58,21 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         args.update(updates)
         return module.run_imported_backtest(**args)
 
+    def test_rejects_boolean_and_string_risk_numbers(self):
+        for value in (True, "250"):
+            with self.subTest(value=value):
+                config = copy.deepcopy(self.config)
+                config["capital_inr"] = value
+                with self.assertRaisesRegex(module.ImportedBacktestError, "capital_inr must be a JSON number"):
+                    self.run_it(config=config)
+
+    def test_rejects_non_string_and_noncanonical_backtest_dates(self):
+        for dates in ((20260101, "2026-01-31", "2026-01-15"),
+                      ("2026-1-1", "2026-01-31", "2026-01-15")):
+            with self.subTest(dates=dates):
+                with self.assertRaisesRegex(module.ImportedBacktestError, "canonical YYYY-MM-DD"):
+                    self.run_it(from_date=dates[0], to_date=dates[1], split_date=dates[2])
+
     def test_refuses_dataset_without_identity_gate(self):
         data = copy.deepcopy(self.dataset)
         data.pop("identity_validation")
