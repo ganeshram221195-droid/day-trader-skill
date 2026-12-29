@@ -29,11 +29,13 @@ def _sha256_bytes(value):
 
 
 def _date(value, label):
+    if not isinstance(value, str):
+        raise HistoricalFetchError("%s must be a YYYY-MM-DD string" % label)
     try:
-        parsed = datetime.date.fromisoformat(str(value))
+        parsed = datetime.date.fromisoformat(value)
     except ValueError:
         raise HistoricalFetchError("%s must use YYYY-MM-DD" % label)
-    if parsed.isoformat() != str(value):
+    if parsed.isoformat() != value:
         raise HistoricalFetchError("%s must use YYYY-MM-DD" % label)
     return parsed
 
@@ -51,7 +53,9 @@ def _month_chunks(start, end):
 
 
 def _validate_manifest(manifest, exchange, start, end):
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+    if (not isinstance(manifest, dict) or isinstance(manifest.get("schema_version"), bool)
+            or not isinstance(manifest.get("schema_version"), int)
+            or manifest.get("schema_version") != 1):
         raise HistoricalFetchError("Instrument manifest must use schema_version 1")
     if manifest.get("exchange") != exchange:
         raise HistoricalFetchError("Manifest exchange must match requested exchange")
@@ -65,10 +69,16 @@ def _validate_manifest(manifest, exchange, start, end):
             raise HistoricalFetchError("Manifest instrument %d must be an object" % number)
         if item.get("verified") is not True:
             raise HistoricalFetchError("Manifest instrument %d is not explicitly verified" % number)
-        symbol = str(item.get("symbol") or "").strip().upper()
-        isin = str(item.get("isin") or "").strip().upper()
-        key = str(item.get("instrument_key") or "").strip()
-        source = str(item.get("source_url") or "").strip()
+        raw_symbol = item.get("symbol")
+        raw_isin = item.get("isin")
+        raw_key = item.get("instrument_key")
+        raw_source = item.get("source_url")
+        if not all(isinstance(value, str) for value in (raw_symbol, raw_isin, raw_key, raw_source)):
+            raise HistoricalFetchError("Manifest instrument %d identity fields must be strings" % number)
+        symbol = raw_symbol.strip().upper()
+        isin = raw_isin.strip().upper()
+        key = raw_key.strip()
+        source = raw_source.strip()
         if not symbol or len(isin) != 12 or not isin.startswith("IN"):
             raise HistoricalFetchError("Manifest instrument %d requires symbol and 12-character Indian ISIN" % number)
         if not source.startswith("https://"):
@@ -114,15 +124,16 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
         raise HistoricalFetchError("Upstox minute history is documented only from January 2022")
     if end < start:
         raise HistoricalFetchError("to_date must be on or after from_date")
-    if interval not in (1, 2, 3, 5, 10, 15):
+    if isinstance(interval, bool) or not isinstance(interval, int) or interval not in (1, 2, 3, 5, 10, 15):
         raise HistoricalFetchError("Supported Upstox minute intervals: 1, 2, 3, 5, 10, 15")
-    try:
-        delay = float(sleep_seconds)
-    except (TypeError, ValueError):
-        raise HistoricalFetchError("sleep_seconds must be numeric")
-    if delay < 0 or delay > 60:
+    if isinstance(sleep_seconds, bool) or not isinstance(sleep_seconds, (int, float)):
+        raise HistoricalFetchError("sleep_seconds must be a finite number")
+    delay = float(sleep_seconds)
+    if not __import__("math").isfinite(delay) or delay < 0 or delay > 60:
         raise HistoricalFetchError("sleep_seconds must be between 0 and 60")
 
+    if not isinstance(manifest_bytes, bytes):
+        raise HistoricalFetchError("manifest_bytes must contain the original manifest bytes")
     instruments = _validate_manifest(manifest, exchange, start, end)
     fetcher = fetcher or upstox_data.fetch_historical_candles
     sleeper = sleeper or time.sleep
@@ -144,8 +155,16 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
                     (instrument["symbol"], chunk_start, chunk_end, exc)
                 )
             request_count += 1
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                raise HistoricalFetchError("Provider response must be a list of candle objects")
             for row in rows:
-                stamp = datetime.datetime.fromisoformat(row["timestamp"])
+                timestamp_value = row.get("timestamp")
+                if not isinstance(timestamp_value, str):
+                    raise HistoricalFetchError("Provider candle timestamp must be a string")
+                try:
+                    stamp = datetime.datetime.fromisoformat(timestamp_value)
+                except ValueError:
+                    raise HistoricalFetchError("Provider candle timestamp must be ISO-8601")
                 if stamp.tzinfo is None or stamp.utcoffset() is None:
                     raise HistoricalFetchError("Upstox candle timestamp has no timezone offset")
                 local_day = stamp.astimezone(IST).date()
