@@ -54,14 +54,21 @@ def validate_calendar(document):
                     if not isinstance(value, str):
                         raise MarketCalendarError("Special-session %s must be a time string" % label)
                     try:
-                        parsed_times[label] = datetime.time.fromisoformat(value)
+                        parsed = datetime.time.fromisoformat(value)
                     except ValueError:
                         raise MarketCalendarError("Special-session %s must be HH:MM[:SS]" % label)
+                    if value not in (parsed.isoformat(timespec="minutes"),
+                                     parsed.isoformat(timespec="seconds")):
+                        raise MarketCalendarError("Special-session %s must be canonical HH:MM[:SS]" % label)
+                    parsed_times[label] = parsed
             if ("start_time" in parsed_times and "end_time" in parsed_times
                     and parsed_times["start_time"] >= parsed_times["end_time"]):
                 raise MarketCalendarError("Special-session end_time must follow start_time")
+            description = item.get("description")
+            if description is not None and not isinstance(description, str):
+                raise MarketCalendarError("Special-session description must be a string")
             special_sessions.append({
-                "date": day, "description": str(item.get("description") or "Special session"),
+                "date": day, "description": description or "Special session",
                 "start_time": start, "end_time": end,
             })
         if len(set(closed_dates)) != len(closed_dates):
@@ -82,7 +89,14 @@ def validate_calendar(document):
 
 def exclusion_reason(calendar, exchange, day):
     """Return a skip reason for dates that are not standard full sessions."""
-    date_value = day.isoformat() if isinstance(day, datetime.date) else str(day)
+    if isinstance(day, datetime.datetime):
+        raise MarketCalendarError("Session date must be a date or YYYY-MM-DD string, not datetime")
+    if isinstance(day, datetime.date):
+        date_value = day.isoformat()
+    else:
+        date_value = _date(day, "Session date")
+    if not isinstance(exchange, str) or exchange not in EXCHANGES:
+        raise MarketCalendarError("Exchange must be NSE or BSE")
     if calendar is None:
         parsed = datetime.date.fromisoformat(date_value)
         return "NON_TRADING_WEEKEND" if parsed.weekday() >= 5 else None
