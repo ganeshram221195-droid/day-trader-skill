@@ -20,6 +20,26 @@ def candle(time, volume=100):
 
 
 class IntradayAuditTests(unittest.TestCase):
+    def test_rejects_non_string_timestamp(self):
+        row = candle("09:15:00")
+        row["timestamp"] = 20260105091500
+        with self.assertRaisesRegex(audit.DataAuditError, "ISO timestamp"):
+            audit.audit_report({"candles": [row]}, 5)
+
+    def test_rejects_non_string_identity_fields(self):
+        for field in ("exchange", "symbol", "isin"):
+            with self.subTest(field=field):
+                row = candle("09:15:00")
+                row[field] = 123
+                with self.assertRaisesRegex(audit.DataAuditError, "string"):
+                    audit.audit_report({"candles": [row]}, 5)
+
+    def test_rejects_invalid_dataset_provider(self):
+        for provider in (123, "", "   "):
+            with self.subTest(provider=provider):
+                with self.assertRaisesRegex(audit.DataAuditError, "provider"):
+                    audit.audit_report({"provider": provider, "candles": []}, 5)
+
     def test_reports_missing_interval_without_filling_it(self):
         dataset = {"provider": "Upstox", "candles": [
             candle("09:15:00"), candle("09:25:00")
