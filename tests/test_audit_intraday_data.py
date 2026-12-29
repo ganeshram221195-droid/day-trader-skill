@@ -111,6 +111,12 @@ class IntradayAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.DataAuditError, "OHLC values"):
             audit.audit_report({"candles": [row]}, 5)
 
+    def test_rejects_oversized_integer_ohlc_without_overflowing(self):
+        row = candle("09:15:00")
+        row["open"] = 10 ** 10000
+        with self.assertRaisesRegex(audit.DataAuditError, "OHLC values"):
+            audit.audit_report({"candles": [row]}, 5)
+
     def test_rejects_non_finite_ohlc_value(self):
         row = candle("09:15:00")
         row["close"] = float("nan")
