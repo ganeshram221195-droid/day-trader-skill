@@ -126,6 +126,26 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         self.assertIsNone(output)
         self.assertEqual(report["issues"][0]["reason"], "INVALID_OHLC_RELATIONSHIP")
 
+    def test_rejects_off_grid_session_timestamp(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["timestamp"] = "2025-07-01T09:17:00+05:30"
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_SESSION_GRID")
+
+    def test_rejects_timestamp_at_session_close(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["timestamp"] = "2025-07-01T15:30:00+05:30"
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["issues"][0]["reason"], "INVALID_SESSION_GRID")
+
+    def test_rejects_interval_not_dividing_regular_session(self):
+        data = copy.deepcopy(self.dataset)
+        data["interval_minutes"] = 7
+        with self.assertRaisesRegex(module.PriceIdentityError, "divisor"):
+            module.validate_price_dataset(self.universe, data)
+
 
 if __name__ == "__main__":
     unittest.main()
