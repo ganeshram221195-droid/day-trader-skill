@@ -155,7 +155,15 @@ def validate_price_dataset(universe_document, dataset):
         if raw_key is not None and not isinstance(raw_key, str):
             issues.append({"row": row_number, "reason": "INVALID_INSTRUMENT_KEY_TYPE"})
             continue
-        key = raw_key.strip() or None if raw_key is not None else None
+        key = raw_key.strip() if raw_key is not None else None
+        if raw_key is not None and (
+                not key or any(character.isspace() for character in key)
+                or "|" not in key or key.rsplit("|", 1)[-1] != isin):
+            issues.append({
+                "row": row_number, "reason": "MALFORMED_OR_ISIN_MISMATCHED_INSTRUMENT_KEY",
+                "exchange": exchange, "symbol": symbol,
+            })
+            continue
         if key and member["instrument_key_verified"] and key != member["instrument_key"]:
             issues.append({
                 "row": row_number, "reason": "INSTRUMENT_KEY_MISMATCH",
