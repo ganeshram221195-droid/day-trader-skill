@@ -88,6 +88,25 @@ class CorporateActionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ca.CorporateActionError, "source_url"):
                     ca.validate_actions({"schema_version": 1, "events": [event]})
 
+    def test_rejects_malformed_corporate_action_source_urls(self):
+        invalid_urls = (
+            "http://example.com/notice",
+            "https:///missing-host",
+            "https://",
+            "https://exa mple.com/notice",
+            "https://example.com/white space",
+            "https://example.com\\nnotice",
+            "https://user:password@example.com/notice",
+            "https://example.com:invalid/notice",
+            "https://example.com/notice\\\\evil",
+        )
+        for source_url in invalid_urls:
+            with self.subTest(source_url=source_url):
+                with self.assertRaisesRegex(ca.CorporateActionError, "source_url"):
+                    ca.validate_actions({
+                        "schema_version": 1, "events": [action(source_url=source_url)]
+                    })
+
     def test_rejects_non_string_candle_identity_fields(self):
         for field in ("exchange", "symbol", "isin"):
             with self.subTest(field=field):
