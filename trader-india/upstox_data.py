@@ -89,16 +89,28 @@ def _parse_candles(data, exchange, instrument_key):
     for row in candles:
         if not isinstance(row, list) or len(row) < 6:
             raise UpstoxDataError("Upstox returned a malformed candle")
+        if not isinstance(row[0], str):
+            raise UpstoxDataError("Upstox candle timestamp must be a string")
+        raw_prices = row[1:5]
+        raw_volume = row[5]
+        if any(isinstance(value, bool) or not isinstance(value, (int, float))
+               for value in raw_prices):
+            raise UpstoxDataError("Upstox OHLC values must be JSON numbers")
+        if isinstance(raw_volume, bool) or not isinstance(raw_volume, (int, float)):
+            raise UpstoxDataError("Upstox volume must be a JSON number")
         try:
-            stamp = datetime.datetime.fromisoformat(str(row[0]))
-            if stamp.tzinfo is None:
+            stamp = datetime.datetime.fromisoformat(row[0])
+            if stamp.tzinfo is None or stamp.utcoffset() is None:
                 raise ValueError("timestamp has no timezone")
-            values = [float(row[i]) for i in range(1, 5)]
-            volume = int(row[5])
+            values = [float(value) for value in raw_prices]
+            volume_number = float(raw_volume)
         except (TypeError, ValueError, OverflowError):
             raise UpstoxDataError("Upstox returned invalid candle values")
-        if volume < 0 or any(value <= 0 for value in values):
-            raise UpstoxDataError("Upstox returned non-positive OHLC or negative volume")
+        if (any(not math.isfinite(value) or value <= 0 for value in values)
+                or not math.isfinite(volume_number) or volume_number < 0
+                or not volume_number.is_integer()):
+            raise UpstoxDataError("Upstox returned non-finite/non-positive OHLC or invalid volume")
+        volume = int(volume_number)
         open_price, high, low, close = values
         if high < max(open_price, close, low) or low > min(open_price, close, high):
             raise UpstoxDataError("Upstox returned inconsistent OHLC values")
