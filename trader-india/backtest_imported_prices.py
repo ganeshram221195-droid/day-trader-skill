@@ -40,9 +40,11 @@ def _read_json(path, label):
 
 
 def _positive(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ImportedBacktestError("%s must be a JSON number" % label)
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         raise ImportedBacktestError("%s must be numeric" % label)
     if not math.isfinite(number) or number <= 0:
         raise ImportedBacktestError("%s must be positive and finite" % label)
@@ -80,11 +82,16 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         raise ImportedBacktestError("Price identity revalidation failed; refusing to backtest")
 
     try:
-        start = datetime.date.fromisoformat(str(from_date))
-        end = datetime.date.fromisoformat(str(to_date))
-        split = datetime.date.fromisoformat(str(split_date))
-    except ValueError:
-        raise ImportedBacktestError("from_date, to_date and split_date must use YYYY-MM-DD")
+        if not all(isinstance(value, str) for value in (from_date, to_date, split_date)):
+            raise ValueError("dates must be strings")
+        start = datetime.date.fromisoformat(from_date)
+        end = datetime.date.fromisoformat(to_date)
+        split = datetime.date.fromisoformat(split_date)
+        if any(parsed.isoformat() != raw for parsed, raw in
+               ((start, from_date), (end, to_date), (split, split_date))):
+            raise ValueError("dates must be canonical")
+    except (TypeError, ValueError):
+        raise ImportedBacktestError("from_date, to_date and split_date must use canonical YYYY-MM-DD strings")
     if end <= start or not (start <= split < end):
         raise ImportedBacktestError("Date range must be valid and split_date must leave an out-of-sample period")
     try:
