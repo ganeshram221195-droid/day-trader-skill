@@ -138,8 +138,16 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
                         "Corporate-action factor produces invalid adjusted volume"
                     )
                 adjusted_volume = int(round(adjusted_volume_value))
-            for field, value in adjusted_prices.items():
-                item[field] = round(value, 10)
+            rounded_prices = {
+                field: round(value, 10)
+                for field, value in adjusted_prices.items()
+            }
+            if any(not math.isfinite(value) or value <= 0 for value in rounded_prices.values()):
+                raise CorporateActionError(
+                    "Corporate-action rounding produces non-finite or non-positive adjusted OHLC values"
+                )
+            for field, value in rounded_prices.items():
+                item[field] = value
             if adjusted_volume is not None:
                 item["volume"] = adjusted_volume
             applied.append(event["event_id"])
