@@ -18,6 +18,19 @@ class PaperLedgerError(ValueError):
     pass
 
 
+def _number(value, label):
+    """Parse a numeric ledger value without treating JSON booleans as 0/1."""
+    if isinstance(value, bool):
+        raise PaperLedgerError("%s must be numeric, not boolean" % label)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise PaperLedgerError("%s must be numeric" % label)
+    if not math.isfinite(number):
+        raise PaperLedgerError("%s must be finite" % label)
+    return number
+
+
 def load_ledger(path):
     try:
         data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
@@ -79,7 +92,7 @@ def daily_snapshot(ledger, day=None):
     realized_values = []
     for trade in closed:
         try:
-            value = float(trade["realized_pnl_inr"])
+            value = _number(trade["realized_pnl_inr"], "Closed trade realized P&L")
         except (TypeError, ValueError, KeyError):
             raise PaperLedgerError("Closed trade has invalid realized P&L")
         if not math.isfinite(value):
@@ -88,7 +101,7 @@ def daily_snapshot(ledger, day=None):
     risk_values = []
     for trade in open_trades:
         try:
-            value = float(trade["planned_risk_inr"])
+            value = _number(trade["planned_risk_inr"], "Open trade planned risk")
         except (TypeError, ValueError, KeyError):
             raise PaperLedgerError("Open trade has invalid planned risk")
         if not math.isfinite(value) or value < 0:
@@ -114,8 +127,8 @@ def check_daily_limits(ledger, risk_limits, day=None):
         reasons.append("Daily risk limits are not fully configured")
     else:
         try:
-            parsed_trades = float(max_trades)
-            parsed_daily_loss = float(max_daily_loss)
+            parsed_trades = _number(max_trades, "Maximum trades per day")
+            parsed_daily_loss = _number(max_daily_loss, "Maximum daily loss")
         except (TypeError, ValueError):
             raise PaperLedgerError("Daily trade and loss limits must be numeric")
         if (not math.isfinite(parsed_trades) or parsed_trades <= 0
@@ -136,8 +149,8 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
     if plan.get("execution") != "MANUAL_ONLY":
         raise PaperLedgerError("Only MANUAL_ONLY plans can enter the paper ledger")
     try:
-        entry = float(entry_fill)
-        raw_quantity = float(plan["quantity"])
+        entry = _number(entry_fill, "Entry fill")
+        raw_quantity = _number(plan["quantity"], "Plan quantity")
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Entry fill and plan quantity must be valid")
     if not math.isfinite(entry) or not math.isfinite(raw_quantity):
@@ -146,11 +159,11 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
         raise PaperLedgerError("Entry fill must be positive and quantity must be a positive whole number")
     qty = int(raw_quantity)
     try:
-        planned_risk = float(plan["max_planned_loss_inr"])
-        max_trade_risk = float(risk_limits["max_loss_per_trade_inr"])
-        stop_loss = float(plan["stop_loss"])
-        target = float(plan["target"])
-        estimated_costs = float(plan.get("estimated_round_trip_cost_inr", 0.0))
+        planned_risk = _number(plan["max_planned_loss_inr"], "Planned risk")
+        max_trade_risk = _number(risk_limits["max_loss_per_trade_inr"], "Maximum trade risk")
+        stop_loss = _number(plan["stop_loss"], "Stop-loss")
+        target = _number(plan["target"], "Target")
+        estimated_costs = _number(plan.get("estimated_round_trip_cost_inr", 0.0), "Estimated costs")
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Per-trade risk, stop-loss, target and plan risk must be configured")
     if not all(map(math.isfinite, (planned_risk, max_trade_risk, stop_loss, target, estimated_costs))):
@@ -175,7 +188,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
     position_cap = risk_limits.get("max_position_value_inr")
     if position_cap is not None:
         try:
-            position_cap = float(position_cap)
+            position_cap = _number(position_cap, "Maximum position value")
         except (TypeError, ValueError):
             raise PaperLedgerError("Maximum position value must be numeric")
         if not math.isfinite(position_cap) or position_cap <= 0:
@@ -186,7 +199,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
     portfolio_cap = risk_limits.get("max_portfolio_exposure_inr")
     if portfolio_cap is not None:
         try:
-            portfolio_cap = float(portfolio_cap)
+            portfolio_cap = _number(portfolio_cap, "Maximum portfolio exposure")
         except (TypeError, ValueError):
             raise PaperLedgerError("Maximum portfolio exposure must be numeric")
         if not math.isfinite(portfolio_cap) or portfolio_cap <= 0:
@@ -199,8 +212,8 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             if status == "CLOSED":
                 continue
             try:
-                existing_entry = float(existing["actual_entry"])
-                existing_quantity = float(existing["quantity"])
+                existing_entry = _number(existing["actual_entry"], "Open trade entry")
+                existing_quantity = _number(existing["quantity"], "Open trade quantity")
             except (TypeError, ValueError, KeyError):
                 raise PaperLedgerError("Open trade has invalid exposure details")
             if (not math.isfinite(existing_entry) or not math.isfinite(existing_quantity)
@@ -240,14 +253,14 @@ def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=None):
     if trade.get("status") != "OPEN":
         raise PaperLedgerError("Trade is not open")
     try:
-        exit_price = float(exit_fill)
-        actual_entry = float(trade["actual_entry"])
-        raw_quantity = float(trade["quantity"])
+        exit_price = _number(exit_fill, "Exit fill")
+        actual_entry = _number(trade["actual_entry"], "Stored entry fill")
+        raw_quantity = _number(trade["quantity"], "Stored trade quantity")
         if estimated_costs_inr is None:
-            costs = float(trade.get("planned_round_trip_cost_estimate_inr", 0.0))
+            costs = _number(trade.get("planned_round_trip_cost_estimate_inr", 0.0), "Stored cost estimate")
             cost_source = "OPENING_PLAN_ESTIMATE"
         else:
-            costs = float(estimated_costs_inr)
+            costs = _number(estimated_costs_inr, "Exit costs")
             cost_source = "MANUALLY_SUPPLIED_EXIT_COST"
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Exit fill, costs and stored entry details must be numeric")
