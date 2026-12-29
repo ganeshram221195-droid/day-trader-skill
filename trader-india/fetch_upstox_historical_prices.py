@@ -175,7 +175,7 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
         "interval_minutes": interval,
         "timezone_policy": "SOURCE_TIMESTAMP_OFFSET_PRESERVED",
         "price_adjustment_status": "UNKNOWN",
-        "rights_status": "LICENSED_FOR_RESEARCH",
+        "rights_status": "PRIVATE_USE_ONLY",
         "source": {
             "source_url": API_DOC,
             "usage_policy_url": USAGE_POLICY,
