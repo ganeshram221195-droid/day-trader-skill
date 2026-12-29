@@ -126,5 +126,39 @@ class HistoricalPriceImportTests(unittest.TestCase):
             self.run_import(self.write_csv([]))
 
 
+
+    def test_rejects_non_string_status_and_source_url_values(self):
+        path = self.write_csv([ROW])
+        for adjustment, rights, source in (
+            ([], "UNKNOWN", None),
+            ("UNKNOWN", [], None),
+            ("UNKNOWN", "UNKNOWN", 123),
+        ):
+            with self.subTest(adjustment=adjustment, rights=rights, source=source):
+                with self.assertRaises(module.PriceImportError):
+                    module.import_csv(path, "Vendor", 5, adjustment, rights, source)
+
+    def test_rejects_instrument_key_with_mismatched_isin_suffix(self):
+        row = list(ROW)
+        row[4] = "NSE_EQ|INE999Z01011"
+        with self.assertRaisesRegex(module.PriceImportError, "instrument_key"):
+            self.run_import(self.write_csv([row]))
+
+    def test_rejects_duplicate_header_and_row_field_count_mismatch(self):
+        duplicate_header = list(HEADER)
+        duplicate_header[5] = "Timestamp"
+        with self.assertRaisesRegex(module.PriceImportError, "multiple columns|duplicate header"):
+            self.run_import(self.write_csv([ROW], duplicate_header))
+        path = self.write_csv([ROW])
+        with pathlib.Path(path).open("a", encoding="utf-8") as handle:
+            handle.write("2026-01-05T09:20:00+05:30,NSE,AAA,INE000A01011,NSE_EQ|INE000A01011,100,102\\n")
+        with self.assertRaisesRegex(module.PriceImportError, "different number of fields"):
+            self.run_import(path)
+
+    def test_rejects_non_string_timestamp(self):
+        with self.assertRaisesRegex(module.PriceImportError, "timestamp must be a string"):
+            module._timestamp(123, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
