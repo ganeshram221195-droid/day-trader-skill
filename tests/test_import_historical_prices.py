@@ -176,7 +176,7 @@ class HistoricalPriceImportTests(unittest.TestCase):
 
     def test_rejects_ohlc_decimal_overflow_without_traceback(self):
         row = list(ROW)
-        row[5] = "1e999999999"
+        row[5:9] = ["1e999999999"] * 4
         with self.assertRaisesRegex(module.PriceImportError, "finite numeric range"):
             self.run_import(self.write_csv([row]))
 
