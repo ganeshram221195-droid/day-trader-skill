@@ -73,6 +73,23 @@ class ImportedPriceBacktestTests(unittest.TestCase):
                 with self.assertRaisesRegex(module.ImportedBacktestError, "canonical YYYY-MM-DD"):
                     self.run_it(from_date=dates[0], to_date=dates[1], split_date=dates[2])
 
+    def test_rejects_boolean_or_string_cost_assumptions(self):
+        for field, value in (("estimated_round_trip_cost_inr", True),
+                             ("slippage_per_share_inr", "0.05")):
+            with self.subTest(field=field, value=value):
+                config = copy.deepcopy(self.config)
+                config["trade_plan_cost_estimates"][field] = value
+                with self.assertRaisesRegex(module.ImportedBacktestError, "Cost assumptions must be JSON numbers"):
+                    self.run_it(config=config)
+
+    def test_rejects_non_integer_or_boolean_daily_trade_limit(self):
+        for value in (True, 2.5, "2", 0):
+            with self.subTest(value=value):
+                config = copy.deepcopy(self.config)
+                config["risk_limits"]["max_trades_per_day"] = value
+                with self.assertRaisesRegex(module.ImportedBacktestError, "max_trades_per_day must be a positive JSON integer"):
+                    self.run_it(config=config)
+
     def test_refuses_dataset_without_identity_gate(self):
         data = copy.deepcopy(self.dataset)
         data.pop("identity_validation")
