@@ -92,7 +92,7 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
     def test_rejects_empty_prefix_and_multiple_separator_in_unverified_instrument_key(self):
         for key in ("|INE000A01011", "NSE_EQ|EXTRA|INE000A01011"):
             with self.subTest(key=key):
-                data = self.dataset()
+                data = copy.deepcopy(self.dataset)
                 data["candles"][0]["instrument_key"] = key
                 report, _ = module.validate_price_dataset(self.universe, data)
                 self.assertFalse(report["identity_validation_passed"])
