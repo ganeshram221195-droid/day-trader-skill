@@ -27,11 +27,16 @@ def validate_actions(document):
     for event in events:
         if not isinstance(event, dict):
             raise CorporateActionError("Every corporate action must be an object")
-        event_id = str(event.get("event_id") or "").strip()
-        exchange = str(event.get("exchange") or "").upper()
-        symbol = str(event.get("symbol") or "").upper()
-        isin = str(event.get("isin") or "").upper()
-        action_type = str(event.get("action_type") or "").upper()
+        identity_fields = ("event_id", "exchange", "symbol", "isin", "action_type")
+        if any(not isinstance(event.get(field), str) for field in identity_fields):
+            raise CorporateActionError(
+                "Every event identity field (event_id, exchange, symbol, ISIN and action_type) must be a string"
+            )
+        event_id = event["event_id"].strip()
+        exchange = event["exchange"].strip().upper()
+        symbol = event["symbol"].strip().upper()
+        isin = event["isin"].strip().upper()
+        action_type = event["action_type"].strip().upper()
         try:
             ex_date_text = str(event.get("ex_date"))
             ex_date = datetime.date.fromisoformat(ex_date_text)
@@ -54,7 +59,9 @@ def validate_actions(document):
             raise CorporateActionError("price_factor must be positive, finite and different from 1")
         if action_type == "BONUS" and factor >= 1:
             raise CorporateActionError("BONUS price_factor must be below 1")
-        if event.get("verified") is not True or not str(event.get("source") or "").strip():
+        if (event.get("verified") is not True
+                or not isinstance(event.get("source"), str)
+                or not event["source"].strip()):
             raise CorporateActionError("Every event must be verified and identify its source")
         if event_id in seen:
             raise CorporateActionError("Duplicate corporate-action event_id: %s" % event_id)
