@@ -88,6 +88,22 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.PriceCoverageError, "timezone"):
             audit.audit_price_coverage(universe(), {"candles": [row]})
 
+    def test_rejects_non_string_timestamp_and_oversized_ohlc(self):
+        row = candle()
+        row["timestamp"] = 20260105091500
+        with self.assertRaisesRegex(audit.PriceCoverageError, "ISO timestamp"):
+            audit.audit_price_coverage(universe(), {"candles": [row]})
+        row = candle()
+        row["open"] = 10 ** 10000
+        with self.assertRaisesRegex(audit.PriceCoverageError, "invalid OHLC"):
+            audit.audit_price_coverage(universe(), {"candles": [row]})
+
+    def test_rejects_non_string_coverage_date(self):
+        doc = universe()
+        doc["coverage_from"] = 20260101
+        with self.assertRaisesRegex(audit.PriceCoverageError, "coverage_from"):
+            audit.audit_price_coverage(doc, {"candles": []})
+
     def test_rejects_duplicate_candle(self):
         row = candle()
         with self.assertRaisesRegex(audit.PriceCoverageError, "Duplicate"):
