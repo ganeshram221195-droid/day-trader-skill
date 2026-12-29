@@ -107,7 +107,10 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             raise CorporateActionError("Every candle must be an object")
         item = copy.deepcopy(raw)
         try:
-            stamp = datetime.datetime.fromisoformat(str(item["timestamp"]))
+            timestamp_value = item["timestamp"]
+            if not isinstance(timestamp_value, str):
+                raise ValueError("timestamp must be a string")
+            stamp = datetime.datetime.fromisoformat(timestamp_value)
             if stamp.tzinfo is None or stamp.utcoffset() is None:
                 raise ValueError("timezone missing")
             day = stamp.astimezone(IST).date()
@@ -168,8 +171,13 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
                 )
             adjusted_volume = None
             if "volume" in item:
-                adjusted_volume_value = item["volume"] / factor
-                if not math.isfinite(adjusted_volume_value) or adjusted_volume_value < 0:
+                try:
+                    adjusted_volume_value = item["volume"] / factor
+                except (OverflowError, ZeroDivisionError):
+                    raise CorporateActionError(
+                        "Corporate-action factor produces invalid adjusted volume"
+                    )
+                if not _is_finite_number(adjusted_volume_value) or adjusted_volume_value < 0:
                     raise CorporateActionError(
                         "Corporate-action factor produces invalid adjusted volume"
                     )
