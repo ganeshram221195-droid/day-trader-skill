@@ -110,6 +110,31 @@ class UpstoxDataTests(unittest.TestCase):
         with self.assertRaisesRegex(upstox.UpstoxDataError, "YYYY-MM-DD"):
             upstox.fetch_market_timings("08-11-2026", token="x")
 
+    def test_non_finite_ohlc_is_rejected(self):
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=bad):
+                with self.assertRaisesRegex(upstox.UpstoxDataError, "non-finite"):
+                    upstox._parse_candles(
+                        {"candles": [["2026-12-24T09:15:00+05:30", bad, 102, 99, 101, 10]]},
+                        "NSE", "NSE_EQ|INE002A01018"
+                    )
+
+    def test_fractional_or_non_finite_volume_is_rejected(self):
+        for bad in (1.5, float("nan"), float("inf"), -1):
+            with self.subTest(volume=bad):
+                with self.assertRaisesRegex(upstox.UpstoxDataError, "volume"):
+                    upstox._parse_candles(
+                        {"candles": [["2026-12-24T09:15:00+05:30", 100, 102, 99, 101, bad]]},
+                        "NSE", "NSE_EQ|INE002A01018"
+                    )
+
+    def test_string_ohlc_is_rejected_instead_of_coerced(self):
+        with self.assertRaisesRegex(upstox.UpstoxDataError, "JSON numbers"):
+            upstox._parse_candles(
+                {"candles": [["2026-12-24T09:15:00+05:30", "100", 102, 99, 101, 10]]},
+                "NSE", "NSE_EQ|INE002A01018"
+            )
+
     def test_malformed_candle_rejected(self):
         with self.assertRaises(upstox.UpstoxDataError):
             upstox._parse_candles(
