@@ -122,10 +122,26 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             if event["event_id"] in item.get("corporate_action_adjustments", []):
                 raise CorporateActionError("Corporate action already applied: %s" % event["event_id"])
             factor = event["price_factor"]
-            for field in ("open", "high", "low", "close"):
-                item[field] = round(item[field] * factor, 10)
+            adjusted_prices = {
+                field: item[field] * factor
+                for field in ("open", "high", "low", "close")
+            }
+            if any(not math.isfinite(value) or value <= 0 for value in adjusted_prices.values()):
+                raise CorporateActionError(
+                    "Corporate-action factor produces non-finite or non-positive adjusted OHLC values"
+                )
+            adjusted_volume = None
             if "volume" in item:
-                item["volume"] = int(round(item["volume"] / factor))
+                adjusted_volume_value = item["volume"] / factor
+                if not math.isfinite(adjusted_volume_value) or adjusted_volume_value < 0:
+                    raise CorporateActionError(
+                        "Corporate-action factor produces invalid adjusted volume"
+                    )
+                adjusted_volume = int(round(adjusted_volume_value))
+            for field, value in adjusted_prices.items():
+                item[field] = round(value, 10)
+            if adjusted_volume is not None:
+                item["volume"] = adjusted_volume
             applied.append(event["event_id"])
         if applied:
             item["corporate_action_adjustments"] = list(item.get("corporate_action_adjustments", [])) + applied
