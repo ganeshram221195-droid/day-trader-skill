@@ -203,6 +203,10 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
                    if datetime.datetime.fromisoformat(bar["timestamp"]).astimezone(backtest.IST).date() <= split]
     holdout = [bar for bar in bars
                if datetime.datetime.fromisoformat(bar["timestamp"]).astimezone(backtest.IST).date() > split]
+    if not development:
+        raise ImportedBacktestError("No validated candles exist in the development period")
+    if not holdout:
+        raise ImportedBacktestError("No validated candles exist in the out-of-sample period")
     dev_report = replay(development)
     holdout_report = replay(holdout)
     sensitivity = {}
