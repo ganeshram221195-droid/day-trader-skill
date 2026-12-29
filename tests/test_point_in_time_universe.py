@@ -182,7 +182,13 @@ class PointInTimeUniverseTests(unittest.TestCase):
     def test_rejects_bad_exchange_instrument_key(self):
         doc = self.document()
         doc["memberships"][0]["instrument_key"] = "BSE_EQ|INE001A01018"
-        with self.assertRaisesRegex(universe.UniverseError, "wrong exchange prefix"):
+        with self.assertRaisesRegex(universe.UniverseError, "match the exchange and membership ISIN"):
+            universe.validate_universe(doc)
+
+    def test_rejects_instrument_key_with_correct_exchange_but_wrong_isin(self):
+        doc = self.document()
+        doc["memberships"][0]["instrument_key"] = "NSE_EQ|INE999A01018"
+        with self.assertRaisesRegex(universe.UniverseError, "match the exchange and membership ISIN"):
             universe.validate_universe(doc)
 
 
