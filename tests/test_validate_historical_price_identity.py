@@ -113,6 +113,12 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         self.assertIsNone(output)
         self.assertEqual(report["issues"][0]["reason"], "SYMBOL_NOT_IN_ARCHIVE")
 
+    def test_rejects_boolean_schema_version(self):
+        data = copy.deepcopy(self.dataset)
+        data["schema_version"] = True
+        with self.assertRaisesRegex(module.PriceIdentityError, "schema_version 1"):
+            module.validate_price_dataset(self.universe, data)
+
     def test_rejects_empty_or_wrong_schema_dataset(self):
         data = copy.deepcopy(self.dataset)
         data["candles"] = []
