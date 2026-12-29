@@ -166,18 +166,25 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
     }
     fixed_cost = required_costs["estimated_round_trip_cost_inr"]
     slippage = required_costs["slippage_per_share_inr"]
+    if any(isinstance(value, bool) or not isinstance(value, (int, float))
+           for value in (fixed_cost, slippage)):
+        raise ImportedBacktestError("Cost assumptions must be JSON numbers")
     try:
         fixed_cost, slippage = float(fixed_cost), float(slippage)
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         raise ImportedBacktestError("Cost assumptions must be numeric")
     if not math.isfinite(fixed_cost) or fixed_cost < 0 or not math.isfinite(slippage) or slippage < 0:
         raise ImportedBacktestError("Cost assumptions must be finite and non-negative")
+
+    max_trades = risk.get("max_trades_per_day", 2)
+    if isinstance(max_trades, bool) or not isinstance(max_trades, int) or max_trades <= 0:
+        raise ImportedBacktestError("max_trades_per_day must be a positive JSON integer")
 
     base = {
         "capital_inr": capital,
         "max_loss_per_trade_inr": max_risk,
         "max_daily_loss_inr": daily_loss,
-        "max_trades_per_day": risk.get("max_trades_per_day", 2),
+        "max_trades_per_day": max_trades,
         "max_position_value_inr": risk.get("max_position_value_inr", 25000),
         "max_portfolio_exposure_inr": risk.get("max_portfolio_exposure_inr"),
         "estimated_round_trip_cost_inr": fixed_cost,
