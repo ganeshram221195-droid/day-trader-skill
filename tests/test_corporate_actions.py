@@ -75,11 +75,15 @@ class CorporateActionTests(unittest.TestCase):
                     )
 
     def test_rejects_unsupported_or_empty_candle_identity(self):
-        for field, value in (("exchange", "OTHER"), ("symbol", " "), ("isin", "")):
+        for field, value, message in (
+            ("exchange", "OTHER", "supported NSE/BSE"),
+            ("symbol", " ", "supported NSE/BSE"),
+            ("isin", "", "needs an ISIN"),
+        ):
             with self.subTest(field=field, value=value):
                 bar = candle("2026-05-29")
                 bar[field] = value
-                with self.assertRaisesRegex(ca.CorporateActionError, "supported NSE/BSE"):
+                with self.assertRaisesRegex(ca.CorporateActionError, message):
                     ca.apply_split_bonus_adjustments(
                         [bar], {"schema_version": 1, "events": [action()]},
                         "UNADJUSTED_VERIFIED"
