@@ -143,5 +143,57 @@ class UpstoxDataTests(unittest.TestCase):
             )
 
 
+    def test_interval_rejects_boolean_float_and_string_coercion(self):
+        for bad in (True, 5.0, "5"):
+            with self.subTest(interval=bad):
+                with self.assertRaises(upstox.UpstoxDataError):
+                    upstox.fetch_intraday_candles(
+                        "NSE_EQ|INE002A01018", "NSE", interval=bad, token="x"
+                    )
+
+    def test_dates_reject_non_strings_and_noncanonical_values(self):
+        for bad in (True, 20261224, "2026-1-2", " 2026-12-24"):
+            with self.subTest(date=bad):
+                with self.assertRaises(upstox.UpstoxDataError):
+                    upstox.fetch_market_timings(bad, token="x")
+        with self.assertRaises(upstox.UpstoxDataError):
+            upstox.fetch_historical_candles(
+                "NSE_EQ|INE002A01018", "NSE", "2026-12-24", True, token="x"
+            )
+
+    def test_instrument_identity_and_token_types_are_not_coerced(self):
+        for key, exchange in ((123, "NSE"), ("NSE_EQ|INE002A01018", None),
+                              ("NSE_EQ|INE002A01018", 1)):
+            with self.subTest(key=key, exchange=exchange):
+                with self.assertRaises(upstox.UpstoxDataError):
+                    upstox._instrument_key(key, exchange)
+        with self.assertRaises(upstox.UpstoxDataError):
+            upstox._token(123)
+        with mock.patch.dict("os.environ", {"UPSTOX_ANALYTICS_TOKEN": "env-token"}):
+            with self.assertRaises(upstox.UpstoxDataError):
+                upstox._token("")
+
+    def test_candles_sort_by_absolute_time_across_offsets(self):
+        rows = upstox._parse_candles({"candles": [
+            ["2026-12-24T09:20:00+05:30", 101, 103, 100, 102, 9],
+            ["2026-12-24T03:50:00+00:00", 100, 102, 99, 101, 8],
+            ["2026-12-24T09:15:00+05:30", 99, 101, 98, 100, 7],
+        ]}, "NSE", "NSE_EQ|INE002A01018")
+        self.assertEqual([x["volume"] for x in rows], [8, 7, 9])
+
+    def test_request_rejects_malformed_json_shapes_and_timeout(self):
+        for payload in ([], None, {"status": "success", "data": None},
+                        {"status": "success", "data": "bad"}):
+            with self.subTest(payload=payload):
+                with mock.patch.object(upstox.urllib.request, "urlopen",
+                                       return_value=FakeResponse(payload)):
+                    with self.assertRaises(upstox.UpstoxDataError):
+                        upstox._request_json("/test", token="x")
+        for bad in (True, 0, -1, float("nan"), float("inf"), "20"):
+            with self.subTest(timeout=bad):
+                with self.assertRaises(upstox.UpstoxDataError):
+                    upstox._request_json("/test", token="x", timeout=bad)
+
+
 if __name__ == "__main__":
     unittest.main()
