@@ -204,6 +204,28 @@ class PointInTimeUniverseTests(unittest.TestCase):
         }]
         return doc
 
+    def test_rejects_malformed_coverage_source_url(self):
+        for source in ("https://", "https:///missing-host",
+                       "https:// bad.example/path", "https://bad.example/has space"):
+            doc = self.document()
+            doc["coverage_source"] = source
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(universe.UniverseError, "valid HTTPS"):
+                    universe.validate_universe(doc)
+
+    def test_source_manifest_rejects_malformed_snapshot_and_event_urls(self):
+        for field, value in (
+            ("snapshot", "https://"),
+            ("event", "https:///missing-host"),
+        ):
+            doc = self.source_backed_document()
+            if field == "snapshot":
+                doc["source_manifest"]["snapshots"][0]["source_urls"] = [value]
+            else:
+                doc["change_events"][0]["source"] = value
+            with self.subTest(field=field):
+                self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
+
     def test_source_manifest_requires_monthly_snapshot_continuity(self):
         doc = self.source_backed_document()
         self.assertTrue(universe.validate_universe(doc)["source_evidence_complete"])
