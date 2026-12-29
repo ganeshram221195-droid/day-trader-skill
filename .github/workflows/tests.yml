@@ -5,6 +5,7 @@ on:
     branches: [main, india-development]
   pull_request:
     branches: [main, india-development]
+  workflow_dispatch:
 
 jobs:
   tests:
