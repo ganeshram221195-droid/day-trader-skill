@@ -153,5 +153,53 @@ class CollectorTests(unittest.TestCase):
         self.assertIs(report["live_trading_enabled"], False)
 
 
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_sorts_by_absolute_time_across_offsets(self, fetch):
+        fetch.return_value = [
+            {"timestamp": "2026-01-05T09:20:00+05:30", "open": 10, "high": 12,
+             "low": 9, "close": 11, "volume": 5},
+            {"timestamp": "2026-01-05T03:48:00+00:00", "open": 10, "high": 12,
+             "low": 9, "close": 11, "volume": 6},
+            {"timestamp": "2026-01-05T09:15:00+05:30", "open": 10, "high": 12,
+             "low": 9, "close": 11, "volume": 7},
+        ]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(
+            rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+            pause_seconds=0
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual([item["volume"] for item in candles], [7, 6, 5])
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_rejects_candles_outside_requested_local_date_chunk(self, fetch):
+        fetch.return_value = [{
+            "timestamp": "2026-02-01T09:15:00+05:30", "open": 10,
+            "high": 12, "low": 9, "close": 11, "volume": 5,
+        }]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(
+            rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+            pause_seconds=0
+        )
+        self.assertEqual(candles, [])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("outside requested date chunk", errors[0]["error"])
+
+    def test_collect_rejects_duplicate_and_noncanonical_instrument_rows(self):
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        with self.assertRaisesRegex(collector.upstox.UpstoxDataError, "Duplicate collector"):
+            collector.collect(
+                rows + [dict(rows[0])], datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 2), pause_seconds=0
+            )
+        bad = [dict(rows[0], instrument_key="BSE_EQ|INE000A01000")]
+        with self.assertRaises(collector.upstox.UpstoxDataError):
+            collector.collect(
+                bad, datetime.date(2026, 1, 1), datetime.date(2026, 1, 2),
+                pause_seconds=0
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
