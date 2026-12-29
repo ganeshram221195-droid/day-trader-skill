@@ -25,7 +25,7 @@ def validate_calendar(document):
             or document.get("schema_version") != 1):
         raise MarketCalendarError("Unsupported market calendar schema")
     year = document.get("year")
-    if not isinstance(year, int) or year < 2000 or year > 2200:
+    if isinstance(year, bool) or not isinstance(year, int) or year < 2000 or year > 2200:
         raise MarketCalendarError("Calendar year must be a valid four-digit year")
     exchanges = document.get("exchanges")
     if not isinstance(exchanges, dict):
