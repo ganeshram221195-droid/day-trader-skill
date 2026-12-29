@@ -16,7 +16,9 @@ def action(**updates):
         "event_id": "NSE:AAA:BONUS:2026-06-01",
         "exchange": "NSE", "symbol": "AAA", "isin": "INE000A01011", "action_type": "BONUS",
         "ex_date": "2026-06-01", "price_factor": 0.5,
-        "verified": True, "source": "Official exchange corporate-action notice",
+        "verified": True, "source_url": "https://www.nseindia.com/corporates/corporateActions",
+        "source_document_file": "official-notice.pdf",
+        "source_document_sha256": "a" * 64,
     }
     value.update(updates)
     return value
@@ -65,9 +67,25 @@ class CorporateActionTests(unittest.TestCase):
 
     def test_unverified_or_unsupported_event_is_rejected(self):
         for event in (action(verified=False), action(action_type="DIVIDEND"),
-                      action(price_factor=1.0), action(source="")):
+                      action(price_factor=1.0), action(source_url=""), action(source_document_file=""),
+                      action(source_document_sha256="not-a-hash")):
             with self.subTest(event=event):
                 with self.assertRaises(ca.CorporateActionError):
+                    ca.validate_actions({"schema_version": 1, "events": [event]})
+
+
+    def test_rejects_missing_or_malformed_source_document_provenance(self):
+        invalid = (
+            action(source_url="http://example.com/notice"),
+            action(source_url="https://example.com/notice\\\\evil"),
+            action(source_document_file="../notice.pdf"),
+            action(source_document_sha256="f" * 63),
+            action(source_document_sha256="g" * 64),
+            action(verified=False),
+        )
+        for event in invalid:
+            with self.subTest(event=event):
+                with self.assertRaisesRegex(ca.CorporateActionError, "source_url"):
                     ca.validate_actions({"schema_version": 1, "events": [event]})
 
     def test_rejects_non_string_candle_identity_fields(self):
