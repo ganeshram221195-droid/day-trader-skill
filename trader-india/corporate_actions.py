@@ -42,7 +42,10 @@ def validate_actions(document):
         raw_factor = event.get("price_factor")
         if isinstance(raw_factor, bool) or not isinstance(raw_factor, (int, float)):
             raise CorporateActionError("price_factor must be a JSON number, not a string or boolean")
-        factor = float(raw_factor)
+        try:
+            factor = float(raw_factor)
+        except (OverflowError, ValueError):
+            raise CorporateActionError("price_factor must be a finite JSON number")
         if not event_id or exchange not in ("NSE", "BSE") or not symbol or not isin:
             raise CorporateActionError("Every event needs event_id, NSE/BSE exchange, symbol and ISIN")
         if action_type not in ("SPLIT", "BONUS"):
