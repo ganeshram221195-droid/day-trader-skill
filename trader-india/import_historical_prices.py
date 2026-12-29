@@ -103,9 +103,17 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
     if source_url is not None:
         if not isinstance(source_url, str) or not source_url or any(ch.isspace() or ord(ch) < 32 for ch in source_url):
             raise PriceImportError("source_url must be a valid HTTPS URL")
+        if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 or ch == "\\" for ch in source_url):
+            raise PriceImportError("source_url must be a valid HTTPS URL")
         try:
             parsed_source = urlsplit(source_url)
-            valid_source = parsed_source.scheme.lower() == "https" and bool(parsed_source.hostname)
+            parsed_source.port  # Reject malformed and out-of-range ports.
+            valid_source = (
+                parsed_source.scheme.lower() == "https"
+                and bool(parsed_source.hostname)
+                and parsed_source.username is None
+                and parsed_source.password is None
+            )
         except ValueError:
             valid_source = False
         if not valid_source:
