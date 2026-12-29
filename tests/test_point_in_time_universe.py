@@ -27,6 +27,12 @@ class PointInTimeUniverseTests(unittest.TestCase):
             }]
         }
 
+    def test_rejects_boolean_schema_version(self):
+        doc = self.document()
+        doc["schema_version"] = True
+        with self.assertRaisesRegex(universe.UniverseError, "schema_version 1"):
+            universe.validate_universe(doc)
+
     def test_validates_and_returns_period_members(self):
         loaded = universe.validate_universe(
             self.document(), start_date=datetime.date(2024, 2, 1),
