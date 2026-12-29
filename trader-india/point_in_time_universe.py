@@ -69,9 +69,11 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
         raise UniverseError("Point-in-time universe must use schema_version 1")
     if document.get("coverage_verified") is not True:
         raise UniverseError("Universe coverage must be explicitly verified")
-    if not str(document.get("universe_name") or "").strip():
-        raise UniverseError("universe_name is required")
-    if str(document.get("exchange") or "").upper() != exchange:
+    universe_name = document.get("universe_name")
+    if not isinstance(universe_name, str) or not universe_name.strip():
+        raise UniverseError("universe_name must be a non-empty string")
+    document_exchange = document.get("exchange")
+    if not isinstance(document_exchange, str) or document_exchange.strip().upper() != exchange:
         raise UniverseError("Universe exchange does not match requested exchange")
     source = document.get("coverage_source")
     if not isinstance(source, str) or not source.startswith("https://"):
@@ -93,10 +95,18 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
         prefix = "memberships[%d]" % index
         if not isinstance(row, dict):
             raise UniverseError("%s must be an object" % prefix)
-        row_exchange = str(row.get("exchange") or "").upper()
-        symbol = str(row.get("symbol") or "").strip().upper()
-        isin = str(row.get("isin") or "").strip().upper()
-        key = str(row.get("instrument_key") or "").strip() or None
+        row_exchange_value = row.get("exchange")
+        symbol_value = row.get("symbol")
+        isin_value = row.get("isin")
+        key_value = row.get("instrument_key")
+        if (not isinstance(row_exchange_value, str) or not isinstance(symbol_value, str)
+                or not isinstance(isin_value, str)
+                or (key_value is not None and not isinstance(key_value, str))):
+            raise UniverseError("%s exchange, symbol, ISIN and instrument_key must be strings (key may be null)" % prefix)
+        row_exchange = row_exchange_value.strip().upper()
+        symbol = symbol_value.strip().upper()
+        isin = isin_value.strip().upper()
+        key = key_value.strip() or None if key_value is not None else None
         if row_exchange != exchange or not symbol or not isin:
             raise UniverseError("%s requires matching exchange, symbol and ISIN" % prefix)
         if row.get("verified") is not True:
@@ -183,8 +193,12 @@ def filter_bars_to_membership(bars, validated):
             raise UniverseError(
                 "Candle has an invalid or timezone-naive timestamp for universe membership filtering"
             )
-        symbol = str(bar.get("symbol") or "").upper()
-        exchange = str(bar.get("exchange") or validated["exchange"]).upper()
+        symbol_value = bar.get("symbol")
+        exchange_value = bar.get("exchange", validated["exchange"])
+        if not isinstance(symbol_value, str) or not isinstance(exchange_value, str):
+            raise UniverseError("Candle symbol and exchange must be strings")
+        symbol = symbol_value.strip().upper()
+        exchange = exchange_value.strip().upper()
         if any(row["exchange"] == exchange and row["symbol"] == symbol
                and row["effective_from"] <= day <= row["effective_to"]
                for row in memberships):
