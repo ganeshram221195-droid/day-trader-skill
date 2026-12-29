@@ -89,6 +89,18 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
                 with self.assertRaisesRegex(audit.PriceCoverageError, field + " must be a string"):
                     audit.audit_price_coverage(universe(), {"candles": [row]})
 
+    def test_rejects_malformed_instrument_key_when_archive_key_is_unverified(self):
+        doc = universe()
+        for member in doc["memberships"]:
+            if member["symbol"] == "AAA":
+                member["instrument_key"] = None
+                member["instrument_key_verified"] = False
+        for key in ("BSE_EQ|INE000A01011", "NSE_EQ|EXTRA|INE000A01011",
+                    "NSE_EQ|INE999Z01011", "NSE_EQ|INE000A01011 extra"):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(audit.PriceCoverageError, "instrument_key"):
+                    audit.audit_price_coverage(doc, {"candles": [candle(key=key)]})
+
     def test_rejects_instrument_key_mismatch(self):
         result = audit.audit_price_coverage(universe(), {"candles": [
             candle(key="NSE_EQ|INE999Z01011")
