@@ -33,7 +33,9 @@ class PriceIdentityError(ValueError):
 
 
 def validate_price_dataset(universe_document, dataset):
-    if not isinstance(dataset, dict) or dataset.get("schema_version") != 1:
+    if (not isinstance(dataset, dict) or isinstance(dataset.get("schema_version"), bool)
+            or not isinstance(dataset.get("schema_version"), int)
+            or dataset.get("schema_version") != 1):
         raise PriceIdentityError("Price dataset must use schema_version 1")
     if dataset.get("dataset_type") != "HISTORICAL_CASH_EQUITY_OHLCV":
         raise PriceIdentityError("Input is not a normalized historical cash-equity dataset")
