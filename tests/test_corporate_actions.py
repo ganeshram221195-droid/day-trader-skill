@@ -214,6 +214,15 @@ class CorporateActionTests(unittest.TestCase):
                 "UNADJUSTED_VERIFIED"
             )
 
+    def test_rejects_factor_that_rounds_adjusted_ohlc_to_zero(self):
+        tiny = action(price_factor=1e-12)
+        with self.assertRaisesRegex(ca.CorporateActionError, "rounding produces"):
+            ca.apply_split_bonus_adjustments(
+                [candle("2026-05-29")],
+                {"schema_version": 1, "events": [tiny]},
+                "UNADJUSTED_VERIFIED"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
