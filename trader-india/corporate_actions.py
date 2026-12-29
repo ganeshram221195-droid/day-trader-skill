@@ -125,9 +125,11 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
         exchange = item["exchange"].strip().upper()
         symbol = item["symbol"].strip().upper()
         isin = item["isin"].strip().upper()
-        if exchange not in ("NSE", "BSE") or not symbol or not isin:
+        if not isin:
+            raise CorporateActionError("Every candle needs an ISIN for corporate-action identity matching")
+        if exchange not in ("NSE", "BSE") or not symbol:
             raise CorporateActionError(
-                "Every candle needs a supported NSE/BSE exchange, symbol and ISIN"
+                "Every candle needs a supported NSE/BSE exchange and non-empty symbol"
             )
         existing_adjustments = item.get("corporate_action_adjustments", [])
         if (not isinstance(existing_adjustments, list)
