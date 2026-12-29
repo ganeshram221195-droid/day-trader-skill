@@ -39,6 +39,9 @@ def validate_price_dataset(universe_document, dataset):
         raise PriceIdentityError("Price dataset must use schema_version 1")
     if dataset.get("dataset_type") != "HISTORICAL_CASH_EQUITY_OHLCV":
         raise PriceIdentityError("Input is not a normalized historical cash-equity dataset")
+    provider = dataset.get("provider")
+    if provider is not None and (not isinstance(provider, str) or not provider.strip()):
+        raise PriceIdentityError("dataset provider must be a non-empty string when supplied")
     candles = dataset.get("candles")
     if not isinstance(candles, list) or not candles:
         raise PriceIdentityError("Price dataset must contain a non-empty candles array")
@@ -171,7 +174,7 @@ def validate_price_dataset(universe_document, dataset):
     report = {
         "schema_version": 1,
         "validation_type": "POINT_IN_TIME_PRICE_IDENTITY_GATE",
-        "provider": dataset.get("provider", "unknown"),
+        "provider": provider if provider is not None else "unknown",
         "universe_name": validated["universe_name"],
         "exchange": exchange,
         "interval_minutes": interval,
