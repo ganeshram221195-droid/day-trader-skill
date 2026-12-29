@@ -25,6 +25,9 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         raise DataAuditError("Input must be a collected dataset object with a candles array")
     if isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int) or interval_minutes <= 0:
         raise DataAuditError("interval_minutes must be a positive integer")
+    provider = dataset.get("provider")
+    if provider is not None and (not isinstance(provider, str) or not provider.strip()):
+        raise DataAuditError("dataset provider must be a non-empty string when supplied")
     calendar = None
     if calendar_document is not None:
         try:
@@ -36,8 +39,11 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         if not isinstance(raw, dict):
             raise DataAuditError("Every candle must be an object")
         try:
+            timestamp_value = raw["timestamp"]
+            if not isinstance(timestamp_value, str):
+                raise ValueError("timestamp must be a string")
             stamp = datetime.datetime.fromisoformat(
-                str(raw["timestamp"]).replace("Z", "+00:00")
+                timestamp_value.replace("Z", "+00:00")
             )
         except (KeyError, TypeError, ValueError, OverflowError):
             raise DataAuditError("Every candle needs an ISO timestamp")
@@ -55,11 +61,18 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
             raise DataAuditError("Candle timestamps must include a timezone")
         if volume < 0:
             raise DataAuditError("Candle volume must be a non-negative integer")
-        exchange = str(raw.get("exchange") or "").upper()
-        symbol = str(raw.get("symbol") or "").upper()
+        raw_exchange = raw.get("exchange")
+        raw_symbol = raw.get("symbol")
+        raw_isin = raw.get("isin")
+        if not isinstance(raw_exchange, str) or not isinstance(raw_symbol, str):
+            raise DataAuditError("Every candle needs string exchange and symbol fields")
+        if raw_isin is not None and not isinstance(raw_isin, str):
+            raise DataAuditError("Candle ISIN must be a string when supplied")
+        exchange = raw_exchange.strip().upper()
+        symbol = raw_symbol.strip().upper()
         if exchange not in ("NSE", "BSE") or not symbol:
             raise DataAuditError("Every candle needs NSE/BSE exchange and symbol")
-        isin = str(raw.get("isin") or "").strip().upper()
+        isin = raw_isin.strip().upper() if raw_isin is not None else ""
         local_stamp = stamp.astimezone(IST)
         # A ticker can be reused by a different security. Keep those
         # histories separate whenever an ISIN is supplied; legacy datasets
@@ -107,7 +120,7 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         sessions.append(session_report)
     return {
         "schema_version": 1,
-        "provider": dataset.get("provider", "unknown"),
+        "provider": provider if provider is not None else "unknown",
         "interval_minutes": interval_minutes,
         "calendar_policy": "VERIFIED_UPSTOX_CALENDAR" if calendar else "WEEKENDS_ONLY_NO_HOLIDAY_VERIFICATION",
         "session_count_audited": len(sessions),
