@@ -23,7 +23,9 @@ def _is_finite_number(value):
 
 
 def validate_actions(document):
-    if not isinstance(document, dict) or document.get("schema_version") != 1:
+    if (not isinstance(document, dict) or isinstance(document.get("schema_version"), bool)
+            or not isinstance(document.get("schema_version"), int)
+            or document.get("schema_version") != 1):
         raise CorporateActionError("Corporate-actions document must use schema_version=1")
     events = document.get("events")
     if not isinstance(events, list):
