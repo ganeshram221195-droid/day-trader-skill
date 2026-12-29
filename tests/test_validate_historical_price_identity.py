@@ -72,6 +72,15 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
                     "MISSING_OR_WRONG_EXCHANGE_SYMBOL_ISIN"
                 )
 
+    def test_rejects_non_string_instrument_key(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"][0]["instrument_key"] = 123
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(
+            report["issues"][0]["reason"], "INVALID_INSTRUMENT_KEY_TYPE"
+        )
+
     def test_rejects_instrument_key_mismatch(self):
         data = copy.deepcopy(self.dataset)
         data["candles"][0]["instrument_key"] = "NSE_EQ|WRONG"
