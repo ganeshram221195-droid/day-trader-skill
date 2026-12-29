@@ -121,6 +121,28 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
+    def test_rejects_malformed_manifest_source_urls(self):
+        invalid_urls = (
+            "http://example.com/security-master",
+            "https:///missing-host",
+            "https://",
+            "https://exa mple.com/security-master",
+            "https://example.com/white space",
+            "https://example.com\\nsecurity-master",
+            "https://user:password@example.com/security-master",
+            "https://example.com:invalid/security-master",
+        )
+        for source_url in invalid_urls:
+            data = manifest()
+            data["instruments"][0]["source_url"] = source_url
+            with self.subTest(source_url=source_url):
+                with self.assertRaisesRegex(
+                        module.HistoricalFetchError, "valid HTTPS identity evidence URL"):
+                    module.fetch_dataset(
+                        data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                        fetcher=lambda *a, **k: [],
+                    )
+
     def test_refuses_manifest_exchange_mismatch(self):
         data = manifest()
         data["exchange"] = "BSE"
