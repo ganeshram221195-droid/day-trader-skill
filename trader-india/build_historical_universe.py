@@ -47,6 +47,18 @@ def _sha256(path):
             digest.update(chunk)
     return digest.hexdigest()
 
+def _evidence_path(source_path, evidence_name, field):
+    """Resolve evidence only within the source CSV's directory."""
+    base = pathlib.Path(source_path).parent.resolve()
+    candidate = (base / evidence_name).resolve()
+    try:
+        candidate.relative_to(base)
+    except ValueError:
+        raise ArchiveBuildError("%s evidence file must stay within the source directory" % field)
+    if not candidate.is_file():
+        raise ArchiveBuildError("%s evidence file not found: %s" % (field, evidence_name))
+    return candidate
+
 
 def _read_csv(path):
     try:
@@ -96,9 +108,7 @@ def load_monthly_snapshots(directory):
             evidence_name = str(lowered.get("evidence_file") or "").strip()
             if not evidence_name:
                 raise ArchiveBuildError("%s row %d requires Evidence_File" % (path.name, number))
-            evidence_path = (path.parent / evidence_name).resolve()
-            if not evidence_path.is_file():
-                raise ArchiveBuildError("%s row %d evidence file not found: %s" % (path.name, number, evidence_name))
+            evidence_path = _evidence_path(path, evidence_name, "%s row %d" % (path.name, number))
             evidence_files[evidence_name] = _sha256(evidence_path)
             pair = (symbol, isin)
             if pair in members:
@@ -157,9 +167,7 @@ def load_change_events(path):
         evidence_name = str(lowered.get("evidence_file") or "").strip()
         if not evidence_name:
             raise ArchiveBuildError("changes row %d requires Evidence_File" % number)
-        evidence_path = (pathlib.Path(path).parent / evidence_name).resolve()
-        if not evidence_path.is_file():
-            raise ArchiveBuildError("changes row %d evidence file not found: %s" % (number, evidence_name))
+        evidence_path = _evidence_path(path, evidence_name, "changes row %d" % number)
         event_id = (day, action, old_symbol, symbol, isin)
         if event_id in seen:
             raise ArchiveBuildError("Duplicate change event at row %d" % number)
