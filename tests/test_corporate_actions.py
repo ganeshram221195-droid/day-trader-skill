@@ -196,6 +196,24 @@ class CorporateActionTests(unittest.TestCase):
                         "UNADJUSTED_VERIFIED"
                     )
 
+    def test_rejects_factor_that_overflows_adjusted_ohlc(self):
+        extreme = action(action_type="SPLIT", price_factor=1e308)
+        with self.assertRaisesRegex(ca.CorporateActionError, "adjusted OHLC"):
+            ca.apply_split_bonus_adjustments(
+                [candle("2026-05-29")],
+                {"schema_version": 1, "events": [extreme]},
+                "UNADJUSTED_VERIFIED"
+            )
+
+    def test_rejects_factor_that_overflows_adjusted_volume(self):
+        extreme = action(price_factor=1e-308)
+        with self.assertRaisesRegex(ca.CorporateActionError, "adjusted volume"):
+            ca.apply_split_bonus_adjustments(
+                [candle("2026-05-29")],
+                {"schema_version": 1, "events": [extreme]},
+                "UNADJUSTED_VERIFIED"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
