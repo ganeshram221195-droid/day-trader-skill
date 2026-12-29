@@ -29,11 +29,19 @@ def _date(value, field):
 
 def _valid_https_url(value):
     if not isinstance(value, str) or not value or any(
-            character.isspace() or ord(character) < 32 for character in value):
+            character.isspace() or ord(character) < 32
+            or ord(character) == 127 or character == "\\\\"
+            for character in value):
         return False
     try:
         parsed = urlsplit(value)
-        return parsed.scheme.lower() == "https" and bool(parsed.hostname)
+        parsed.port  # Reject malformed and out-of-range ports.
+        return (
+            parsed.scheme.lower() == "https"
+            and bool(parsed.hostname)
+            and parsed.username is None
+            and parsed.password is None
+        )
     except ValueError:
         return False
 
@@ -176,8 +184,8 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
         if row.get("verified") is not True:
             raise UniverseError("%s membership must be verified" % prefix)
         row_source = row.get("source")
-        if not isinstance(row_source, str) or not row_source.startswith("https://"):
-            raise UniverseError("%s source must be an HTTPS URL" % prefix)
+        if not _valid_https_url(row_source):
+            raise UniverseError("%s source must be a valid HTTPS URL" % prefix)
         if key is None:
             if row.get("instrument_key_verified") is True:
                 raise UniverseError("%s cannot verify a missing instrument key" % prefix)
