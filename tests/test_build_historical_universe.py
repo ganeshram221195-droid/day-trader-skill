@@ -171,6 +171,51 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
             self.build()
 
 
+    def write_instrument_map(self, rows):
+        path = self.root / "instrument-map.csv"
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=[
+                "Symbol", "ISIN", "Instrument_Key", "Instrument_Key_Verified"
+            ])
+            writer.writeheader()
+            writer.writerows(rows)
+        return path
+
+    def test_accepts_instrument_key_matching_isin(self):
+        path = self.write_instrument_map([{
+            "Symbol": A[0], "ISIN": A[1],
+            "Instrument_Key": "NSE_EQ|" + A[1],
+            "Instrument_Key_Verified": "true",
+        }])
+        mapping = builder.load_instrument_map(path)
+        self.assertEqual(mapping[(A[0], A[1])]["instrument_key"], "NSE_EQ|" + A[1])
+
+    def test_rejects_instrument_key_for_different_isin(self):
+        path = self.write_instrument_map([{
+            "Symbol": A[0], "ISIN": A[1],
+            "Instrument_Key": "NSE_EQ|" + B[1],
+            "Instrument_Key_Verified": "true",
+        }])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "matching NSE_EQ"):
+            builder.load_instrument_map(path)
+
+    def test_rejects_malformed_instrument_map_isin(self):
+        path = self.write_instrument_map([{
+            "Symbol": A[0], "ISIN": "BAD",
+            "Instrument_Key": "NSE_EQ|BAD",
+            "Instrument_Key_Verified": "true",
+        }])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "valid Symbol, ISIN"):
+            builder.load_instrument_map(path)
+
+    def test_rejects_duplicate_instrument_map_symbol(self):
+        path = self.write_instrument_map([
+            {"Symbol": A[0], "ISIN": A[1], "Instrument_Key": "NSE_EQ|" + A[1], "Instrument_Key_Verified": "true"},
+            {"Symbol": A[0], "ISIN": B[1], "Instrument_Key": "NSE_EQ|" + B[1], "Instrument_Key_Verified": "true"},
+        ])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "Duplicate instrument map symbol"):
+            builder.load_instrument_map(path)
+
     def test_rejects_change_file_without_index_name_column(self):
         self.write_snapshot("2025-01", [A])
         self.write_snapshot("2025-02", [A])
