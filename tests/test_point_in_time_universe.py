@@ -210,7 +210,7 @@ class PointInTimeUniverseTests(unittest.TestCase):
             "https:// bad.example/path", "https://bad.example/has space",
             "https://user:password@example.com/notice",
             "https://example.com:invalid/notice",
-            "https://example.com\\\\notice",
+            "https://example.com\notice",
         ):
             doc = self.document()
             doc["coverage_source"] = source
@@ -223,7 +223,7 @@ class PointInTimeUniverseTests(unittest.TestCase):
             "https://", "https:///missing-host",
             "https://user:password@example.com/notice",
             "https://example.com:invalid/notice",
-            "https://example.com\\\\notice",
+            "https://example.com\notice",
         ):
             doc = self.document()
             doc["memberships"][0]["source"] = source
