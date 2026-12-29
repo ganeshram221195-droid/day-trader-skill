@@ -330,11 +330,22 @@ def load_instrument_map(path):
         isin = str(lowered.get("isin") or "").strip().upper()
         key = str(lowered.get("instrument_key") or "").strip()
         verified = str(lowered.get("instrument_key_verified") or "").strip().lower()
-        if not symbol or not isin or not key.startswith("NSE_EQ|") or verified not in ("true", "1", "yes"):
-            raise ArchiveBuildError("Instrument map row %d requires Symbol, ISIN, NSE_EQ key and verified=true" % number)
+        if (not re.fullmatch(r"[A-Z0-9&-]+", symbol)
+                or not re.fullmatch(r"IN[A-Z0-9]{9,10}", isin)
+                or key != "NSE_EQ|" + isin
+                or verified not in ("true", "1", "yes")):
+            raise ArchiveBuildError(
+                "Instrument map row %d requires a valid Symbol, ISIN, matching NSE_EQ|ISIN key and verified=true" % number
+            )
         identity = (symbol, isin)
         if identity in result:
             raise ArchiveBuildError("Duplicate instrument map identity %s/%s" % identity)
+        if any(existing_symbol == symbol for existing_symbol, _ in result):
+            raise ArchiveBuildError("Duplicate instrument map symbol %s" % symbol)
+        if any(existing_isin == isin for _, existing_isin in result):
+            raise ArchiveBuildError("Duplicate instrument map ISIN %s" % isin)
+        if any(existing["instrument_key"] == key for existing in result.values()):
+            raise ArchiveBuildError("Duplicate instrument map key %s" % key)
         result[identity] = {"instrument_key": key, "instrument_key_verified": True}
     return result
 
