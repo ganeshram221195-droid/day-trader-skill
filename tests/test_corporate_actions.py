@@ -183,6 +183,19 @@ class CorporateActionTests(unittest.TestCase):
         with self.assertRaisesRegex(ca.CorporateActionError, "valid ex_date"):
             ca.validate_actions({"schema_version": 1, "events": [action(ex_date="20260601")]})
 
+    def test_rejects_malformed_existing_adjustment_metadata(self):
+        for existing in ("NSE:AAA:BONUS:2026-06-01", [""],
+                         ["EVENT-1", "EVENT-1"], ["EVENT-1", 7], None):
+            with self.subTest(existing=existing):
+                bar = candle("2026-05-29")
+                bar["corporate_action_adjustments"] = existing
+                with self.assertRaisesRegex(ca.CorporateActionError,
+                                            "unique array of non-empty event IDs"):
+                    ca.apply_split_bonus_adjustments(
+                        [bar], {"schema_version": 1, "events": [action()]},
+                        "UNADJUSTED_VERIFIED"
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
