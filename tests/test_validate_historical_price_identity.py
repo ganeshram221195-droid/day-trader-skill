@@ -40,6 +40,14 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
                          "close": 100.5, "volume": 1000}]
         }
 
+    def test_rejects_invalid_dataset_provider(self):
+        for provider in (123, "", "   "):
+            with self.subTest(provider=provider):
+                data = copy.deepcopy(self.dataset)
+                data["provider"] = provider
+                with self.assertRaisesRegex(module.PriceIdentityError, "provider"):
+                    module.validate_price_dataset(self.universe, data)
+
     def test_accepts_verified_renamed_security_by_effective_date_and_isin(self):
         report, output = module.validate_price_dataset(self.universe, self.dataset)
         self.assertTrue(report["identity_validation_passed"])
