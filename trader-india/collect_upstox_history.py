@@ -88,10 +88,22 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
         raise upstox.UpstoxDataError("Pause seconds must be a finite non-negative number")
     if not isinstance(rows, list) or not rows:
         raise upstox.UpstoxDataError("Collector requires a non-empty instrument list")
+    identities = set()
     for row in rows:
         if (not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row[key].strip()
                 for key in ("exchange", "symbol", "instrument_key"))):
             raise upstox.UpstoxDataError("Every collector instrument must have string exchange, symbol and instrument_key")
+        normalized_exchange = row["exchange"].strip().upper()
+        normalized_symbol = row["symbol"].strip().upper()
+        normalized_key = upstox._instrument_key(row["instrument_key"], normalized_exchange)
+        if normalized_exchange not in ("NSE", "BSE"):
+            raise upstox.UpstoxDataError("Collector instrument exchange must be NSE or BSE")
+        identity = (normalized_exchange, normalized_symbol)
+        if identity in identities:
+            raise upstox.UpstoxDataError("Duplicate collector instrument identity: %s:%s" % identity)
+        identities.add(identity)
+        if row["exchange"] != normalized_exchange or row["symbol"] != normalized_symbol or row["instrument_key"] != normalized_key:
+            raise upstox.UpstoxDataError("Collector instrument identity fields must be canonical")
     candles, errors, seen = [], [], set()
     for row in rows:
         for chunk_start, chunk_end in month_chunks(start, end):
@@ -108,8 +120,11 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                         stamp = datetime.datetime.fromisoformat(item["timestamp"])
                     except (KeyError, TypeError, ValueError):
                         raise upstox.UpstoxDataError("Invalid candle timestamp for %s" % row["symbol"])
-                    if stamp.tzinfo is None:
+                    if stamp.tzinfo is None or stamp.utcoffset() is None:
                         raise upstox.UpstoxDataError("Naive candle timestamp for %s" % row["symbol"])
+                    local_day = stamp.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=30))).date()
+                    if local_day < chunk_start or local_day > chunk_end:
+                        raise upstox.UpstoxDataError("Candle timestamp outside requested date chunk for %s" % row["symbol"])
                     raw_values = [item[k] for k in ("open", "high", "low", "close")]
                     if any(isinstance(value, bool) or not isinstance(value, (int, float))
                            for value in raw_values):
@@ -132,6 +147,7 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                             (row["symbol"], stamp.isoformat())
                         )
                     seen.add(identity)
+                    item["_sort_timestamp"] = stamp.astimezone(datetime.timezone.utc)
                     candles.append(item)
             except (upstox.UpstoxDataError, KeyError, TypeError, ValueError, OverflowError) as exc:
                 errors.append({"exchange": row["exchange"], "symbol": row["symbol"],
@@ -139,7 +155,9 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                                "error": str(exc)})
             if pause_seconds:
                 time.sleep(pause_seconds)
-    candles.sort(key=lambda item: (item["timestamp"], item["exchange"], item["symbol"]))
+    candles.sort(key=lambda item: (item["_sort_timestamp"], item["exchange"], item["symbol"]))
+    for item in candles:
+        del item["_sort_timestamp"]
     return candles, errors
 
 
