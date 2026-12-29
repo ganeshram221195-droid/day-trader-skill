@@ -70,13 +70,28 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
         key = upstox._instrument_key(row.get("instrument_key"), exchange)
         rows.append({"exchange": exchange, "symbol": symbol, "instrument_key": key})
     if limit is not None:
-        if limit < 1:
-            raise upstox.UpstoxDataError("Symbol limit must be at least 1")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise upstox.UpstoxDataError("Symbol limit must be a positive integer")
         rows = rows[:limit]
     return rows, config
 
 
 def collect(rows, start, end, interval=5, pause_seconds=0.25):
+    if (not isinstance(start, datetime.date) or isinstance(start, datetime.datetime)
+            or not isinstance(end, datetime.date) or isinstance(end, datetime.datetime)
+            or end < start):
+        raise upstox.UpstoxDataError("Collection dates must be valid ordered date values")
+    if isinstance(interval, bool) or not isinstance(interval, int) or interval not in (1, 2, 3, 5, 10, 15):
+        raise upstox.UpstoxDataError("Interval must be one of 1, 2, 3, 5, 10 or 15 minutes")
+    if (isinstance(pause_seconds, bool) or not isinstance(pause_seconds, (int, float))
+            or not math.isfinite(pause_seconds) or pause_seconds < 0):
+        raise upstox.UpstoxDataError("Pause seconds must be a finite non-negative number")
+    if not isinstance(rows, list) or not rows:
+        raise upstox.UpstoxDataError("Collector requires a non-empty instrument list")
+    for row in rows:
+        if (not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row[key].strip()
+                for key in ("exchange", "symbol", "instrument_key"))):
+            raise upstox.UpstoxDataError("Every collector instrument must have string exchange, symbol and instrument_key")
     candles, errors, seen = [], [], set()
     for row in rows:
         for chunk_start, chunk_end in month_chunks(start, end):
@@ -109,7 +124,8 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                             values[2] > min(values[0], values[1], values[3])):
                         raise upstox.UpstoxDataError("Invalid OHLCV values for %s" % row["symbol"])
                     item["timestamp"] = stamp.isoformat()
-                    identity = (row["exchange"], row["symbol"], stamp.isoformat())
+                    identity = (row["exchange"], row["symbol"],
+                                stamp.astimezone(datetime.timezone.utc).isoformat())
                     if identity in seen:
                         raise upstox.UpstoxDataError(
                             "Duplicate candle timestamp for %s at %s" %
