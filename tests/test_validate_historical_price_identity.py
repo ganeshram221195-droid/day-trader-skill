@@ -60,6 +60,18 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         self.assertIsNone(output)
         self.assertEqual(report["issues"][0]["reason"], "ISIN_MISMATCH")
 
+    def test_rejects_non_string_exchange_symbol_and_isin(self):
+        for field in ("exchange", "symbol", "isin"):
+            with self.subTest(field=field):
+                data = copy.deepcopy(self.dataset)
+                data["candles"][0][field] = 123
+                report, output = module.validate_price_dataset(self.universe, data)
+                self.assertIsNone(output)
+                self.assertEqual(
+                    report["issues"][0]["reason"],
+                    "MISSING_OR_WRONG_EXCHANGE_SYMBOL_ISIN"
+                )
+
     def test_rejects_instrument_key_mismatch(self):
         data = copy.deepcopy(self.dataset)
         data["candles"][0]["instrument_key"] = "NSE_EQ|WRONG"
