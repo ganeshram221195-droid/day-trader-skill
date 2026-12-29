@@ -8,6 +8,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import math
 import pathlib
 import sys
 import time
@@ -116,6 +117,37 @@ def _validate_manifest(manifest, exchange, start, end):
     return normalized
 
 
+def _validated_candle_values(row):
+    values = {}
+    for field in ("open", "high", "low", "close"):
+        value = row.get(field)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise HistoricalFetchError("Provider candle %s must be a numeric value" % field)
+        try:
+            finite = math.isfinite(value)
+        except (OverflowError, TypeError):
+            finite = False
+        if not finite or value <= 0:
+            raise HistoricalFetchError("Provider candle %s must be finite and positive" % field)
+        values[field] = value
+    if values["high"] < max(values["open"], values["low"], values["close"]):
+        raise HistoricalFetchError("Provider candle high is below an OHLC value")
+    if values["low"] > min(values["open"], values["high"], values["close"]):
+        raise HistoricalFetchError("Provider candle low is above an OHLC value")
+
+    volume = row.get("volume")
+    if isinstance(volume, bool) or not isinstance(volume, (int, float)):
+        raise HistoricalFetchError("Provider candle volume must be numeric")
+    try:
+        finite_volume = math.isfinite(volume)
+    except (OverflowError, TypeError):
+        finite_volume = False
+    if not finite_volume or volume < 0 or not float(volume).is_integer():
+        raise HistoricalFetchError("Provider candle volume must be a finite non-negative integer")
+    values["volume"] = int(volume)
+    return values
+
+
 def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
                   interval=5, token=None, sleep_seconds=1.0,
                   fetcher=None, sleeper=None):
@@ -170,6 +202,7 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
                 local_day = stamp.astimezone(IST).date()
                 if local_day < chunk_start or local_day > chunk_end:
                     raise HistoricalFetchError("Provider returned candle outside requested chunk")
+                values = _validated_candle_values(row)
                 identity = (exchange, instrument["isin"], stamp.astimezone(datetime.timezone.utc).isoformat())
                 if identity in seen:
                     raise HistoricalFetchError("Duplicate candle returned across chunks or identities")
@@ -178,15 +211,14 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
                     "timestamp": stamp.isoformat(), "exchange": exchange,
                     "symbol": instrument["symbol"], "isin": instrument["isin"],
                     "instrument_key": instrument["instrument_key"],
-                    "open": row["open"], "high": row["high"], "low": row["low"],
-                    "close": row["close"], "volume": row["volume"],
+                    **values,
                 })
             if delay and (chunk_index < len(chunks) - 1 or instrument is not instruments[-1]):
                 sleeper(delay)
 
     if not candles:
         raise HistoricalFetchError("Upstox returned no candles for the requested verified identities")
-    candles.sort(key=lambda row: (row["exchange"], row["isin"], row["timestamp"]))
+    candles.sort(key=lambda row: (row["exchange"], row["isin"], datetime.datetime.fromisoformat(row["timestamp"]).astimezone(datetime.timezone.utc)))
     return {
         "schema_version": 1,
         "dataset_type": "HISTORICAL_CASH_EQUITY_OHLCV",
