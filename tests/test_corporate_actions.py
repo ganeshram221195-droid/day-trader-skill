@@ -71,6 +71,12 @@ class CorporateActionTests(unittest.TestCase):
                         "schema_version": 1, "events": [action(price_factor=factor)]
                     })
 
+    def test_rejects_integer_price_factor_too_large_for_float(self):
+        with self.assertRaisesRegex(ca.CorporateActionError, "finite JSON number"):
+            ca.validate_actions({
+                "schema_version": 1, "events": [action(price_factor=10 ** 10000)]
+            })
+
     def test_duplicate_event_ids_are_rejected(self):
         with self.assertRaisesRegex(ca.CorporateActionError, "Duplicate"):
             ca.validate_actions({"schema_version": 1, "events": [action(), action()]})
