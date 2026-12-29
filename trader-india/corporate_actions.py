@@ -15,6 +15,13 @@ class CorporateActionError(ValueError):
     pass
 
 
+def _is_finite_number(value):
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def validate_actions(document):
     if not isinstance(document, dict) or document.get("schema_version") != 1:
         raise CorporateActionError("Corporate-actions document must use schema_version=1")
@@ -38,7 +45,10 @@ def validate_actions(document):
         isin = event["isin"].strip().upper()
         action_type = event["action_type"].strip().upper()
         try:
-            ex_date_text = str(event.get("ex_date"))
+            ex_date_value = event.get("ex_date")
+            if not isinstance(ex_date_value, str):
+                raise ValueError("ex_date must be a string")
+            ex_date_text = ex_date_value
             ex_date = datetime.date.fromisoformat(ex_date_text)
             if ex_date.isoformat() != ex_date_text:
                 raise ValueError("ex_date must use YYYY-MM-DD")
@@ -108,7 +118,7 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
         except (KeyError, TypeError):
             raise CorporateActionError("Every candle needs numeric OHLC values")
         if any(isinstance(value, bool) or not isinstance(value, (int, float))
-               or not math.isfinite(value) or value <= 0 for value in prices):
+               or not _is_finite_number(value) or value <= 0 for value in prices):
             raise CorporateActionError("Candle OHLC values must be positive finite numbers")
         open_price, high_price, low_price, close_price = prices
         if high_price < max(open_price, low_price, close_price) or low_price > min(open_price, high_price, close_price):
