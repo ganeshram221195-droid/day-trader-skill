@@ -1,3 +1,4 @@
+import datetime
 import importlib.util
 import pathlib
 import unittest
@@ -254,6 +255,21 @@ class CorporateActionTests(unittest.TestCase):
     def test_noncanonical_ex_date_is_rejected(self):
         with self.assertRaisesRegex(ca.CorporateActionError, "valid ex_date"):
             ca.validate_actions({"schema_version": 1, "events": [action(ex_date="20260601")]})
+
+    def test_non_string_ex_date_is_rejected(self):
+        for value in (20260601, None, datetime.date(2026, 6, 1)):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ca.CorporateActionError, "valid ex_date"):
+                    ca.validate_actions({"schema_version": 1, "events": [action(ex_date=value)]})
+
+    def test_rejects_ohlc_integer_too_large_for_finite_float_check(self):
+        bar = candle("2026-05-29")
+        bar["open"] = 10 ** 10000
+        with self.assertRaisesRegex(ca.CorporateActionError, "OHLC values"):
+            ca.apply_split_bonus_adjustments(
+                [bar], {"schema_version": 1, "events": [action()]},
+                "UNADJUSTED_VERIFIED"
+            )
 
     def test_rejects_malformed_existing_adjustment_metadata(self):
         for existing in ("NSE:AAA:BONUS:2026-06-01", [""],
