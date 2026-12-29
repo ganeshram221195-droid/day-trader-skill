@@ -117,16 +117,16 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             volume_value = item["volume"]
             if isinstance(volume_value, bool) or not isinstance(volume_value, int) or volume_value < 0:
                 raise CorporateActionError("Candle volume must be a non-negative integer")
-        candle_identity_fields = ("exchange", "symbol", "isin")
-        if any(not isinstance(item.get(field), str) for field in candle_identity_fields):
+        if (not isinstance(item.get("exchange"), str)
+                or not isinstance(item.get("symbol"), str)):
             raise CorporateActionError(
-                "Every candle needs string exchange, symbol and ISIN identity fields"
+                "Every candle needs string exchange and symbol identity fields"
             )
+        if not isinstance(item.get("isin"), str) or not item["isin"].strip():
+            raise CorporateActionError("Every candle needs an ISIN for corporate-action identity matching")
         exchange = item["exchange"].strip().upper()
         symbol = item["symbol"].strip().upper()
         isin = item["isin"].strip().upper()
-        if not isin:
-            raise CorporateActionError("Every candle needs an ISIN for corporate-action identity matching")
         if exchange not in ("NSE", "BSE") or not symbol:
             raise CorporateActionError(
                 "Every candle needs a supported NSE/BSE exchange and non-empty symbol"
