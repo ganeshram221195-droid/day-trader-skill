@@ -63,6 +63,14 @@ class CorporateActionTests(unittest.TestCase):
                 with self.assertRaises(ca.CorporateActionError):
                     ca.validate_actions({"schema_version": 1, "events": [event]})
 
+    def test_rejects_string_or_boolean_price_factor(self):
+        for factor in ("0.5", True, False):
+            with self.subTest(factor=factor):
+                with self.assertRaisesRegex(ca.CorporateActionError, "JSON number"):
+                    ca.validate_actions({
+                        "schema_version": 1, "events": [action(price_factor=factor)]
+                    })
+
     def test_duplicate_event_ids_are_rejected(self):
         with self.assertRaisesRegex(ca.CorporateActionError, "Duplicate"):
             ca.validate_actions({"schema_version": 1, "events": [action(), action()]})
