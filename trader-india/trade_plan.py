@@ -7,6 +7,19 @@ class TradePlanError(ValueError):
     pass
 
 
+def _number(value, label):
+    """Parse numeric inputs while rejecting booleans and non-finite values."""
+    if isinstance(value, bool):
+        raise TradePlanError("%s must be numeric, not boolean" % label)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise TradePlanError("%s must be numeric" % label)
+    if not math.isfinite(number):
+        raise TradePlanError("%s must be finite" % label)
+    return number
+
+
 def _floor_to_tick(value, tick_size):
     return round(math.floor((value + 1e-12) / tick_size) * tick_size, 10)
 
@@ -32,19 +45,16 @@ def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
     if not isinstance(trigger, dict):
         raise TradePlanError("trigger candle is missing")
     try:
-        entry_raw = float(trigger["close"])
-        range_low = float(signal["opening_range_low"])
-        capital = float(capital_inr)
-        risk_budget = float(max_loss_per_trade_inr)
-        rr = float(risk_reward)
-        tick = float(tick_size)
-        fixed_cost = float(estimated_round_trip_cost_inr)
-        slippage = float(slippage_per_share_inr)
+        entry_raw = _number(trigger["close"], "Trigger close")
+        range_low = _number(signal["opening_range_low"], "Opening-range low")
+        capital = _number(capital_inr, "Capital")
+        risk_budget = _number(max_loss_per_trade_inr, "Risk budget")
+        rr = _number(risk_reward, "Risk/reward")
+        tick = _number(tick_size, "Tick size")
+        fixed_cost = _number(estimated_round_trip_cost_inr, "Fixed costs")
+        slippage = _number(slippage_per_share_inr, "Slippage")
     except (KeyError, TypeError, ValueError):
         raise TradePlanError("required prices and risk settings must be numeric")
-    values = (entry_raw, range_low, capital, risk_budget, rr, tick, fixed_cost, slippage)
-    if not all(math.isfinite(x) for x in values):
-        raise TradePlanError("prices, costs and risk settings must be finite")
     if min(entry_raw, range_low, capital, risk_budget, rr, tick) <= 0:
         raise TradePlanError("prices, capital, risk budget, R:R and tick size must be positive")
     if fixed_cost < 0 or slippage < 0:
@@ -65,7 +75,7 @@ def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
     capital_cap = capital
     if max_position_value_inr is not None:
         try:
-            position_cap = float(max_position_value_inr)
+            position_cap = _number(max_position_value_inr, "Maximum position value")
         except (TypeError, ValueError):
             raise TradePlanError("max_position_value_inr must be numeric")
         if not math.isfinite(position_cap) or position_cap <= 0:
