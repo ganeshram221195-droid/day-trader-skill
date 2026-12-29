@@ -62,7 +62,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
         self.assertEqual(result["candles"][0]["symbol"], "AAA")
         self.assertEqual(result["candles"][0]["isin"], "INE000A01011")
         self.assertEqual(result["price_adjustment_status"], "UNKNOWN")
-        self.assertEqual(result["rights_status"], "LICENSED_FOR_RESEARCH")
+        self.assertEqual(result["rights_status"], "PRIVATE_USE_ONLY")
         self.assertIs(result["paper"], True)
         self.assertIs(result["live_trading_enabled"], False)
         self.assertEqual(result["source"]["retrieval"]["request_count"], 3)
