@@ -10,11 +10,13 @@ class MarketCalendarError(ValueError):
 
 
 def _date(value, label):
+    if not isinstance(value, str):
+        raise MarketCalendarError("%s must be a YYYY-MM-DD string" % label)
     try:
-        parsed = datetime.date.fromisoformat(str(value))
+        parsed = datetime.date.fromisoformat(value)
     except (TypeError, ValueError):
         raise MarketCalendarError("%s must be YYYY-MM-DD" % label)
-    if parsed.isoformat() != str(value):
+    if parsed.isoformat() != value:
         raise MarketCalendarError("%s must be YYYY-MM-DD" % label)
     return parsed.isoformat()
 
@@ -46,13 +48,17 @@ def validate_calendar(document):
                 raise MarketCalendarError("Special sessions must be objects")
             day = _date(item.get("date"), "%s special-session date" % exchange)
             start, end = item.get("start_time"), item.get("end_time")
+            parsed_times = {}
             for value, label in ((start, "start_time"), (end, "end_time")):
                 if value is not None:
+                    if not isinstance(value, str):
+                        raise MarketCalendarError("Special-session %s must be a time string" % label)
                     try:
-                        datetime.time.fromisoformat(str(value))
+                        parsed_times[label] = datetime.time.fromisoformat(value)
                     except ValueError:
                         raise MarketCalendarError("Special-session %s must be HH:MM[:SS]" % label)
-            if start is not None and end is not None and start >= end:
+            if ("start_time" in parsed_times and "end_time" in parsed_times
+                    and parsed_times["start_time"] >= parsed_times["end_time"]):
                 raise MarketCalendarError("Special-session end_time must follow start_time")
             special_sessions.append({
                 "date": day, "description": str(item.get("description") or "Special session"),
