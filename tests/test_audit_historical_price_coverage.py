@@ -61,6 +61,14 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
         self.assertEqual(result["members"][0]["candle_count"], 0)
         self.assertIn("ISIN_MISMATCH", result["identity_mismatch_examples"][0]["reasons"])
 
+    def test_rejects_non_string_exchange_and_symbol(self):
+        for field in ("exchange", "symbol"):
+            with self.subTest(field=field):
+                row = candle()
+                row[field] = 123
+                with self.assertRaisesRegex(audit.PriceCoverageError, "string exchange and symbol"):
+                    audit.audit_price_coverage(universe(), {"candles": [row]})
+
     def test_rejects_instrument_key_mismatch(self):
         result = audit.audit_price_coverage(universe(), {"candles": [
             candle(key="NSE_EQ|INE999Z01011")
