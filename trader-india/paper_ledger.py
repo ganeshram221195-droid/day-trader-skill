@@ -262,6 +262,8 @@ def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=None):
         else:
             costs = _number(estimated_costs_inr, "Exit costs")
             cost_source = "MANUALLY_SUPPLIED_EXIT_COST"
+    except PaperLedgerError:
+        raise
     except (TypeError, ValueError, KeyError):
         raise PaperLedgerError("Exit fill, costs and stored entry details must be numeric")
     if not all(map(math.isfinite, (exit_price, costs, actual_entry, raw_quantity))):
