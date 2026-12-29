@@ -94,7 +94,7 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
     allowed_adjustment = {"UNKNOWN", "UNADJUSTED_VERIFIED", "ADJUSTED_VERIFIED"}
     if adjustment_status not in allowed_adjustment:
         raise PriceImportError("adjustment_status must be one of %s" % sorted(allowed_adjustment))
-    allowed_rights = {"UNKNOWN", "LICENSED_FOR_RESEARCH", "PUBLIC_DATA", "RESTRICTED"}
+    allowed_rights = {"UNKNOWN", "LICENSED_FOR_RESEARCH", "PUBLIC_DATA", "RESTRICTED", "PRIVATE_USE_ONLY"}
     if rights_status not in allowed_rights:
         raise PriceImportError("rights_status must be one of %s" % sorted(allowed_rights))
     if source_url is not None and not str(source_url).startswith("https://"):
@@ -190,7 +190,7 @@ def main(argv=None):
     parser.add_argument("--adjustment-status", required=True,
                         choices=("UNKNOWN", "UNADJUSTED_VERIFIED", "ADJUSTED_VERIFIED"))
     parser.add_argument("--rights-status", required=True,
-                        choices=("UNKNOWN", "LICENSED_FOR_RESEARCH", "PUBLIC_DATA", "RESTRICTED"))
+                        choices=("UNKNOWN", "LICENSED_FOR_RESEARCH", "PUBLIC_DATA", "RESTRICTED", "PRIVATE_USE_ONLY"))
     parser.add_argument("--source-url", help="HTTPS source/product URL")
     parser.add_argument("--out", required=True, help="Output canonical JSON")
     args = parser.parse_args(argv)
