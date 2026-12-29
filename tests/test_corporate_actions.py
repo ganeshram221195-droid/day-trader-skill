@@ -79,6 +79,21 @@ class CorporateActionTests(unittest.TestCase):
                 "UNADJUSTED_VERIFIED"
             )
 
+    def test_rejects_non_string_event_identity_fields(self):
+        for field in ("event_id", "exchange", "symbol", "isin", "action_type"):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ca.CorporateActionError, "must be a string"):
+                    ca.validate_actions({
+                        "schema_version": 1,
+                        "events": [action(**{field: 123})],
+                    })
+
+    def test_rejects_non_string_event_source(self):
+        with self.assertRaisesRegex(ca.CorporateActionError, "identify its source"):
+            ca.validate_actions({
+                "schema_version": 1, "events": [action(source=123)]
+            })
+
     def test_rejects_string_or_boolean_price_factor(self):
         for factor in ("0.5", True, False):
             with self.subTest(factor=factor):
