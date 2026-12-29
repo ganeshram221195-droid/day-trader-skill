@@ -103,9 +103,15 @@ def validate_price_dataset(universe_document, dataset):
         if isinstance(volume, bool) or not isinstance(volume, int) or volume < 0:
             issues.append({"row": row_number, "reason": "INVALID_VOLUME"})
             continue
-        row_exchange = str(candle.get("exchange") or "").upper()
-        symbol = str(candle.get("symbol") or "").strip().upper()
-        isin = str(candle.get("isin") or "").strip().upper()
+        raw_exchange = candle.get("exchange")
+        raw_symbol = candle.get("symbol")
+        raw_isin = candle.get("isin")
+        if not all(isinstance(value, str) for value in (raw_exchange, raw_symbol, raw_isin)):
+            issues.append({"row": row_number, "reason": "MISSING_OR_WRONG_EXCHANGE_SYMBOL_ISIN"})
+            continue
+        row_exchange = raw_exchange.strip().upper()
+        symbol = raw_symbol.strip().upper()
+        isin = raw_isin.strip().upper()
         if row_exchange != exchange or not symbol or not isin:
             issues.append({"row": row_number, "reason": "MISSING_OR_WRONG_EXCHANGE_SYMBOL_ISIN"})
             continue
