@@ -25,7 +25,16 @@ class PriceCoverageError(ValueError):
     pass
 
 
+def _is_finite_number(value):
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def _day(value, field):
+    if not isinstance(value, str):
+        raise PriceCoverageError("%s must be YYYY-MM-DD" % field)
     try:
         parsed = datetime.date.fromisoformat(str(value))
     except (TypeError, ValueError):
@@ -86,14 +95,17 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         if not isinstance(raw, dict):
             raise PriceCoverageError("candles[%d] must be an object" % index)
         try:
-            stamp = datetime.datetime.fromisoformat(str(raw["timestamp"]))
+            timestamp_value = raw["timestamp"]
+            if not isinstance(timestamp_value, str):
+                raise ValueError("timestamp must be a string")
+            stamp = datetime.datetime.fromisoformat(timestamp_value)
         except (KeyError, TypeError, ValueError):
             raise PriceCoverageError("candles[%d] requires an ISO timestamp" % index)
         if stamp.tzinfo is None or stamp.utcoffset() is None:
             raise PriceCoverageError("candles[%d] timestamp must include a valid timezone offset" % index)
         raw_prices = [raw.get(field) for field in ("open", "high", "low", "close")]
         if (any(isinstance(value, bool) or not isinstance(value, (int, float))
-                or not math.isfinite(value) or value <= 0 for value in raw_prices)):
+                or not _is_finite_number(value) or value <= 0 for value in raw_prices)):
             raise PriceCoverageError("candles[%d] has invalid OHLC values" % index)
         open_price, high, low, close = raw_prices
         if high < max(open_price, low, close) or low > min(open_price, high, close):
