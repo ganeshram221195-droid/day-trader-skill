@@ -25,6 +25,16 @@ class MarketCalendarTests(unittest.TestCase):
             },
         }
 
+    def test_rejects_boolean_schema_version_and_year(self):
+        document = self.document()
+        document["schema_version"] = True
+        with self.assertRaisesRegex(calendar.MarketCalendarError, "schema"):
+            calendar.validate_calendar(document)
+        document = self.document()
+        document["year"] = True
+        with self.assertRaisesRegex(calendar.MarketCalendarError, "four-digit year"):
+            calendar.validate_calendar(document)
+
     def test_validates_exchange_dates_and_classifies_holiday(self):
         loaded = calendar.validate_calendar(self.document())
         self.assertEqual(calendar.exclusion_reason(
