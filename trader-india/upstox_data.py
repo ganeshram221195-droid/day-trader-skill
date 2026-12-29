@@ -24,10 +24,12 @@ class UpstoxDataError(RuntimeError):
 
 
 def _instrument_key(value, exchange):
-    exchange = str(exchange or "").strip().upper()
+    if not isinstance(exchange, str) or not isinstance(value, str):
+        raise UpstoxDataError("Exchange and instrument key must be strings")
+    exchange = exchange.strip().upper()
     if exchange not in _SEGMENTS:
         raise UpstoxDataError("Exchange must be NSE or BSE")
-    key = str(value or "").strip()
+    key = value.strip()
     expected = _SEGMENTS[exchange] + "|"
     if not key.startswith(expected) or len(key) <= len(expected):
         raise UpstoxDataError(
@@ -40,15 +42,39 @@ def _instrument_key(value, exchange):
 
 
 def _token(token=None):
-    value = token or os.environ.get("UPSTOX_ANALYTICS_TOKEN", "")
-    if not value or not str(value).strip():
+    if token is not None and not isinstance(token, str):
+        raise UpstoxDataError("Upstox token must be a string")
+    value = os.environ.get("UPSTOX_ANALYTICS_TOKEN", "") if token is None else token
+    if not isinstance(value, str) or not value.strip():
         raise UpstoxDataError(
             "Set UPSTOX_ANALYTICS_TOKEN in the environment; never commit the token"
         )
-    return str(value).strip()
+    return value.strip()
+
+
+def _strict_date(value, label):
+    if not isinstance(value, str):
+        raise UpstoxDataError("%s must use YYYY-MM-DD" % label)
+    try:
+        parsed = datetime.date.fromisoformat(value)
+    except ValueError:
+        raise UpstoxDataError("%s must use YYYY-MM-DD" % label)
+    if parsed.isoformat() != value:
+        raise UpstoxDataError("%s must use YYYY-MM-DD" % label)
+    return parsed
+
+
+def _strict_interval(value):
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise UpstoxDataError("Interval must be an integer number of minutes")
+    if value not in _ALLOWED_INTERVALS:
+        raise UpstoxDataError("Unsupported intraday interval")
+    return value
 
 
 def _request_json(path, token=None, timeout=DEFAULT_TIMEOUT):
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+        raise UpstoxDataError("Timeout must be a finite positive number of seconds")
     url = BASE_URL + path
     request = urllib.request.Request(
         url,
@@ -77,9 +103,14 @@ def _request_json(path, token=None, timeout=DEFAULT_TIMEOUT):
         document = json.loads(payload)
     except ValueError:
         raise UpstoxDataError("Upstox returned invalid JSON")
+    if not isinstance(document, dict):
+        raise UpstoxDataError("Upstox response JSON root must be an object")
     if document.get("status") != "success":
         raise UpstoxDataError("Upstox response status was not success")
-    return document.get("data") or {}
+    data = document.get("data")
+    if not isinstance(data, (dict, list)):
+        raise UpstoxDataError("Upstox response data must be an object or list")
+    return data
 
 
 def _parse_candles(data, exchange, instrument_key):
@@ -117,6 +148,7 @@ def _parse_candles(data, exchange, instrument_key):
             raise UpstoxDataError("Upstox returned inconsistent OHLC values")
         result.append({
             "timestamp": stamp.isoformat(),
+            "_sort_timestamp": stamp.astimezone(datetime.timezone.utc),
             "exchange": exchange,
             "instrument_key": instrument_key,
             "open": open_price,
@@ -125,7 +157,9 @@ def _parse_candles(data, exchange, instrument_key):
             "close": close,
             "volume": volume,
         })
-    result.sort(key=lambda item: item["timestamp"])
+    result.sort(key=lambda item: item["_sort_timestamp"])
+    for item in result:
+        del item["_sort_timestamp"]
     return result
 
 
@@ -139,10 +173,7 @@ def fetch_market_holidays(token=None, timeout=DEFAULT_TIMEOUT):
 
 def fetch_market_timings(day, token=None, timeout=DEFAULT_TIMEOUT):
     """Fetch date-specific exchange timings; timestamps are Unix milliseconds."""
-    try:
-        parsed = datetime.date.fromisoformat(str(day))
-    except ValueError:
-        raise UpstoxDataError("Market timing date must use YYYY-MM-DD")
+    parsed = _strict_date(day, "Market timing date")
     data = _request_json("/v2/market/timings/%s" % parsed.isoformat(),
                          token=token, timeout=timeout)
     if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
@@ -154,42 +185,28 @@ def fetch_historical_candles(instrument_key, exchange, from_date, to_date,
                              interval=5, token=None, timeout=DEFAULT_TIMEOUT):
     """Fetch historical minute candles; Upstox limits 1-15m requests to one month."""
     key = _instrument_key(instrument_key, exchange)
-    try:
-        start = datetime.date.fromisoformat(str(from_date))
-        end = datetime.date.fromisoformat(str(to_date))
-    except ValueError:
-        raise UpstoxDataError("Dates must use YYYY-MM-DD")
+    start = _strict_date(from_date, "from_date")
+    end = _strict_date(to_date, "to_date")
     if end < start:
         raise UpstoxDataError("to_date must be on or after from_date")
     if (end - start).days > 31:
         raise UpstoxDataError(
             "Upstox limits 1-15 minute historical requests to one month; split the date range"
         )
-    try:
-        interval = int(interval)
-    except (TypeError, ValueError):
-        raise UpstoxDataError("Interval must be an integer number of minutes")
-    if interval not in _ALLOWED_INTERVALS:
-        raise UpstoxDataError("Supported intraday research intervals: %s" %
-                              ", ".join(str(x) for x in sorted(_ALLOWED_INTERVALS)))
+    interval = _strict_interval(interval)
     encoded_key = urllib.parse.quote(key, safe="")
     path = "/v3/historical-candle/%s/minutes/%s/%s/%s" % (
         encoded_key, interval, end.isoformat(), start.isoformat()
     )
     data = _request_json(path, token=token, timeout=timeout)
-    return _parse_candles(data, str(exchange).upper(), key)
+    return _parse_candles(data, exchange.strip().upper(), key)
 
 
 def fetch_intraday_candles(instrument_key, exchange, interval=5,
                            token=None, timeout=DEFAULT_TIMEOUT):
     """Fetch current-session candles for one NSE_EQ or BSE_EQ instrument."""
     key = _instrument_key(instrument_key, exchange)
-    try:
-        interval = int(interval)
-    except (TypeError, ValueError):
-        raise UpstoxDataError("Interval must be an integer number of minutes")
-    if interval not in _ALLOWED_INTERVALS:
-        raise UpstoxDataError("Unsupported intraday interval")
+    interval = _strict_interval(interval)
     encoded_key = urllib.parse.quote(key, safe="")
     path = "/v3/historical-candle/intraday/%s/minutes/%s" % (encoded_key, interval)
     data = _request_json(path, token=token, timeout=timeout)
