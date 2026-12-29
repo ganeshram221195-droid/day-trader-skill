@@ -31,6 +31,12 @@ def candle(day, symbol="AAA"):
 
 
 class CorporateActionTests(unittest.TestCase):
+    def test_rejects_boolean_or_non_integer_schema_version(self):
+        for version in (True, False, 1.0, "1"):
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(ca.CorporateActionError, "schema_version=1"):
+                    ca.validate_actions({"schema_version": version, "events": []})
+
     def test_bonus_adjusts_only_pre_ex_date_ohlcv(self):
         bars = [candle("2026-05-29"), candle("2026-06-01")]
         adjusted, metadata = ca.apply_split_bonus_adjustments(
