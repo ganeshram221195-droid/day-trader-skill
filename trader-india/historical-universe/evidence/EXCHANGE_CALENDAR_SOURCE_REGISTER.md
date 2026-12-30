@@ -10,6 +10,8 @@ Machine-readable records: `exchange-calendar-source-register.csv`.
 
 | Exchange / segment | Year | Source records identified | Status |
 |---|---:|---|---|
+| NSE Capital Market Equity | 2021 | [NSE Circular 113/2020](https://archives.nseindia.com/content/circulars/CMTR46623.pdf) | Annual circular content reviewed online; amendments and special sessions incomplete |
+| BSE Equity / Equity Derivatives / SLB | 2021 | [Notice 20201210-7](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20201210-7) | Notice reference and reproduced content reviewed; primary bytes and later notices pending |
 | NSE Capital Market Equity | 2022 | [NSE Circular 117/2021](https://archives.nseindia.com/content/circulars/CMTR50560.pdf) | Annual circular content reviewed online; amendments and special-session evidence incomplete |
 | NSE Capital Market Equity | 2023 | [NSE Circular 150/2022](https://nsearchives.nseindia.com/content/circulars/CMTR54757.pdf); [holiday amendment NSE/CMTR/57285](https://nsearchives.nseindia.com/content/circulars/CMTR57285.pdf); [Muhurat Circular 139/2023](https://archives.nseindia.com/content/circulars/CMTR59124.pdf) | Annual date amended from 28-Jun to 29-Jun; one special-session notice identified; primary amendment bytes pending |
 | BSE Equity / Equity Derivatives / SLB | 2023 | [Notice 20221208-31](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20221208-31); [change Notice 20230627-2](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20230627-2); [Equity Segment Master Circular 20230630-19](https://www.bseindia.com/markets/MarketInfo/DownloadAttach.aspx?attachedId=cb125690-a0f8-452a-ba6b-86cab98004bc&id=20230630-19) | 28-Jun annual date superseded by 27-Jun amendment to 29-Jun; primary amendment bytes pending |
@@ -37,12 +39,12 @@ NSE's 2023 Muhurat circular separately specifies a live Sunday session on 12-Nov
 
 ## Known coverage gaps
 
-- No complete annual source set is yet registered for all requested years.
+- No complete annual source set is yet registered for all requested years; 2021 is only at initial source-identification stage.
 - BSE primary notice bytes have not yet been preserved for the 2023 and 2024 annual notices.
 - Original bytes have not yet been committed and hashed for the listed records.
 - Subsequent amendments and exceptional/special trading sessions have not been exhaustively enumerated for any year.
 - The 2023 Bakri Id date change is now reconciled at notice-reference level (28-Jun superseded by 29-Jun); original amendment bytes and hash verification remain pending.
-- 2021 and years before 2022 remain outside the current register.
+- Years before 2021 remain outside the current register.
 - The Upstox current-year holiday endpoint is not historical source evidence.
 
 ## Fail-closed status

@@ -358,3 +358,6 @@ The historical NSE/BSE calendar register now includes NSE Capital Market annual 
 
 
 Calendar amendment reconciliation update: the 2023 Bakri Id date discrepancy is explained by NSE circular NSE/CMTR/57285 and BSE notice 20230627-2, both dated 27 June 2023, moving the trading holiday from 28 June to 29 June. BSE's 30 June 2023 Equity Segment Master Circular lists the revised date and identifies the BSE change notice. The source register now tracks both amendments; original primary notice bytes and SHA-256 verification remain outstanding. This is not a full-year completeness sign-off.
+
+
+Calendar source coverage has been extended to 2021: NSE Capital Market Circular NSE/CMTR/46623 (11-Dec-2020) and BSE Notice 20201210-7 (10-Dec-2020) are now listed. BSE primary notice bytes and later amendments/special-session evidence remain pending. See `historical-universe/evidence/EXCHANGE_CALENDAR_SOURCE_REGISTER.csv`.
