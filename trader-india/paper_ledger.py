@@ -203,6 +203,15 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             raise PaperLedgerError("Only a PLAN_READY manual trade plan can be paper-logged")
         if plan.get("execution") != "MANUAL_ONLY":
             raise PaperLedgerError("Only MANUAL_ONLY plans can enter the paper ledger")
+        raw_exchange = plan.get("exchange")
+        raw_symbol = plan.get("symbol")
+        if not isinstance(raw_exchange, str) or raw_exchange.strip().upper() not in ("NSE", "BSE"):
+            raise PaperLedgerError("Plan must identify a supported NSE or BSE listing")
+        if not isinstance(raw_symbol, str) or not raw_symbol.strip() or any(
+                character.isspace() for character in raw_symbol.strip()):
+            raise PaperLedgerError("Plan must contain a valid listing symbol")
+        plan_exchange = raw_exchange.strip().upper()
+        plan_symbol = raw_symbol.strip().upper()
         raw_isin = plan.get("isin")
         if raw_isin is not None:
             if (not isinstance(raw_isin, str) or len(raw_isin.strip()) != 12
@@ -311,7 +320,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             "trade_id": str(uuid.uuid4()),
             "trade_date": _validated_trade_date(day),
             "opened_at": datetime.datetime.now(IST).isoformat(),
-            "exchange": plan.get("exchange"), "symbol": plan.get("symbol"),
+            "exchange": plan_exchange, "symbol": plan_symbol,
             "isin": plan_isin,
             "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
             "planned_entry": plan.get("entry"), "actual_entry": entry,
