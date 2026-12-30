@@ -102,6 +102,12 @@ def evaluate_orb(bars, now, opening_range_minutes=15, interval_minutes=5):
         return {"status": "FORMING_RANGE", "exchange": _exchange(bars), "symbol": _symbol(bars),
                 "bars_in_range": len(range_bars), "bars_required": expected_range,
                 "opening_range_high": None, "opening_range_low": None, "trigger": None}
+    if usable and local_now < session_end:
+        latest_bar_end = usable[-1]["_time"] + bar_delta
+        if latest_bar_end > local_now:
+            raise OrbError("latest completed candle ends in the future")
+        if local_now - latest_bar_end > datetime.timedelta(minutes=2):
+            raise OrbError("market data is stale; latest completed candle ended more than 2 minutes ago")
     actual_range_times = {bar["_time"] for bar in range_bars}
     missing = expected_range_times - actual_range_times
     if missing:
