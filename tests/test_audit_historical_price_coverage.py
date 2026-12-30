@@ -1,4 +1,8 @@
+import contextlib
+import hashlib
 import importlib.util
+import io
+import json
 import pathlib
 import tempfile
 import unittest
@@ -239,6 +243,86 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
         row["timestamp"] = "2026-01-05T09:15:00+99:99"
         with self.assertRaisesRegex(audit.PriceCoverageError, "ISO timestamp"):
             audit.audit_price_coverage(universe(), {"candles": [row]})
+
+    def test_evidence_byte_integrity_does_not_unlock_backtest_readiness(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            files = {
+                "snapshot.json": b"snapshot bytes",
+                "source.html": b"source evidence",
+                "changes.json": b"no changes",
+            }
+            for name, data in files.items():
+                (root / name).write_bytes(data)
+            digest = lambda name: hashlib.sha256(files[name]).hexdigest()
+            doc = universe()
+            doc["coverage_to"] = "2026-01-31"
+            doc["source_manifest"] = {
+                "snapshots": [{
+                    "snapshot_date": "2026-01-31", "file": "snapshot.json",
+                    "sha256": digest("snapshot.json"),
+                    "source_urls": ["https://example.com/index"],
+                    "evidence_files": {"source.html": digest("source.html")},
+                    "member_count": 2,
+                }],
+                "changes_file": {
+                    "file": "changes.json", "sha256": digest("changes.json"),
+                    "event_count": 0, "evidence_files": {},
+                },
+            }
+            doc["coverage_method"] = (
+                "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS"
+            )
+            result = audit.audit_price_coverage(doc, {"candles": [candle()]}, evidence_root=root)
+            self.assertEqual(result["source_evidence_byte_integrity_status"], "VERIFIED")
+            self.assertTrue(result["source_evidence_byte_integrity_verified"])
+            self.assertEqual(result["source_evidence_files_checked"], 3)
+            self.assertTrue(result["membership_source_evidence_content_verified"])
+            self.assertTrue(result["membership_source_evidence_complete"])
+            self.assertFalse(result["source_authority_verified"])
+            self.assertFalse(result["membership_truth_independently_verified"])
+            self.assertFalse(result["price_history_completeness_verified"])
+            self.assertFalse(result["safe_to_use_for_point_in_time_backtest"])
+
+    def test_evidence_status_is_not_checked_or_failed_without_unlocking_readiness(self):
+        unchecked = audit.audit_price_coverage(universe(), {"candles": [candle()]})
+        self.assertEqual(unchecked["source_evidence_byte_integrity_status"], "NOT_CHECKED")
+        self.assertFalse(unchecked["membership_source_evidence_complete"])
+        self.assertFalse(unchecked["safe_to_use_for_point_in_time_backtest"])
+        with tempfile.TemporaryDirectory() as directory:
+            failed = audit.audit_price_coverage(
+                universe(), {"candles": [candle()]}, evidence_root=directory
+            )
+        self.assertEqual(failed["source_evidence_byte_integrity_status"], "FAILED")
+        self.assertFalse(failed["membership_source_evidence_content_verified"])
+        self.assertFalse(failed["source_authority_verified"])
+        self.assertFalse(failed["safe_to_use_for_point_in_time_backtest"])
+
+    def test_cli_reports_evidence_status_and_keeps_readiness_false(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            universe_path = root / "universe.json"
+            input_path = root / "input.json"
+            output_path = root / "report.json"
+            evidence_root = root / "evidence"
+            evidence_root.mkdir()
+            doc = universe()
+            universe_path.write_text(json.dumps(doc), encoding="utf-8")
+            input_path.write_text(json.dumps({"candles": [candle()]}), encoding="utf-8")
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                status = audit.main([
+                    "--universe", str(universe_path), "--input", str(input_path),
+                    "--evidence-root", str(evidence_root), "--out", str(output_path),
+                ])
+            self.assertEqual(status, 0)
+            report = json.loads(output_path.read_text(encoding="utf-8"))
+            summary = json.loads(stdout.getvalue())
+            self.assertEqual(report["source_evidence_byte_integrity_status"], "FAILED")
+            self.assertEqual(summary["source_evidence_byte_integrity_status"], "FAILED")
+            self.assertFalse(report["source_authority_verified"])
+            self.assertFalse(report["safe_to_use_for_point_in_time_backtest"])
+            self.assertFalse(summary["safe_to_use_for_point_in_time_backtest"])
 
 
 if __name__ == "__main__":
