@@ -228,6 +228,33 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertFalse(result["allowed"])
         self.assertTrue(result["reasons"])
 
+    def test_daily_gate_blocks_stale_open_trade_from_prior_date(self):
+        ledger.save_ledger(self.path, {"trades": [{
+            "trade_id": "prior-day-open",
+            "trade_date": "2026-12-27",
+            "status": "OPEN",
+            "planned_risk_inr": 50,
+        }]})
+        gate = ledger.check_daily_limits(
+            ledger.load_ledger(self.path), self.risk, "2026-12-28"
+        )
+        self.assertFalse(gate["allowed"])
+        self.assertIn(
+            "Open trade from another date requires reconciliation before new entries",
+            gate["reasons"],
+        )
+
+    def test_daily_snapshot_validates_dates_and_statuses_before_filtering(self):
+        cases = (
+            {"trade_id": "bad-date", "trade_date": "not-a-date", "status": "CLOSED"},
+            {"trade_id": "missing-date", "status": "CLOSED"},
+            {"trade_id": "bad-status", "trade_date": "2026-12-27", "status": "PENDING"},
+        )
+        for trade in cases:
+            with self.subTest(trade=trade):
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.daily_snapshot({"trades": [trade]}, "2026-12-28")
+
     def test_daily_snapshot_rejects_malformed_records_before_date_filtering(self):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "malformed trade record"):
             ledger.daily_snapshot({"trades": ["corrupt"]}, "2026-12-28")
