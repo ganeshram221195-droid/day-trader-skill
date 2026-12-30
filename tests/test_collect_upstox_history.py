@@ -34,7 +34,7 @@ class CollectorTests(unittest.TestCase):
 
     def test_load_inputs_accepts_verified_keys_without_tick_sizes(self):
         rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
-        self.assertEqual(rows, [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE000A01000"}])
+        self.assertEqual(rows, [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE000A01000", "isin": None}])
 
     def test_rejects_non_string_registry_identity_fields(self):
         data = json.loads(self.registry.read_text())
@@ -70,6 +70,34 @@ class CollectorTests(unittest.TestCase):
         data[1]["symbol"] = "AAA"
         self.registry.write_text(json.dumps(data))
         with self.assertRaises(collector.upstox.UpstoxDataError):
+            collector.load_inputs(self.registry, self.config)
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_attaches_verified_registry_identity_to_every_candle(self, fetch):
+        data = json.loads(self.registry.read_text())
+        data[0]["isin"] = "INE000A01000"
+        self.registry.write_text(json.dumps(data))
+        fetch.return_value = [{
+            "timestamp": "2026-01-05T09:15:00+05:30", "open": 10,
+            "high": 12, "low": 9, "close": 11, "volume": 5,
+        }]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(
+            rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+            pause_seconds=0
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(len(candles), 1)
+        self.assertEqual(candles[0]["exchange"], "NSE")
+        self.assertEqual(candles[0]["symbol"], "AAA")
+        self.assertEqual(candles[0]["instrument_key"], "NSE_EQ|INE000A01000")
+        self.assertEqual(candles[0]["isin"], "INE000A01000")
+
+    def test_load_inputs_rejects_malformed_registry_isin(self):
+        data = json.loads(self.registry.read_text())
+        data[0]["isin"] = "BAD"
+        self.registry.write_text(json.dumps(data))
+        with self.assertRaisesRegex(collector.upstox.UpstoxDataError, "12-character Indian ISIN"):
             collector.load_inputs(self.registry, self.config)
 
     @mock.patch.object(collector.upstox, "fetch_historical_candles")
