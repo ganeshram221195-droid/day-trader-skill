@@ -26,7 +26,12 @@ def _clock(epoch_ms):
 def build_calendar(holiday_rows, timing_fetcher=None, year=None):
     if not isinstance(holiday_rows, list):
         raise upstox.UpstoxDataError("Holiday data must be a list")
-    year = datetime.datetime.now(IST).date().year if year is None else int(year)
+    if year is None:
+        year = datetime.datetime.now(IST).date().year
+    elif isinstance(year, bool) or not isinstance(year, int):
+        raise upstox.UpstoxDataError("Calendar year must be an integer")
+    if year < 2000 or year > 2200:
+        raise upstox.UpstoxDataError("Calendar year must be a valid four-digit year")
     timing_cache = {}
     result = {
         "schema_version": 1,
@@ -55,6 +60,20 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
         opened = item.get("open_exchanges") or []
         if not isinstance(closed, list) or not isinstance(opened, list):
             raise upstox.UpstoxDataError("Holiday exchange lists are malformed")
+        if any(not isinstance(exchange, str) or exchange not in ("NSE", "BSE")
+               for exchange in closed):
+            raise upstox.UpstoxDataError("Holiday closed_exchanges contains an unsupported exchange")
+        if len(set(closed)) != len(closed):
+            raise upstox.UpstoxDataError("Holiday closed_exchanges contains a duplicate exchange")
+        opened_exchanges = []
+        for row in opened:
+            if not isinstance(row, dict) or row.get("exchange") not in ("NSE", "BSE"):
+                raise upstox.UpstoxDataError("Holiday open_exchanges contains a malformed exchange row")
+            opened_exchanges.append(row["exchange"])
+        if len(set(opened_exchanges)) != len(opened_exchanges):
+            raise upstox.UpstoxDataError("Holiday open_exchanges contains a duplicate exchange")
+        if set(closed) & set(opened_exchanges):
+            raise upstox.UpstoxDataError("An exchange cannot be both closed and open on the same date")
         for exchange in ("NSE", "BSE"):
             data = result["exchanges"][exchange]
             if exchange in closed:
