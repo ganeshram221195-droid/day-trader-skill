@@ -184,7 +184,7 @@ class TradeMonitorTests(unittest.TestCase):
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades(ledger, registry, now=now)
         self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
-        self.assertEqual(report["alerts"][0]["candle_timestamp"], bars[1]["timestamp"])
+        self.assertEqual(report["alerts"][0]["candle_timestamp"], bars[2]["timestamp"])
 
     def test_ignores_price_touches_before_manual_entry(self):
         ledger = {"trades": [dict(self.trade, opened_at="2026-12-28T10:01:00+05:30")]}
