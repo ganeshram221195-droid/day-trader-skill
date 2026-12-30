@@ -298,6 +298,36 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertLess(result["trades"][0]["net_pnl_inr"], -1)
         self.assertIn("DAILY_LOSS_LIMIT", [item["reason"] for item in result["skipped"]])
 
+
+    def test_rejects_boolean_or_string_numeric_risk_parameters(self):
+        for field, value in (("capital_inr", True), ("max_loss_per_trade_inr", "250"),
+                             ("tick_size", False), ("risk_reward", "2")):
+            with self.subTest(field=field, value=value):
+                args = {"capital_inr": 25000, "max_loss_per_trade_inr": 250,
+                        "tick_size": 0.05, "risk_reward": 1.0}
+                args[field] = value
+                with self.assertRaises(bt.BacktestError):
+                    bt.run_backtest([], **args)
+
+    def test_rejects_non_integer_or_boolean_backtest_limits(self):
+        for field, value in (("max_trades_per_day", True),
+                             ("max_trades_per_day", 2.0),
+                             ("opening_range_minutes", True),
+                             ("interval_minutes", 5.0),
+                             ("interval_minutes", False)):
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(bt.BacktestError):
+                    self.run_bt([], **{field: value})
+
+    def test_rejects_boolean_or_string_cost_assumptions(self):
+        for field, value in (("estimated_round_trip_cost_inr", True),
+                             ("estimated_round_trip_cost_inr", "5"),
+                             ("slippage_per_share_inr", False),
+                             ("slippage_per_share_inr", "0.05")):
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(bt.BacktestError):
+                    self.run_bt([], **{field: value})
+
     def test_empty_backtest_has_empty_breakdowns(self):
         result = self.run_bt([])
         self.assertEqual(result["breakdowns"], {"by_symbol": {}, "by_day": {}})
