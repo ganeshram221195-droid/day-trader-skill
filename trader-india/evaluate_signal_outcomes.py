@@ -67,12 +67,15 @@ def load_candle_dataset(path):
         stamp = _stamp(raw.get("timestamp"), "Candle timestamp")
         exchange = str(raw.get("exchange") or "").upper()
         symbol = str(raw.get("symbol") or "").upper()
+        isin = str(raw.get("isin") or "").strip().upper()
         if exchange not in ("NSE", "BSE") or not symbol:
             raise OutcomeError("Every candle requires NSE/BSE exchange and symbol")
-        identity = (exchange, symbol, stamp)
+        if len(isin) != 12 or not isin.startswith("IN") or not isin.isalnum():
+            raise OutcomeError("Every candle requires a valid Indian ISIN")
+        identity = (exchange, isin, stamp)
         if identity in seen_candles:
             raise OutcomeError("Duplicate candle timestamp for %s:%s: %s" % (
-                exchange, symbol, stamp.isoformat()))
+                exchange, isin, stamp.isoformat()))
         seen_candles.add(identity)
         try:
             o, h, low, close = [float(raw[key]) for key in ("open", "high", "low", "close")]
@@ -83,7 +86,7 @@ def load_candle_dataset(path):
                 or h < max(o, low, close) or low > min(o, h, close) or volume < 0):
             raise OutcomeError("Candle %s has invalid OHLCV values" % index)
         parsed.append({"timestamp": stamp, "exchange": exchange, "symbol": symbol,
-                       "open": o, "high": h, "low": low, "close": close})
+                       "isin": isin, "open": o, "high": h, "low": low, "close": close})
     return parsed, interval
 
 
@@ -119,13 +122,19 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0, interval_minut
     if status != "TRIGGERED":
         return dict(base, outcome_status="NOT_TRIGGERED")
     exchange, symbol = str(signal.get("exchange") or "").upper(), str(signal.get("symbol") or "").upper()
+    isin = str(signal.get("isin") or "").strip().upper()
+    if exchange not in ("NSE", "BSE") or not symbol:
+        return dict(base, outcome_status="CONFIG_REQUIRED", reason="INVALID_LISTING_IDENTITY")
+    if len(isin) != 12 or not isin.startswith("IN") or not isin.isalnum():
+        return dict(base, outcome_status="CONFIG_REQUIRED", reason="MISSING_OR_INVALID_STABLE_ISIN")
+    base["isin"] = isin
     signal_time = _stamp(signal.get("candle_timestamp"), "Signal candle timestamp")
     trigger = signal.get("trigger") or {}
     if not isinstance(trigger, dict):
         raise OutcomeError("Triggered signal requires a trigger object")
     entry_close = _number(trigger.get("close"), "Trigger close", positive=True)
     range_low = _number(signal.get("opening_range_low"), "Opening range low", positive=True)
-    tick = tick_sizes.get("%s:%s" % (exchange, symbol), tick_sizes.get(symbol))
+    tick = tick_sizes.get("%s:%s" % (exchange, isin))
     if tick is None:
         return dict(base, outcome_status="CONFIG_REQUIRED", reason="MISSING_VERIFIED_TICK_SIZE")
     tick = _number(tick, "Tick size", positive=True)
@@ -141,6 +150,7 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0, interval_minut
         if not isinstance(bar_time, datetime.datetime):
             bar_time = _stamp(bar_time, "Candle timestamp")
         if (str(raw_bar.get("exchange") or "").upper() != exchange
+                or str(raw_bar.get("isin") or "").strip().upper() != isin
                 or str(raw_bar.get("symbol") or "").upper() != symbol
                 or bar_time.date() != day or bar_time <= signal_time
                 or not (datetime.time(9, 15) <= bar_time.time() < datetime.time(15, 30))):
