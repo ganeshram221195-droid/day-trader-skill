@@ -241,9 +241,19 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
                     raise HistoricalFetchError("Provider candle timestamp must be ISO-8601")
                 if stamp.tzinfo is None or stamp.utcoffset() is None:
                     raise HistoricalFetchError("Upstox candle timestamp has no timezone offset")
-                local_day = stamp.astimezone(IST).date()
+                local_stamp = stamp.astimezone(IST)
+                local_day = local_stamp.date()
                 if local_day < chunk_start or local_day > chunk_end:
                     raise HistoricalFetchError("Provider returned candle outside requested chunk")
+                session_start = datetime.datetime.combine(local_day, datetime.time(9, 15), IST)
+                session_end = datetime.datetime.combine(local_day, datetime.time(15, 30), IST)
+                offset_seconds = (local_stamp - session_start).total_seconds()
+                if (local_stamp < session_start or local_stamp >= session_end
+                        or local_stamp.second != 0 or local_stamp.microsecond != 0
+                        or offset_seconds % (interval * 60) != 0):
+                    raise HistoricalFetchError(
+                        "Provider candle timestamp is outside the regular-session interval grid"
+                    )
                 values = _validated_candle_values(row)
                 identity = (exchange, instrument["isin"], stamp.astimezone(datetime.timezone.utc).isoformat())
                 if identity in seen:
