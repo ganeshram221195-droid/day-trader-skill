@@ -169,6 +169,25 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
             if not eligible_bars:
                 raise MonitorError("No candles overlap or follow the recorded trade entry time")
             ordered_bars = sorted(eligible_bars, key=lambda item: item[1])
+            session_start = datetime.datetime.combine(
+                now_ist.date(), datetime.time(9, 15), IST
+            )
+            elapsed = (opened_at.astimezone(IST) - session_start).total_seconds()
+            if elapsed < 0 or elapsed >= 375 * 60:
+                raise MonitorError("Trade entry time is outside the regular cash-market session")
+            expected_first_start = session_start + datetime.timedelta(
+                seconds=(int(elapsed) // (interval * 60)) * interval * 60
+            )
+            if ordered_bars[0][1] != expected_first_start:
+                raise MonitorError(
+                    "Missing entry-overlap candle; cannot safely monitor price touches"
+                )
+            delta = datetime.timedelta(minutes=interval)
+            for previous, current in zip(ordered_bars, ordered_bars[1:]):
+                if current[1] - previous[1] != delta:
+                    raise MonitorError(
+                        "Missing candle during open-trade monitoring; cannot rule out an earlier stop/target touch"
+                    )
             first_touch = None
             for bar, bar_start, bar_end in ordered_bars:
                 candidate = evaluate_trade(trade, bar)
