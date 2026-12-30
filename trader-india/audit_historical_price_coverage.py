@@ -240,7 +240,11 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
     no_candles = [row for row in rows if row["candle_count"] == 0]
     missing_keys = [row for row in rows if not row["instrument_key_verified"]]
     unverified_identity = sum(row["identity_unverified_candle_count"] for row in rows)
-    safe = not mismatch_count and not missing_keys and not no_candles and not unverified_identity
+    safe = (
+        not mismatch_count and not missing_keys and not no_candles
+        and not unverified_identity and not unmatched_count
+        and not out_of_membership_count
+    )
     return {
         "schema_version": 1,
         "audit_type": "POINT_IN_TIME_MEMBERSHIP_VS_HISTORICAL_PRICE_OBSERVATIONS",
