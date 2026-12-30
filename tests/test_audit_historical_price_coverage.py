@@ -137,6 +137,25 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
         self.assertEqual(result["candles_outside_membership_intervals"], 1)
         self.assertEqual(result["candles_for_symbols_outside_archive"], 1)
 
+    def test_unknown_and_out_of_membership_candles_fail_identity_presence_gate(self):
+        doc = universe()
+        doc["memberships"] = [doc["memberships"][0]]
+        result = audit.audit_price_coverage(doc, {"candles": [
+            candle(), candle(symbol="ZZZ", isin=None, key=None)
+        ]})
+        self.assertEqual(result["candles_for_symbols_outside_archive"], 1)
+        self.assertFalse(result["identity_and_presence_checks_passed"])
+        self.assertFalse(result["safe_to_use_for_point_in_time_backtest"])
+
+    def test_out_of_membership_interval_fails_identity_presence_gate(self):
+        doc = universe()
+        doc["memberships"] = [doc["memberships"][0]]
+        result = audit.audit_price_coverage(doc, {"candles": [
+            candle(), candle(symbol="AAA", day="2026-02-02")
+        ]})
+        self.assertEqual(result["candles_outside_membership_intervals"], 1)
+        self.assertFalse(result["identity_and_presence_checks_passed"])
+
     def test_rejects_naive_timestamp(self):
         row = candle()
         row["timestamp"] = "2026-01-05T09:15:00"
