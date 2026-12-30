@@ -74,9 +74,14 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
         if isin_value is not None and (
                 not isinstance(isin_value, str) or not isin_value.strip()):
             raise upstox.UpstoxDataError("Registry ISIN must be a non-empty string when supplied")
-        isin = isin_value.strip().upper() if isin_value is not None else None
-        if isin is not None and (len(isin) != 12 or not isin.startswith("IN")):
+        key_isin = key.split("|", 1)[1].strip().upper()
+        if len(key_isin) != 12 or not key_isin.startswith("IN") or not key_isin.isalnum():
+            raise upstox.UpstoxDataError("Verified instrument key must contain a valid Indian ISIN")
+        isin = isin_value.strip().upper() if isin_value is not None else key_isin
+        if len(isin) != 12 or not isin.startswith("IN") or not isin.isalnum():
             raise upstox.UpstoxDataError("Registry ISIN must be a 12-character Indian ISIN")
+        if isin != key_isin:
+            raise upstox.UpstoxDataError("Registry ISIN does not match verified instrument key")
         rows.append({"exchange": exchange, "symbol": symbol, "instrument_key": key, "isin": isin})
     if limit is not None:
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
