@@ -91,16 +91,21 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
                                if isinstance(row, dict) and row.get("exchange") == exchange), None)
                 if timing is None and open_row is not None:
                     timing = open_row
-                # A special-timing label is exchange-agnostic; only record an
-                # exchange when the API confirms that exchange actually opens.
-                if timing is not None:
-                    start = _clock(timing["start_time"]) if timing.get("start_time") is not None else None
-                    end = _clock(timing["end_time"]) if timing.get("end_time") is not None else None
-                    data["special_sessions"].append({
-                        "date": day.isoformat(),
-                        "description": str(item.get("description") or "Special timing"),
-                        "start_time": start, "end_time": end,
-                    })
+                # If a special-timing date is not explicitly closed, missing
+                # exchange timing must not make it look like a normal session.
+                # Preserve it as an excluded special date even when exact hours
+                # are unavailable; the calendar remains explicitly unverified.
+                start = (_clock(timing["start_time"])
+                         if timing is not None and timing.get("start_time") is not None else None)
+                end = (_clock(timing["end_time"])
+                       if timing is not None and timing.get("end_time") is not None else None)
+                description = str(item.get("description") or "Special timing")
+                if timing is None:
+                    description += " (timing unverified; excluded)"
+                data["special_sessions"].append({
+                    "date": day.isoformat(), "description": description,
+                    "start_time": start, "end_time": end,
+                })
     return result
 
 
