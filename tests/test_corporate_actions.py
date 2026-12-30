@@ -56,6 +56,28 @@ class CorporateActionTests(unittest.TestCase):
         self.assertEqual(metadata["adjusted_candle_count"], 1)
         self.assertEqual(metadata["dividend_adjustments"], "NOT_APPLIED")
 
+    def test_metadata_reports_only_events_applied_to_matching_candles(self):
+        bars = [candle("2026-05-29"), candle("2026-06-01")]
+        unmatched = action(event_id="UNMATCHED", isin="INE999Z01011")
+        adjusted, metadata = ca.apply_split_bonus_adjustments(
+            bars, {"schema_version": 1, "events": [action(), unmatched]},
+            "UNADJUSTED_VERIFIED"
+        )
+        self.assertEqual(metadata["event_count"], 2)
+        self.assertEqual(metadata["adjusted_candle_count"], 1)
+        self.assertEqual(metadata["adjusted_event_ids"], ["NSE:AAA:BONUS:2026-06-01"])
+        self.assertEqual(adjusted[1]["open"], 100.0)
+
+    def test_metadata_does_not_count_preexisting_unrelated_adjustment_ids(self):
+        bar = candle("2026-05-29")
+        bar["corporate_action_adjustments"] = ["PRIOR-EVENT"]
+        _, metadata = ca.apply_split_bonus_adjustments(
+            [bar], {"schema_version": 1, "events": []}, "UNADJUSTED_VERIFIED"
+        )
+        self.assertEqual(metadata["event_count"], 0)
+        self.assertEqual(metadata["adjusted_candle_count"], 0)
+        self.assertEqual(metadata["adjusted_event_ids"], [])
+
     def test_adjustment_refuses_unknown_or_already_adjusted_provider_data(self):
         for status in ("UNKNOWN", "SPLIT_BONUS_ADJUSTED"):
             with self.subTest(status=status):
