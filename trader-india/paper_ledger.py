@@ -40,6 +40,9 @@ def load_ledger(path):
         raise PaperLedgerError("Cannot read paper ledger: %s" % exc)
     if not isinstance(data, dict) or not isinstance(data.get("trades"), list):
         raise PaperLedgerError("Paper ledger must contain a trades array")
+    version = data.get("version", 1)
+    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
+        raise PaperLedgerError("Unsupported paper ledger schema version")
     seen_ids = set()
     for index, trade in enumerate(data["trades"]):
         if not isinstance(trade, dict):
