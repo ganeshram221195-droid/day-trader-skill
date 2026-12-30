@@ -123,6 +123,23 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                 )
                 for candle in fetched:
                     item = dict(candle)
+                    # Never overwrite a conflicting provider identity silently.
+                    provider_exchange = item.get("exchange")
+                    if provider_exchange is not None and (
+                            not isinstance(provider_exchange, str)
+                            or provider_exchange.strip().upper() != row["exchange"]):
+                        raise upstox.UpstoxDataError("Provider exchange identity mismatch for %s" % row["symbol"])
+                    provider_key = item.get("instrument_key")
+                    if provider_key is not None and (
+                            not isinstance(provider_key, str)
+                            or provider_key.strip() != row["instrument_key"]):
+                        raise upstox.UpstoxDataError("Provider instrument key mismatch for %s" % row["symbol"])
+                    provider_isin = item.get("isin")
+                    if provider_isin is not None and (
+                            not isinstance(provider_isin, str)
+                            or not row.get("isin")
+                            or provider_isin.strip().upper() != row["isin"]):
+                        raise upstox.UpstoxDataError("Provider ISIN mismatch for %s" % row["symbol"])
                     item["symbol"] = row["symbol"]
                     item["exchange"] = row["exchange"]
                     # Preserve the verified registry identity on every candle so
