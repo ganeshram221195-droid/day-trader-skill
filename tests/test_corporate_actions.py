@@ -82,19 +82,15 @@ class CorporateActionTests(unittest.TestCase):
     def test_adjusted_volume_remains_integer_and_rounds_to_nearest_share(self):
         bar = candle("2026-05-29")
         bar["volume"] = 1000
-        _, metadata = ca.apply_split_bonus_adjustments(
-            [bar], {"schema_version": 1, "events": [action(price_factor=0.6)]},
-            "UNADJUSTED_VERIFIED"
-        )
         # 1000 / 0.6 = 1666.66...; the backtester requires whole-share volume.
-        self.assertEqual(bar["volume"], 1000)  # Input is not mutated.
-        self.assertEqual(metadata["adjusted_candle_count"], 1)
-        adjusted, _ = ca.apply_split_bonus_adjustments(
+        adjusted, metadata = ca.apply_split_bonus_adjustments(
             [bar], {"schema_version": 1, "events": [action(price_factor=0.6)]},
             "UNADJUSTED_VERIFIED"
         )
         self.assertEqual(adjusted[0]["volume"], 1667)
         self.assertIs(type(adjusted[0]["volume"]), int)
+        self.assertEqual(bar["volume"], 1000)  # Input is not mutated.
+        self.assertEqual(metadata["adjusted_candle_count"], 1)
 
     def test_empty_event_document_is_not_reported_as_adjusted(self):
         _, metadata = ca.apply_split_bonus_adjustments(
