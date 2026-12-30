@@ -42,8 +42,25 @@ class FetchMarketCalendarTests(unittest.TestCase):
         self.assertEqual(special["date"], "2026-11-08")
         self.assertEqual(special["start_time"], "14:20")
         self.assertEqual(special["end_time"], "15:30")
-        self.assertEqual(result["exchanges"]["BSE"]["special_sessions"], [])
+        bse_special = result["exchanges"]["BSE"]["special_sessions"][0]
+        self.assertEqual(bse_special["date"], "2026-11-08")
+        self.assertIsNone(bse_special["start_time"])
+        self.assertIn("timing unverified", bse_special["description"])
         self.assertEqual(timing_calls, ["2026-11-08"])
+
+    def test_unresolved_special_timing_is_excluded_for_nonclosed_exchanges(self):
+        rows = [{"date": "2026-11-08", "description": "Special session",
+                 "holiday_type": "SPECIAL_TIMING", "closed_exchanges": [],
+                 "open_exchanges": []}]
+        result = exporter.build_calendar(rows, timing_fetcher=lambda day: [], year=2026)
+        for exchange in ("NSE", "BSE"):
+            with self.subTest(exchange=exchange):
+                special = result["exchanges"][exchange]["special_sessions"]
+                self.assertEqual(len(special), 1)
+                self.assertEqual(special[0]["date"], "2026-11-08")
+                self.assertIsNone(special[0]["start_time"])
+                self.assertIsNone(special[0]["end_time"])
+                self.assertIn("timing unverified", special[0]["description"])
 
     def test_does_not_mark_closed_exchange_as_special(self):
         rows = [{"date": "2026-12-25", "description": "Closed",
