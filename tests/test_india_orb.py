@@ -59,6 +59,57 @@ class IndiaOrbTests(unittest.TestCase):
         with self.assertRaisesRegex(orb.OrbError, "mixed instrument identities"):
             orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
 
+
+    def test_breakout_below_session_vwap_is_not_triggered(self):
+        bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101),
+                bar(9, 25, 103, 100, 102),
+                dict(bar(9, 30, 110, 100, 104), volume=100000)]
+        result = orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 35, tzinfo=IST))
+        self.assertEqual(result["status"], "NO_VWAP_CONFIRMATION")
+        self.assertGreater(result["first_breakout_without_vwap"]["vwap"], 104)
+        self.assertIsNone(result["trigger"])
+
+    def test_breakout_requires_close_above_both_range_and_vwap(self):
+        bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101),
+                bar(9, 25, 103, 100, 102),
+                dict(bar(9, 30, 110, 100, 104), volume=100000),
+                bar(9, 35, 107, 105, 106)]
+        result = orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 40, tzinfo=IST))
+        self.assertEqual(result["status"], "TRIGGERED")
+        self.assertEqual(result["trigger"]["time"], "2026-12-28T09:35:00+05:30")
+        self.assertGreater(result["trigger"]["close"], result["trigger"]["vwap"])
+
+    def test_vwap_does_not_use_future_candle_volume(self):
+        bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101),
+                bar(9, 25, 103, 100, 102), bar(9, 30, 104, 101, 103),
+                bar(9, 35, 105, 102, 104)]
+        baseline = orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 40, tzinfo=IST))
+        with_future = orb.evaluate_orb(
+            bars + [dict(bar(9, 40, 200, 190, 195), volume=10000000)],
+            datetime.datetime(2026, 12, 28, 9, 45, tzinfo=IST))
+        self.assertEqual(baseline["trigger"]["time"], with_future["trigger"]["time"])
+        self.assertEqual(baseline["trigger"]["vwap"], with_future["trigger"]["vwap"])
+
+    def test_missing_volume_fails_closed(self):
+        bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101),
+                bar(9, 25, 103, 100, 102)]
+        del bars[1]["volume"]
+        with self.assertRaisesRegex(orb.OrbError, "requires a non-negative integer volume"):
+            orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
+
+    def test_session_gap_after_opening_range_fails_closed(self):
+        bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101),
+                bar(9, 25, 103, 100, 102), bar(9, 35, 105, 102, 104)]
+        with self.assertRaisesRegex(orb.OrbError, "session candle sequence is incomplete"):
+            orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 40, tzinfo=IST))
+
+    def test_zero_session_volume_fails_closed(self):
+        bars = [dict(bar(9, 15, 101, 99, 100), volume=0),
+                dict(bar(9, 20, 102, 99, 101), volume=0),
+                dict(bar(9, 25, 103, 100, 102), volume=0)]
+        with self.assertRaisesRegex(orb.OrbError, "completed session volume is zero"):
+            orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
+
     def test_non_finite_price_is_rejected(self):
         bars = [bar(9, 15, float("nan"), 99, 100), bar(9, 20, 102, 99, 101),
                 bar(9, 25, 103, 100, 102)]
