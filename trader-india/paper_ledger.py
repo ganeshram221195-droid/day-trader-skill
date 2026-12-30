@@ -232,6 +232,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             raise PaperLedgerError("Entry fill must be positive and quantity must be a positive whole number")
         qty = int(raw_quantity)
         try:
+            planned_entry = _number(plan["entry"], "Planned entry")
             planned_risk = _number(plan["max_planned_loss_inr"], "Planned risk")
             max_trade_risk = _number(risk_limits["max_loss_per_trade_inr"], "Maximum trade risk")
             stop_loss = _number(plan["stop_loss"], "Stop-loss")
@@ -239,11 +240,14 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             estimated_costs = _number(plan.get("estimated_round_trip_cost_inr", 0.0), "Estimated costs")
         except (TypeError, ValueError, KeyError):
             raise PaperLedgerError("Per-trade risk, stop-loss, target and plan risk must be configured")
-        if not all(map(math.isfinite, (planned_risk, max_trade_risk, stop_loss, target, estimated_costs))):
-            raise PaperLedgerError("Plan risk, stop-loss, target and costs must be finite")
-        if (planned_risk <= 0 or max_trade_risk <= 0 or stop_loss <= 0
-                or target <= 0 or estimated_costs < 0):
-            raise PaperLedgerError("Plan has invalid per-trade risk, stop-loss, target or costs")
+        if not all(map(math.isfinite, (planned_entry, planned_risk, max_trade_risk,
+                                        stop_loss, target, estimated_costs))):
+            raise PaperLedgerError("Plan entry, risk, stop-loss, target and costs must be finite")
+        if (planned_entry <= 0 or planned_risk <= 0 or max_trade_risk <= 0
+                or stop_loss <= 0 or target <= 0 or estimated_costs < 0):
+            raise PaperLedgerError("Plan has invalid entry, per-trade risk, stop-loss, target or costs")
+        if not stop_loss < planned_entry < target:
+            raise PaperLedgerError("Planned entry must be above stop-loss and below target")
         if planned_risk > max_trade_risk:
             raise PaperLedgerError("Plan exceeds per-trade risk limit")
         if entry <= stop_loss:
@@ -323,7 +327,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             "exchange": plan_exchange, "symbol": plan_symbol,
             "isin": plan_isin,
             "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
-            "planned_entry": plan.get("entry"), "actual_entry": entry,
+            "planned_entry": planned_entry, "actual_entry": entry,
             "stop_loss": plan.get("stop_loss"), "target": plan.get("target"),
             "planned_round_trip_cost_estimate_inr": estimated_costs,
             "planned_risk_inr": actual_planned_risk, "status": "OPEN", "realized_pnl_inr": None,
