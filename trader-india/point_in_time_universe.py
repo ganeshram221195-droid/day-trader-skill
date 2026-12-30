@@ -5,6 +5,7 @@ interval is also inclusive and asserts that the supplied membership list is
 complete for the named universe and exchange during that interval.
 """
 import datetime
+import hashlib
 from urllib.parse import urlsplit
 
 
@@ -133,6 +134,70 @@ def _source_manifest_complete(document):
     if set(event_evidence) != {event.get("evidence_file") for event in events}:
         return False
     return document.get("coverage_method") == "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS"
+
+def verify_source_manifest_files(document, evidence_root):
+    """Verify every manifest-listed file against its SHA-256 digest.
+
+    Paths are relative to evidence_root. Resolved paths must remain inside
+    that directory; missing files, symlink escapes, and hash mismatches fail.
+    This verifies byte integrity, not whether a source is authoritative.
+    """
+    if not isinstance(document, dict) or not _source_manifest_complete(document):
+        return {"verified": False, "reason": "SOURCE_MANIFEST_NOT_STRUCTURALLY_COMPLETE",
+                "files_checked": 0, "files": []}
+    try:
+        root = __import__("pathlib").Path(evidence_root).resolve(strict=True)
+        if not root.is_dir():
+            raise OSError("evidence_root is not a directory")
+    except (OSError, TypeError, ValueError):
+        return {"verified": False, "reason": "INVALID_EVIDENCE_ROOT",
+                "files_checked": 0, "files": []}
+
+    expected = []
+    manifest = document["source_manifest"]
+    for snapshot in manifest["snapshots"]:
+        expected.append((snapshot["file"], snapshot["sha256"]))
+        expected.extend(snapshot["evidence_files"].items())
+    changes = manifest["changes_file"]
+    expected.append((changes["file"], changes["sha256"]))
+    expected.extend(changes["evidence_files"].items())
+
+    results = []
+    seen = set()
+    for relative, digest in expected:
+        if relative in seen:
+            results.append({"file": relative, "verified": False,
+                            "reason": "DUPLICATE_MANIFEST_PATH"})
+            continue
+        seen.add(relative)
+        try:
+            candidate = root / relative
+            resolved = candidate.resolve(strict=True)
+            if not resolved.is_relative_to(root):
+                raise ValueError("PATH_ESCAPES_EVIDENCE_ROOT")
+            if not resolved.is_file():
+                raise ValueError("NOT_A_REGULAR_FILE")
+            hasher = hashlib.sha256()
+            with resolved.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    hasher.update(chunk)
+            actual = hasher.hexdigest()
+            if actual.lower() != digest.lower():
+                results.append({"file": relative, "verified": False,
+                                "reason": "SHA256_MISMATCH", "actual_sha256": actual})
+            else:
+                results.append({"file": relative, "verified": True,
+                                "sha256": actual})
+        except FileNotFoundError:
+            results.append({"file": relative, "verified": False,
+                            "reason": "FILE_NOT_FOUND"})
+        except (OSError, ValueError, TypeError):
+            results.append({"file": relative, "verified": False,
+                            "reason": "UNSAFE_OR_UNREADABLE_PATH"})
+    verified = bool(results) and all(item["verified"] for item in results)
+    return {"verified": verified, "reason": None if verified else "EVIDENCE_FILE_CHECK_FAILED",
+            "files_checked": len(results), "files": results}
+
 
 def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
     if (not isinstance(document, dict) or isinstance(document.get("schema_version"), bool)
