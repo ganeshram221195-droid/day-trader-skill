@@ -105,21 +105,23 @@ class UpstoxScannerTests(unittest.TestCase):
         self.assertEqual(result["isin"], "INE123A01016")
         self.assertLessEqual(result["max_planned_loss_inr"], 125)
 
-    def test_rejects_ready_plan_with_mismatched_listing_identity(self):
-        cases = (
-            {"exchange": "BSE", "symbol": "AAA", "isin": "INE123A01016"},
-            {"exchange": "NSE", "symbol": "BBB", "isin": "INE123A01016"},
-            {"exchange": "NSE", "symbol": "AAA", "isin": "INE456B01018"},
-            {"exchange": "NSE", "symbol": "AAA"},
-        )
-        for identity in cases:
-            report = self.report()
-            report["results"][0]["trade_plan"] = dict(
-                status="PLAN_READY", execution="MANUAL_ONLY", **identity
-            )
-            with self.subTest(identity=identity), tempfile.TemporaryDirectory() as folder:
-                with self.assertRaisesRegex(journal.SignalJournalError, "identity"):
-                    journal.record_report(report, pathlib.Path(folder) / "signals.jsonl")
+    def test_trade_plan_rejects_signal_identity_mismatch(self):
+        settings = {
+            "capital_inr": 25000, "max_loss_per_trade_inr": 125,
+            "max_position_value_inr": None, "risk_reward": 2.0,
+            "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.1,
+            "instrument_tick_sizes": {"NSE:INE123A01016": 0.05},
+        }
+        row = {"exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016"}
+        for mismatch in ({"exchange": "BSE"}, {"symbol": "BBB"}):
+            signal = {
+                "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
+                "opening_range_low": 99.0, "trigger": {"close": 103.5},
+            }
+            signal.update(mismatch)
+            with self.subTest(mismatch=mismatch):
+                with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "does not match"):
+                    scanner.create_plan_for_signal(signal, row, settings)
 
     def test_symbol_keyed_tick_size_does_not_apply_without_stable_isin(self):
         signal = {
@@ -132,10 +134,10 @@ class UpstoxScannerTests(unittest.TestCase):
             "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.1,
             "instrument_tick_sizes": {"NSE:AAA": 0.05},
         }
-        result = scanner.create_plan_for_signal(
-            signal, {"exchange": "NSE", "symbol": "AAA"}, settings
-        )
-        self.assertEqual(result["status"], "CONFIG_REQUIRED")
+        with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "stable ISIN"):
+            scanner.create_plan_for_signal(
+                signal, {"exchange": "NSE", "symbol": "AAA"}, settings
+            )
 
     def test_registry_rejects_isin_mismatch_with_verified_key(self):
         rows = [{
@@ -157,7 +159,7 @@ class UpstoxScannerTests(unittest.TestCase):
             "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.1,
             "instrument_tick_sizes": {},
         }
-        result = scanner.create_plan_for_signal(signal, {"exchange": "NSE", "symbol": "AAA"}, settings)
+        result = scanner.create_plan_for_signal(signal, {"exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016"}, settings)
         self.assertEqual(result["status"], "CONFIG_REQUIRED")
 
     def test_daily_risk_gate_blocks_ready_orb_plan(self):
