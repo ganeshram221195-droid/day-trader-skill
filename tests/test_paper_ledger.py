@@ -52,6 +52,16 @@ class PaperLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ledger.PaperLedgerError, "duplicate trade ID"):
             ledger.load_ledger(self.path)
 
+    def test_load_rejects_unsupported_or_boolean_schema_version(self):
+        for version in (2, 0, True, "1"):
+            with self.subTest(version=version):
+                pathlib.Path(self.path).write_text(
+                    json.dumps({"version": version, "trades": []}),
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(ledger.PaperLedgerError, "Unsupported paper ledger schema version"):
+                    ledger.load_ledger(self.path)
+
     def test_load_rejects_missing_trade_id_and_non_object_record(self):
         for trades in ([{"status": "OPEN"}], ["not-a-trade"]):
             with self.subTest(trades=trades):
