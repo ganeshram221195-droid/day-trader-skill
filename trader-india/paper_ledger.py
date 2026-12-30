@@ -30,7 +30,7 @@ def _ledger_lock(path):
         if os.name == "nt":
             import msvcrt
             if os.fstat(handle.fileno()).st_size == 0:
-                handle.write(b"\\0")
+                handle.write(b"\0")
                 handle.flush()
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
