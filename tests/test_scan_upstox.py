@@ -35,6 +35,16 @@ class UpstoxScannerTests(unittest.TestCase):
                 with self.assertRaises(scanner.upstox.UpstoxDataError):
                     scanner.load_registry_from_rows([row], ("NSE", "BSE"))
 
+    def test_registry_ignores_malformed_fields_on_unselected_exchange(self):
+        rows = [
+            {"exchange": "BSE", "symbol": None},
+            {"exchange": "NSE", "symbol": "AAA",
+             "instrument_key": "NSE_EQ|INE123A01016",
+             "instrument_key_verified": True},
+        ]
+        loaded = scanner.load_registry_from_rows(rows, ("NSE",))
+        self.assertEqual([row["symbol"] for row in loaded], ["AAA"])
+
     def test_registry_tick_size_requires_explicit_verification(self):
         rows = [{
             "exchange": "NSE", "symbol": "AAA",
