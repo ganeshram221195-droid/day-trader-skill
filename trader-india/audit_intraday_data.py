@@ -97,7 +97,10 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         observed = {}
         for stamp, volume in records:
             if stamp.time() < datetime.time(9, 15) or stamp.time() >= datetime.time(15, 30):
-                continue
+                raise DataAuditError(
+                    "Candle timestamp outside the regular 09:15-15:30 IST session: %s"
+                    % stamp.isoformat()
+                )
             seconds = (stamp - datetime.datetime.combine(day, datetime.time(9, 15), IST)).total_seconds()
             if seconds < 0 or seconds % (interval_minutes * 60) != 0:
                 raise DataAuditError("Misaligned candle timestamp: %s" % stamp.isoformat())
