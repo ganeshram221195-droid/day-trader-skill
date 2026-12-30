@@ -29,7 +29,7 @@ def _ceil_to_tick(value, tick_size):
 
 
 def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
-                         risk_reward=2.0, tick_size=0.05,
+                         risk_reward=2.0, tick_size=None,
                          max_position_value_inr=None,
                          estimated_round_trip_cost_inr=0.0,
                          slippage_per_share_inr=0.0):
@@ -55,6 +55,8 @@ def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
         slippage = _number(slippage_per_share_inr, "Slippage")
     except (KeyError, TypeError, ValueError):
         raise TradePlanError("required prices and risk settings must be numeric")
+    if tick_size is None:
+        raise TradePlanError("tick_size must be explicitly supplied from a verified instrument mapping")
     if min(entry_raw, range_low, capital, risk_budget, rr, tick) <= 0:
         raise TradePlanError("prices, capital, risk budget, R:R and tick size must be positive")
     if fixed_cost < 0 or slippage < 0:
