@@ -150,7 +150,7 @@ def create_plan_for_signal(signal, row, settings):
             "status": "CONFIG_REQUIRED",
             "reason": "Set capital, per-trade risk, estimated costs, slippage and the verified instrument tick size in config."
         }
-    return trade_plan.build_orb_trade_plan(
+    plan = trade_plan.build_orb_trade_plan(
         signal,
         capital_inr=settings["capital_inr"],
         max_loss_per_trade_inr=settings["max_loss_per_trade_inr"],
@@ -160,6 +160,14 @@ def create_plan_for_signal(signal, row, settings):
         slippage_per_share_inr=settings["slippage_per_share_inr"],
         tick_size=tick_size,
     )
+    if plan.get("status") == "PLAN_READY":
+        raw_isin = row.get("isin")
+        instrument_key = row.get("instrument_key")
+        if raw_isin is None and isinstance(instrument_key, str) and "|" in instrument_key:
+            raw_isin = instrument_key.split("|", 1)[1]
+        if raw_isin is not None:
+            plan["isin"] = str(raw_isin).strip().upper()
+    return plan
 
 
 def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
