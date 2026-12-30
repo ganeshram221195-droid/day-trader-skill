@@ -22,9 +22,12 @@ IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 def _stamp(bar):
     try:
-        value = datetime.datetime.fromisoformat(str(bar["timestamp"]))
+        raw_timestamp = bar["timestamp"]
+        if not isinstance(raw_timestamp, str):
+            raise ValueError("timestamp must be a string")
+        value = datetime.datetime.fromisoformat(raw_timestamp)
     except (KeyError, TypeError, ValueError):
-        raise BacktestError("Every candle needs an ISO timestamp")
+        raise BacktestError("Every candle needs an ISO timestamp string")
     if value.tzinfo is None or value.utcoffset() is None:
         raise BacktestError("Candle timestamps must include a valid timezone offset")
     return value.astimezone(IST)
@@ -234,8 +237,12 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             raise BacktestError("Candle has invalid OHLCV values")
         if volume == 0:
             zero_volume_candle_count += 1
-        exchange = str(raw.get("exchange") or "").upper()
-        symbol = str(raw.get("symbol") or "")
+        raw_exchange = raw.get("exchange")
+        raw_symbol = raw.get("symbol")
+        if not isinstance(raw_exchange, str) or not isinstance(raw_symbol, str):
+            raise BacktestError("Each candle requires string NSE/BSE exchange and symbol fields")
+        exchange = raw_exchange.strip().upper()
+        symbol = raw_symbol.strip().upper()
         if exchange not in ("NSE", "BSE") or not symbol:
             raise BacktestError("Each candle requires NSE/BSE exchange and symbol")
         day = stamp.date()
