@@ -115,19 +115,24 @@ def _first_vwap_confirmed_trigger(session, range_high, range_end):
     cumulative_pv = 0.0
     cumulative_volume = 0
     breakout_without_vwap = False
+    zero_volume_seen = False
     for bar in session:
         volume = bar.get("volume", 0)
         if volume == 0:
-            return None, True, breakout_without_vwap, None
-        typical_price = (float(bar["high"]) + float(bar["low"]) + float(bar["close"])) / 3.0
-        cumulative_pv += typical_price * volume
-        cumulative_volume += volume
+            zero_volume_seen = True
+        else:
+            typical_price = (float(bar["high"]) + float(bar["low"]) + float(bar["close"])) / 3.0
+            cumulative_pv += typical_price * volume
+            cumulative_volume += volume
         if bar["_stamp"] < range_end:
             continue
-        if cumulative_volume <= 0:
-            continue
-        session_vwap = cumulative_pv / cumulative_volume
         if float(bar["close"]) > range_high:
+            if zero_volume_seen:
+                return None, True, breakout_without_vwap, None
+            if cumulative_volume <= 0:
+                breakout_without_vwap = True
+                continue
+            session_vwap = cumulative_pv / cumulative_volume
             if float(bar["close"]) > session_vwap:
                 return bar, False, breakout_without_vwap, session_vwap
             breakout_without_vwap = True
