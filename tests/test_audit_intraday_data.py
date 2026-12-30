@@ -67,6 +67,22 @@ class IntradayAuditTests(unittest.TestCase):
         result = audit.audit_report(dataset, 5)
         self.assertEqual(result["session_count_audited"], 0)
 
+    def test_provided_calendar_is_not_mislabeled_as_source_verified(self):
+        calendar_document = {
+            "schema_version": 1, "year": 2026,
+            "exchanges": {
+                "NSE": {"closed_dates": [], "special_sessions": []},
+                "BSE": {"closed_dates": [], "special_sessions": []},
+            },
+        }
+        result = audit.audit_report(
+            {"candles": [candle("09:15:00")]}, 5, calendar_document
+        )
+        self.assertEqual(
+            result["calendar_policy"],
+            "PROVIDED_CALENDAR_SCHEMA_VALIDATED_SOURCE_UNVERIFIED",
+        )
+
     def test_rejects_naive_timestamp(self):
         row = candle("09:15:00")
         row["timestamp"] = "2026-01-05T09:15:00"
