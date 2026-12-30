@@ -31,10 +31,11 @@ you have manually entered the trade and know the actual fill, run:
 The command reads risk_limits from trader-india/india_config.json. It rejects
 non-manual plans, plans over the configured per-trade risk, and entries blocked
 by the daily trade-count or loss gate. Plan and risk values must be JSON numbers;
-numeric strings and booleans are rejected. A plan must also identify a valid
-NSE or BSE listing symbol. The verified ISIN is retained when present so the
-monitor can resolve the security independently of a later ticker rename. It
-records the actual entry fill and prints a trade ID.
+numeric strings and booleans are rejected. The planned entry must be a finite
+price strictly between the stop-loss and target. A plan must also identify a
+valid NSE or BSE listing symbol. The verified ISIN is retained when present so
+the monitor can resolve the security independently of a later ticker rename.
+It records the actual entry fill and prints a trade ID.
 
 ## Record a manually entered exit
 
