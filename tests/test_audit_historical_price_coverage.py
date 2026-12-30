@@ -1,5 +1,6 @@
 import importlib.util
 import pathlib
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).parents[1]
@@ -176,6 +177,28 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
         second["timestamp"] = "2026-01-05T03:45:00+00:00"
         with self.assertRaisesRegex(audit.PriceCoverageError, "Duplicate"):
             audit.audit_price_coverage(universe(), {"candles": [first, second]})
+
+    def test_cli_refuses_to_overwrite_input_or_existing_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            shared = root / "shared.json"
+            shared.write_text("preserve", encoding="utf-8")
+            self.assertEqual(audit.main([
+                "--universe", str(shared), "--input", str(shared), "--out", str(shared)
+            ]), 1)
+            self.assertEqual(shared.read_text(encoding="utf-8"), "preserve")
+
+            universe_path = root / "universe.json"
+            input_path = root / "input.json"
+            output_path = root / "report.json"
+            universe_path.write_text("{}", encoding="utf-8")
+            input_path.write_text("{}", encoding="utf-8")
+            output_path.write_text("preserve report", encoding="utf-8")
+            self.assertEqual(audit.main([
+                "--universe", str(universe_path), "--input", str(input_path),
+                "--out", str(output_path)
+            ]), 1)
+            self.assertEqual(output_path.read_text(encoding="utf-8"), "preserve report")
 
     def test_rejects_timestamp_with_invalid_timezone_offset(self):
         row = candle()
