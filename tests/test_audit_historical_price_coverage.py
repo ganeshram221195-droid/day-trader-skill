@@ -70,6 +70,7 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
     def test_reports_member_without_any_price_observations(self):
         result = audit.audit_price_coverage(universe(), {"candles": [candle()]})
         self.assertEqual(result["members_with_any_observed_candles"], 1)
+        self.assertFalse(result["membership_source_evidence_content_verified"])
         self.assertEqual(result["members_with_no_observed_candles"], 1)
         self.assertEqual(result["no_candle_members"][0]["symbol"], "BBB")
         self.assertFalse(result["price_history_completeness_verified"])
