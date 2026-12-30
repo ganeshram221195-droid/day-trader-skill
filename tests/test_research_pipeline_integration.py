@@ -55,7 +55,7 @@ class ResearchPipelineIntegrationTests(unittest.TestCase):
             "strategy": "orb", "interval_minutes": 5, "paper": True,
             "live_trading_enabled": False,
             "results": [{
-                "exchange": "NSE", "symbol": "AAA", "status": "TRIGGERED",
+                "exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016", "status": "TRIGGERED",
                 "latest_bar": {"timestamp": "2026-12-28T09:30:00+05:30"},
                 "signal_check": {
                     "status": "TRIGGERED", "opening_range_high": 102,
