@@ -77,8 +77,9 @@ populate all of the following from your own documented assumptions:
 - `trade_plan_cost_estimates.estimated_round_trip_cost_inr`
 - `trade_plan_cost_estimates.slippage_per_share_inr`
 - `instrument_tick_sizes`, keyed exactly as `EXCHANGE:ISIN` (for example,
-  `NSE:INE002A01018`). This binds the tick size to the security identity,
-  so historical reuse or renaming of a ticker cannot inherit another
+  `NSE:INE002A01018`). The scanner resolves this key from the registry ISIN
+  and verified instrument key; it does not fall back to ticker-based keys.
+  This prevents a reused or renamed ticker from inheriting another
   instrument's tick-size assumption.
 
 An optional `risk_limits.max_position_value_inr` caps the position value.
@@ -114,10 +115,14 @@ See the official [Upstox brokerage schedule](https://upstox.com/brokerage-charge
 The Upstox BOD instrument JSON includes `instrument_key`, `trading_symbol`,
 `instrument_type`, and `tick_size`. Use only cash-equity records
 (`NSE_EQ` / `BSE_EQ`, equity type) and preserve the tick size from the
-current instrument master in each registry row. The scanner uses that
-row-level tick size when present; otherwise it requires an explicit
-`EXCHANGE:ISIN` value in `instrument_tick_sizes`. Do not use a universal
-tick-size default. Upstox refreshes its BOD instrument files daily.
+current instrument master in each registry row. The scanner accepts a row-level `tick_size` only when the registry also sets
+`tick_size_verified: true`; otherwise that value is ignored. The current
+registry builder emits native-unit fields with `tick_size_verified: false`,
+so they are not consumed by the trade planner. If no independently verified
+rupee-denominated row-level value exists, the scanner requires an explicit
+`EXCHANGE:ISIN` value in `instrument_tick_sizes`. It never falls back to
+ticker-based mappings or a universal default. Upstox refreshes its BOD
+instrument files daily.
 See the [official instrument documentation](https://upstox.com/developer/api-documentation/instruments/).
 
 ## Safety
