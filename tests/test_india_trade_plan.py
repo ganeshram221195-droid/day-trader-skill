@@ -114,6 +114,16 @@ class IndiaTradePlanTests(unittest.TestCase):
                 with self.assertRaises(plan.TradePlanError):
                     build_plan(signal(), **kwargs)
 
+    def test_rejects_numeric_string_market_prices(self):
+        item = signal()
+        item["trigger"]["close"] = "103.5"
+        with self.assertRaises(plan.TradePlanError):
+            build_plan(item, capital_inr=25000, max_loss_per_trade_inr=125)
+        item = signal()
+        item["opening_range_low"] = "99.0"
+        with self.assertRaises(plan.TradePlanError):
+            build_plan(item, capital_inr=25000, max_loss_per_trade_inr=125)
+
     def test_rejects_boolean_market_prices(self):
         for field in ("close",):
             item = signal()
