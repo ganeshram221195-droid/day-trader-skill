@@ -328,6 +328,18 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
                             "detail": "PRE_SIGNAL_OR_SIGNAL"})
             continue
         if trigger is None:
+            # A no-trade conclusion is only valid when the post-opening-range
+            # session data is contiguous through the final regular-session bar.
+            # Otherwise a missing candle could contain the first breakout.
+            session_close = datetime.datetime.combine(day, datetime.time(15, 30), IST)
+            final_expected_bar = session_close - delta
+            if not _has_contiguous_bars(later, range_end, final_expected_bar, delta):
+                skipped.append({
+                    "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                    "reason": "INCOMPLETE_INTRADAY_DATA",
+                    "detail": "CANNOT_CONFIRM_NO_SIGNAL_WITH_INCOMPLETE_SESSION",
+                })
+                continue
             if breakout_without_vwap:
                 skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                                 "reason": "NO_VWAP_CONFIRMATION"})
