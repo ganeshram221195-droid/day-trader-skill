@@ -60,6 +60,19 @@ class HistoricalPriceImportTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertEqual(pathlib.Path(path).read_text(encoding="utf-8"), original)
 
+    def test_cli_refuses_to_overwrite_existing_output_file(self):
+        source = self.write_csv([ROW])
+        output = pathlib.Path(source + ".json")
+        output.write_text("preserve existing content", encoding="utf-8")
+        result = module.main([
+            "--input", source, "--provider", "Vendor", "--interval", "5",
+            "--adjustment-status", "UNKNOWN", "--rights-status", "UNKNOWN",
+            "--out", str(output),
+        ])
+        self.assertEqual(result, 1)
+        self.assertEqual(output.read_text(encoding="utf-8"), "preserve existing content")
+        output.unlink()
+
     def test_rejects_naive_timestamp(self):
         row = list(ROW)
         row[0] = "2026-01-05T09:15:00"
