@@ -59,6 +59,48 @@ class IntradayAuditTests(unittest.TestCase):
         self.assertIn("2026-01-05T09:20:00+05:30", session["missing_timestamps"])
         self.assertEqual(result["calendar_policy"], "WEEKENDS_ONLY_NO_HOLIDAY_VERIFICATION")
 
+    def test_reports_a_whole_missing_session_from_collector_metadata(self):
+        dataset = {
+            "date_range": {"from": "2026-01-05", "to": "2026-01-05"},
+            "requested_instruments": [{"exchange": "NSE", "symbol": "AAA", "isin": "INE000A01001"}],
+            "candles": [],
+        }
+        result = audit.audit_report(dataset, 5)
+        self.assertEqual(result["session_count_audited"], 1)
+        self.assertEqual(result["sessions_with_no_candles_observed"], 1)
+        session = result["sessions"][0]
+        self.assertEqual(session["observed_intervals"], 0)
+        self.assertEqual(session["missing_interval_count"], 75)
+        self.assertEqual(session["session_status"],
+                         "NO_CANDLES_OBSERVED_POSSIBLE_CLOSED_DAY_OR_DATA_GAP")
+        self.assertIn("may also be holidays", result["interpretation"])
+
+    def test_calendar_excludes_known_closed_day_from_empty_session_candidates(self):
+        calendar_document = {
+            "schema_version": 1, "year": 2026,
+            "exchanges": {
+                "NSE": {"closed_dates": ["2026-01-05"], "special_sessions": []},
+                "BSE": {"closed_dates": [], "special_sessions": []},
+            },
+        }
+        dataset = {
+            "date_range": {"from": "2026-01-05", "to": "2026-01-06"},
+            "requested_instruments": [{"exchange": "NSE", "symbol": "AAA"}],
+            "candles": [],
+        }
+        result = audit.audit_report(dataset, 5, calendar_document)
+        self.assertEqual([item["date"] for item in result["sessions"]], ["2026-01-06"])
+
+    def test_rejects_malformed_requested_instrument_metadata(self):
+        dataset = {
+            "date_range": {"from": "2026-01-05", "to": "2026-01-05"},
+            "requested_instruments": [{"exchange": "NSE", "symbol": "AAA"},
+                                      {"exchange": "NSE", "symbol": "AAA"}],
+            "candles": [],
+        }
+        with self.assertRaisesRegex(audit.DataAuditError, "duplicate requested"):
+            audit.audit_report(dataset, 5)
+
     def test_counts_zero_volume_separately_from_missing_timestamps(self):
         dataset = {"candles": [candle("09:15:00", 0), candle("09:20:00", 100)]}
         result = audit.audit_report(dataset, 5)
