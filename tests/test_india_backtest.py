@@ -164,6 +164,28 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(result["trades"], [])
         self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_INTRADAY_DATA")
 
+    def test_missing_candle_in_no_signal_session_is_not_silently_ignored(self):
+        import datetime
+        start = datetime.datetime(2026, 12, 28, 9, 15)
+        bars = []
+        for i in range(75):
+            stamp = start + datetime.timedelta(minutes=5 * i)
+            if stamp.strftime("%H:%M:%S") == "09:40:00":
+                continue
+            bars.append({
+                "timestamp": stamp.strftime("%Y-%m-%dT%H:%M:%S+05:30"),
+                "exchange": "NSE", "symbol": "AAA",
+                "open": 100, "high": 102, "low": 99, "close": 101,
+                "volume": 1000,
+            })
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertEqual(result["skipped"][0]["reason"], "INCOMPLETE_INTRADAY_DATA")
+        self.assertEqual(
+            result["skipped"][0]["detail"],
+            "CANNOT_CONFIRM_NO_SIGNAL_WITH_INCOMPLETE_SESSION",
+        )
+
     def test_session_close_requires_final_regular_session_candle(self):
         bars = [
             candle("09:15:00", 100, 101, 99, 100),
