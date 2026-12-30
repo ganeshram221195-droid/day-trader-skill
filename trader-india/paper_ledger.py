@@ -23,7 +23,9 @@ class PaperLedgerError(ValueError):
 @contextlib.contextmanager
 def _ledger_lock(path):
     """Serialize read-modify-write operations across processes."""
-    lock_path = str(pathlib.Path(path).resolve()) + ".lock"
+    target = pathlib.Path(path).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = str(target) + ".lock"
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     handle = os.fdopen(fd, "r+b")
     try:
