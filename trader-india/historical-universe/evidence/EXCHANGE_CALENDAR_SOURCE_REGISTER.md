@@ -10,6 +10,7 @@ Machine-readable records: `exchange-calendar-source-register.csv`.
 
 | Exchange / segment | Year | Source records identified | Status |
 |---|---:|---|---|
+| NSE Capital Market Equity | 2018 | [NSE Circular 71/2017](https://nsearchives.nseindia.com/content/circulars/CMTR36475.pdf) | Annual holidays reviewed online; amendments and Muhurat session timings incomplete |
 | NSE Capital Market Equity | 2019 | [NSE Circular 115/2018](https://nsearchives.nseindia.com/content/circulars/CMTR39612.pdf); [Muhurat initial schedule 42403](https://nsearchives.nseindia.com/content/circulars/CMTR42403.pdf); [revised schedule 42483](https://nsearchives.nseindia.com/content/circulars/CMTR42483.pdf) | Revised Muhurat timings identified; original bytes pending |
 | NSE Capital Market Equity | 2020 | [NSE Circular 98/2020](https://nsearchives.nseindia.com/content/circulars/CMTR46230.pdf) | Special Saturday session schedule identified; original bytes pending |
 | BSE Equity / Equity Derivatives / SLB | 2020 | [BSE Notice 20191211-2](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20191211-2) | Annual notice reproduced and reviewed; special-session amendment evidence pending |
@@ -59,7 +60,7 @@ Muhurat trading is a real special trading session. NSE Circular 109/2021 specifi
 - Original bytes have not yet been committed and hashed for the listed records.
 - Subsequent amendments and exceptional/special trading sessions have not been exhaustively enumerated for any year.
 - The 2023 Bakri Id date change is now reconciled at notice-reference level (28-Jun superseded by 29-Jun); original amendment bytes and hash verification remain pending.
-- 2019 has NSE annual and Muhurat sources identified, but BSE 2019 primary annual notice has not yet been located. Years before 2019 remain outside the current register.
+- 2018 has NSE annual source identified, but BSE 2018 primary annual notice and NSE/BSE special-session chains remain incomplete. 2019 has NSE annual and Muhurat sources identified, but BSE 2019 primary annual notice has not yet been located. Years before 2018 remain outside the current register.
 - The Upstox current-year holiday endpoint is not historical source evidence.
 
 ## Fail-closed status
