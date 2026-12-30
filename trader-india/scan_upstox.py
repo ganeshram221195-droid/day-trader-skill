@@ -53,7 +53,8 @@ def load_registry_from_rows(rows, exchanges):
             "symbol": identity[1],
             "name": str(row.get("name") or identity[1]),
             "instrument_key": key,
-            "tick_size": row.get("tick_size"),
+            # Registry tick sizes are usable only with an explicit verification flag.
+            "tick_size": row.get("tick_size") if row.get("tick_size_verified") is True else None,
         })
     if not checked:
         raise upstox.UpstoxDataError("No verified Upstox instrument keys found for selected exchanges")
