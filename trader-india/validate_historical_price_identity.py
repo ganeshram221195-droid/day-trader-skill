@@ -45,6 +45,11 @@ def validate_price_dataset(universe_document, dataset):
     candles = dataset.get("candles")
     if not isinstance(candles, list) or not candles:
         raise PriceIdentityError("Price dataset must contain a non-empty candles array")
+    record_count = dataset.get("record_count")
+    if record_count is not None and (
+            isinstance(record_count, bool) or not isinstance(record_count, int)
+            or record_count != len(candles)):
+        raise PriceIdentityError("dataset record_count must match the candles array length")
     interval = dataset.get("interval_minutes")
     if (isinstance(interval, bool) or not isinstance(interval, int)
             or interval <= 0 or 375 % interval != 0):
