@@ -4,6 +4,7 @@ import argparse
 import datetime
 import importlib.util
 import json
+import math
 import pathlib
 import sys
 from zoneinfo import ZoneInfo
@@ -29,8 +30,14 @@ def evaluate_trade(trade, candle):
         stamp = datetime.datetime.fromisoformat(candle["timestamp"])
     except (KeyError, TypeError, ValueError) as exc:
         raise MonitorError("Trade or candle is missing valid stop, target, OHLC or timestamp: %s" % exc)
-    if stamp.tzinfo is None:
+    if stamp.tzinfo is None or stamp.utcoffset() is None:
         raise MonitorError("Candle timestamp must include a timezone")
+    if any(isinstance(trade.get(field), bool) for field in ("stop_loss", "target")):
+        raise MonitorError("Trade stop and target must be finite numeric values")
+    if any(isinstance(candle.get(field), bool) for field in ("low", "high")):
+        raise MonitorError("Candle low and high must be finite numeric values")
+    if not all(math.isfinite(value) for value in (stop, target, low, high)):
+        raise MonitorError("Trade stop, target and candle range must be finite")
     if not (0 < stop < target and 0 < low <= high):
         raise MonitorError("Invalid long-trade stop/target or candle range")
     stop_touched = low <= stop
@@ -101,10 +108,20 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
                 if stamp.tzinfo is None:
                     raise MonitorError("Candle timestamp must include a timezone")
                 local = stamp.astimezone(IST)
-                if local.date() == now_ist.date() and datetime.time(9, 15) <= local.time().replace(tzinfo=None) <= datetime.time(15, 30):
+                if local.date() == now_ist.date() and datetime.time(9, 15) <= local.time().replace(tzinfo=None) < datetime.time(15, 30):
                     session_bars.append(bar)
             if not session_bars:
                 raise MonitorError("No current-session candles available")
+            seen_timestamps = set()
+            for bar in session_bars:
+                try:
+                    stamp = datetime.datetime.fromisoformat(bar["timestamp"])
+                except (KeyError, TypeError, ValueError):
+                    raise MonitorError("Current-session candle has an invalid timestamp")
+                normalized_stamp = stamp.astimezone(datetime.timezone.utc)
+                if normalized_stamp in seen_timestamps:
+                    raise MonitorError("Duplicate current-session candle timestamp")
+                seen_timestamps.add(normalized_stamp)
             # Walk candles chronologically. A later recovery must not hide an
             # earlier stop/target touch. If both levels trade in one candle,
             # the available OHLC data cannot establish which happened first.
