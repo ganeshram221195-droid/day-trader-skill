@@ -119,6 +119,19 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(snapshot["daily_loss_inr"], 100.0)
         self.assertFalse(ledger.check_daily_limits(ledger.load_ledger(self.path), risk, "2026-12-28")["allowed"])
 
+    def test_new_trade_is_rejected_if_its_risk_would_exceed_daily_cap(self):
+        risk = dict(self.risk, max_daily_loss_inr=100)
+        first_plan = dict(self.plan, quantity=16, max_planned_loss_inr=80)
+        ledger.record_open_trade(self.path, first_plan, 100, risk, "2026-12-28")
+        with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "would exceed maximum daily loss"):
+            ledger.record_open_trade(self.path, self.plan, 100, risk, "2026-12-28")
+        snapshot = ledger.daily_snapshot(
+            ledger.load_ledger(self.path), "2026-12-28"
+        )
+        self.assertEqual(snapshot["trades_opened"], 1)
+        self.assertEqual(snapshot["daily_loss_inr"], 80.0)
+
     def test_rejects_boolean_plan_and_risk_values(self):
         cases = (
             (dict(self.plan, quantity=True), self.risk),
