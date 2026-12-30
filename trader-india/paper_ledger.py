@@ -117,6 +117,9 @@ def daily_snapshot(ledger, day=None):
     day = _validated_trade_date(day)
     if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
         raise PaperLedgerError("Paper ledger must contain a trades array")
+    version = ledger.get("version", 1)
+    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
+        raise PaperLedgerError("Unsupported paper ledger schema version")
     if any(not isinstance(t, dict) for t in ledger["trades"]):
         raise PaperLedgerError("Paper ledger contains a malformed trade record")
     for trade in ledger["trades"]:
