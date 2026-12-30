@@ -132,9 +132,14 @@ def format_signal_alert(result):
     raw_close = trigger.get("close")
     raw_vwap = trigger.get("vwap")
     if (isinstance(raw_close, bool) or not isinstance(raw_close, (int, float))
-            or isinstance(raw_vwap, bool) or not isinstance(raw_vwap, (int, float))
-            or not math.isfinite(raw_close) or not math.isfinite(raw_vwap)
-            or raw_close <= 0 or raw_vwap <= 0 or raw_close <= raw_vwap):
+            or isinstance(raw_vwap, bool) or not isinstance(raw_vwap, (int, float))):
+        raise AlertError("Triggered signal is missing valid close-above-session-VWAP confirmation")
+    try:
+        close_value, vwap_value = float(raw_close), float(raw_vwap)
+    except (OverflowError, TypeError, ValueError):
+        raise AlertError("Triggered signal is missing valid close-above-session-VWAP confirmation")
+    if (not math.isfinite(close_value) or not math.isfinite(vwap_value)
+            or close_value <= 0 or vwap_value <= 0 or close_value <= vwap_value):
         raise AlertError("Triggered signal is missing valid close-above-session-VWAP confirmation")
     volume = trigger.get("volume")
     reason = [
@@ -145,16 +150,16 @@ def format_signal_alert(result):
     ]
     if volume is not None:
         reason.append("Breakout-candle volume: %s (no volume threshold is asserted)." % volume)
-    reasons_text = "\\n".join("- " + item for item in reason)
+    reasons_text = "\n".join("- " + item for item in reason)
     return (
-        "PAPER TRADE CANDIDATE - ORB LONG\\n"
-        "%s:%s\\n"
-        "Signal time: %s\\n\\n"
-        "ENTRY: %s\\nSTOP-LOSS: %s\\nTARGET: %s\\n"
-        "QUANTITY: %s shares\\nCAPITAL REQUIRED: INR %s\\n"
-        "MAX PLANNED LOSS: INR %s (budget INR %s)\\n"
-        "GROSS R:R: %s\\n\\n"
-        "WHY FLAGGED\\n%s\\n\\n"
+        "PAPER TRADE CANDIDATE - ORB LONG\n"
+        "%s:%s\n"
+        "Signal time: %s\n\n"
+        "ENTRY: %s\nSTOP-LOSS: %s\nTARGET: %s\n"
+        "QUANTITY: %s shares\nCAPITAL REQUIRED: INR %s\n"
+        "MAX PLANNED LOSS: INR %s (budget INR %s)\n"
+        "GROSS R:R: %s\n\n"
+        "WHY FLAGGED\n%s\n\n"
         "MANUAL REVIEW ONLY. No order was sent. Entry is a reference price, "
         "not a guaranteed fill; costs/slippage are estimates."
     ) % (
