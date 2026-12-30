@@ -25,7 +25,7 @@ class UpstoxScannerTests(unittest.TestCase):
         rows = [{
             "exchange": "NSE", "symbol": "AAA",
             "instrument_key": "NSE_EQ|INE123A01016",
-            "instrument_key_verified": True, "tick_size": 0.05,
+            "instrument_key_verified": True, "tick_size": 0.05, "tick_size_verified": True,
         }]
         loaded = scanner.load_registry_from_rows(rows, ("NSE",))
         self.assertIsNone(loaded[0]["tick_size"])
@@ -94,7 +94,7 @@ class UpstoxScannerTests(unittest.TestCase):
     def test_daily_risk_gate_blocks_ready_orb_plan(self):
         rows = [{
             "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
-            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True, "tick_size": 0.05,
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True, "tick_size": 0.05, "tick_size_verified": True,
         }]
         signal = {
             "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
@@ -121,7 +121,7 @@ class UpstoxScannerTests(unittest.TestCase):
     def test_daily_risk_gate_does_not_block_when_allowed(self):
         rows = [{
             "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
-            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05,
+            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05, "tick_size_verified": True,
         }]
         signal = {
             "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
@@ -157,7 +157,7 @@ class UpstoxScannerTests(unittest.TestCase):
                 candle(25, 103, 100, 102), candle(30, 104, 101, 103.5)]
         rows = [{
             "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
-            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05,
+            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05, "tick_size_verified": True,
         }]
         settings = {
             "capital_inr": 25000, "max_loss_per_trade_inr": 250,
