@@ -10,10 +10,10 @@ spec.loader.exec_module(orb)
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 
-def bar(hour, minute, high, low, close):
+def bar(hour, minute, high, low, close, symbol="AAA"):
     stamp = datetime.datetime(2026, 12, 28, hour, minute, tzinfo=IST)
-    return {"timestamp": stamp.isoformat(), "exchange": "NSE", "symbol": "AAA",
-            "high": high, "low": low, "close": close, "volume": 1000}
+    return {"timestamp": stamp.isoformat(), "exchange": "NSE", "symbol": symbol,
+            "open": low, "high": high, "low": low, "close": close, "volume": 1000}
 
 
 class IndiaOrbTests(unittest.TestCase):
@@ -36,6 +36,34 @@ class IndiaOrbTests(unittest.TestCase):
                 bar(9, 25, 103, 100, 102), bar(9, 30, 104, 101, 102.9)]
         result = orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 35, tzinfo=IST))
         self.assertEqual(result["status"], "NO_BREAKOUT")
+
+    def test_missing_opening_range_candle_fails_closed(self):
+        bars = [bar(9, 15, 101, 99, 100), bar(9, 25, 103, 100, 102)]
+        with self.assertRaisesRegex(orb.OrbError, "opening range is incomplete"):
+            orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 35, tzinfo=IST))
+
+    def test_duplicate_completed_timestamp_is_rejected(self):
+        first = bar(9, 15, 101, 99, 100)
+        bars = [first, dict(first), bar(9, 20, 102, 99, 101), bar(9, 25, 103, 100, 102)]
+        with self.assertRaisesRegex(orb.OrbError, "duplicate completed candle"):
+            orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
+
+    def test_invalid_ohlc_relationship_is_rejected(self):
+        bars = [bar(9, 15, 98, 99, 99.5), bar(9, 20, 102, 99, 101), bar(9, 25, 103, 100, 102)]
+        with self.assertRaisesRegex(orb.OrbError, "invalid OHLC relationship"):
+            orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
+
+    def test_mixed_instrument_bars_are_rejected(self):
+        bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101, symbol="BBB"),
+                bar(9, 25, 103, 100, 102)]
+        with self.assertRaisesRegex(orb.OrbError, "mixed instrument identities"):
+            orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
+
+    def test_non_finite_price_is_rejected(self):
+        bars = [bar(9, 15, float("nan"), 99, 100), bar(9, 20, 102, 99, 101),
+                bar(9, 25, 103, 100, 102)]
+        with self.assertRaisesRegex(orb.OrbError, "finite positive"):
+            orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
 
 
 if __name__ == "__main__":
