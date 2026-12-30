@@ -105,6 +105,22 @@ class UpstoxScannerTests(unittest.TestCase):
         self.assertEqual(result["isin"], "INE123A01016")
         self.assertLessEqual(result["max_planned_loss_inr"], 125)
 
+    def test_rejects_ready_plan_with_mismatched_listing_identity(self):
+        cases = (
+            {"exchange": "BSE", "symbol": "AAA", "isin": "INE123A01016"},
+            {"exchange": "NSE", "symbol": "BBB", "isin": "INE123A01016"},
+            {"exchange": "NSE", "symbol": "AAA", "isin": "INE456B01018"},
+            {"exchange": "NSE", "symbol": "AAA"},
+        )
+        for identity in cases:
+            report = self.report()
+            report["results"][0]["trade_plan"] = dict(
+                status="PLAN_READY", execution="MANUAL_ONLY", **identity
+            )
+            with self.subTest(identity=identity), tempfile.TemporaryDirectory() as folder:
+                with self.assertRaisesRegex(journal.SignalJournalError, "identity"):
+                    journal.record_report(report, pathlib.Path(folder) / "signals.jsonl")
+
     def test_symbol_keyed_tick_size_does_not_apply_without_stable_isin(self):
         signal = {
             "status": "TRIGGERED", "opening_range_low": 99.0,
