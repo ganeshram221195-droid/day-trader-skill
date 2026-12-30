@@ -49,18 +49,18 @@ class SignalOutcomeTests(unittest.TestCase):
 
     def test_stop_first_when_same_candle_hits_both_levels(self):
         result = outcomes.evaluate_signal(signal(), [bar("09:35:00", 110, 97, 104)],
-                                          {"NSE:AAA": 0.05}, risk_reward=1)
+                                          {"NSE:INE00AAA0101": 0.05}, risk_reward=1)
         self.assertEqual(result["exit_reason"], "STOP")
         self.assertTrue(result["same_candle_stop_target_ambiguous"])
 
     def test_only_candles_strictly_after_signal_are_used(self):
         result = outcomes.evaluate_signal(signal(), [bar("09:30:00", 120, 90, 100)],
-                                          {"NSE:AAA": 0.05})
+                                          {"NSE:INE00AAA0101": 0.05})
         self.assertEqual(result["outcome_status"], "NO_POST_SIGNAL_CANDLES")
 
     def test_no_breakout_is_not_simulated_as_trade(self):
         result = outcomes.evaluate_signal(signal("NO_BREAKOUT"), [],
-                                          {"NSE:AAA": 0.05})
+                                          {"NSE:INE00AAA0101": 0.05})
         self.assertEqual(result["outcome_status"], "NOT_TRIGGERED")
 
     def test_missing_tick_size_fails_closed(self):
@@ -72,7 +72,7 @@ class SignalOutcomeTests(unittest.TestCase):
                 {"timestamp": "2026-12-29T09:35:00+05:30", "exchange": "NSE",
                  "symbol": "AAA", "open": 103, "high": 110, "low": 97,
                  "close": 104, "volume": 100}]
-        result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05})
+        result = outcomes.evaluate_signal(signal(), rows, {"NSE:INE00AAA0101": 0.05})
         self.assertEqual(result["outcome_status"], "NO_POST_SIGNAL_CANDLES")
 
 
@@ -82,7 +82,7 @@ class SignalOutcomeTests(unittest.TestCase):
             bar("09:40:00", 100, 97, 99),  # stop is reached here
             bar("09:45:00", 150, 80, 120),  # must not affect open-trade excursions
         ]
-        result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05})
+        result = outcomes.evaluate_signal(signal(), rows, {"NSE:INE00AAA0101": 0.05})
         self.assertEqual(result["exit_reason"], "STOP")
         self.assertEqual(result["max_favourable_excursion_per_share"], 2)
         self.assertEqual(result["max_adverse_excursion_per_share"], 6)
@@ -92,7 +92,7 @@ class SignalOutcomeTests(unittest.TestCase):
         rows = [signal(), signal("NO_BREAKOUT", "BBB")]
         result = outcomes.evaluate_journal(
             rows, [bar("09:35:00", 110, 102, 108)],
-            {"NSE:AAA": 0.05}, risk_reward=1,
+            {"NSE:INE00AAA0101": 0.05}, risk_reward=1,
         )
         self.assertEqual(result["performance"]["evaluated_trades"], 1)
         self.assertEqual(result["performance"]["wins"], 1)
@@ -102,7 +102,7 @@ class SignalOutcomeTests(unittest.TestCase):
 
     def test_session_close_is_rejected_when_dataset_ends_before_final_bar(self):
         rows = complete_session_rows(last_time="15:20:00")
-        result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05},
+        result = outcomes.evaluate_signal(signal(), rows, {"NSE:INE00AAA0101": 0.05},
                                           interval_minutes=5)
         self.assertEqual(result["outcome_status"], "INCOMPLETE_SESSION_DATA")
         self.assertEqual(result["expected_final_candle_timestamp"],
@@ -112,7 +112,7 @@ class SignalOutcomeTests(unittest.TestCase):
         rows = [bar("09:35:00", 105, 102, 104),
                 bar("09:45:00", 106, 102, 105),
                 bar("15:25:00", 106, 102, 105)]
-        result = outcomes.evaluate_signal(signal(), rows, { "NSE:AAA": 0.05 },
+        result = outcomes.evaluate_signal(signal(), rows, { "NSE:INE00AAA0101": 0.05 },
                                           interval_minutes=5)
         self.assertEqual(result["outcome_status"], "INCOMPLETE_SESSION_DATA")
         self.assertEqual(result["reason"], "MISSING_OR_MISALIGNED_INTRADAY_CANDLE")
@@ -126,14 +126,14 @@ class SignalOutcomeTests(unittest.TestCase):
                 bar("09:40:00", 105, 102, 104),
                 bar("09:50:00", 105, 97, 99),
                 bar("15:25:00", 106, 102, 105)]
-        result = outcomes.evaluate_signal(signal(), rows, { "NSE:AAA": 0.05 },
+        result = outcomes.evaluate_signal(signal(), rows, { "NSE:INE00AAA0101": 0.05 },
                                           interval_minutes=5)
         self.assertEqual(result["outcome_status"], "INCOMPLETE_SESSION_DATA")
         self.assertEqual(result["reason"], "MISSING_OR_MISALIGNED_INTRADAY_CANDLE")
 
     def test_session_close_is_allowed_when_final_bar_is_present(self):
         rows = complete_session_rows()
-        result = outcomes.evaluate_signal(signal(), rows, {"NSE:AAA": 0.05},
+        result = outcomes.evaluate_signal(signal(), rows, {"NSE:INE00AAA0101": 0.05},
                                           interval_minutes=5)
         self.assertEqual(result["outcome_status"], "EVALUATED")
         self.assertEqual(result["exit_reason"], "SESSION_CLOSE")
@@ -142,7 +142,7 @@ class SignalOutcomeTests(unittest.TestCase):
         rows = [bar("09:35:00", 105, 102, 104),
                 bar("15:20:00", 106, 102, 105)]
         result = outcomes.evaluate_journal(
-            [signal()], rows, {"NSE:AAA": 0.05}, interval_minutes=5
+            [signal()], rows, {"NSE:INE00AAA0101": 0.05}, interval_minutes=5
         )
         self.assertEqual(result["summary"]["INCOMPLETE_SESSION_DATA"], 1)
         self.assertEqual(result["performance"]["evaluated_trades"], 0)
@@ -174,7 +174,7 @@ class SignalOutcomeTests(unittest.TestCase):
     def test_journal_summary_includes_non_triggered_observations(self):
         result = outcomes.evaluate_journal([signal(), signal("NO_BREAKOUT", "BBB")],
                                            [bar("09:35:00", 110, 97, 104)],
-                                           {"NSE:AAA": 0.05}, risk_reward=1)
+                                           {"NSE:INE00AAA0101": 0.05}, risk_reward=1)
         self.assertEqual(result["summary"]["EVALUATED"], 1)
         self.assertEqual(result["summary"]["NOT_TRIGGERED"], 1)
 
