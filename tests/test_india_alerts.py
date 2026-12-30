@@ -86,6 +86,7 @@ class AlertTests(unittest.TestCase):
 
     def test_format_signal_alert_includes_plan_and_manual_only(self):
         message = alerts.format_signal_alert(self.signal_result())
+        self.assertIn("WHY FLAGGED\n- 15-minute opening range", message)
         for value in ("NSE:AAA", "Breakout candle closed above session VWAP: 102.75.", "ENTRY: 103.5", "STOP-LOSS: 99.0",
                       "TARGET: 112.5", "QUANTITY: 40 shares",
                       "CAPITAL REQUIRED: INR 4140.0",
@@ -94,7 +95,7 @@ class AlertTests(unittest.TestCase):
             self.assertIn(value, message)
 
     def test_signal_alert_rejects_missing_or_invalid_vwap_confirmation(self):
-        for vwap in (None, 103.5, float("nan"), True):
+        for vwap in (None, 103.5, float("nan"), True, 10 ** 10000):
             result = self.signal_result()
             if vwap is None:
                 result["signal_check"]["trigger"].pop("vwap")
