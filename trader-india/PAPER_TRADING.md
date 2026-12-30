@@ -212,6 +212,12 @@ reports `IN_RANGE`, `STOP_TOUCHED`, `TARGET_TOUCHED`, or
 `BOTH_LEVELS_TOUCHED_AMBIGUOUS`. The last status means one candle's high/low
 crossed both levels, so candle data cannot establish which was reached first.
 
+The monitor requires continuous candles from the interval containing
+the recorded manual entry through the latest returned candle. If the entry
+overlap candle is missing or any interval has a gap, it reports an error and
+does not issue an `IN_RANGE` result that could conceal an earlier stop/target
+touch. It rejects malformed numeric price fields rather than coercing strings.
+
 The monitor does not close ledger trades and does not place, modify, or cancel
 orders. Verify the live quote and decide/manage any exit manually. It requires
 `UPSTOX_ANALYTICS_TOKEN` in the environment and a generated verified registry.
