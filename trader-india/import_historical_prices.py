@@ -230,9 +230,12 @@ def main(argv=None):
     parser.add_argument("--out", required=True, help="Output canonical JSON")
     args = parser.parse_args(argv)
     try:
+        input_path = pathlib.Path(args.input).resolve()
+        destination = pathlib.Path(args.out).resolve()
+        if input_path == destination:
+            raise PriceImportError("Output path must not overwrite the source CSV")
         result = import_csv(args.input, args.provider, args.interval,
                             args.adjustment_status, args.rights_status, args.source_url)
-        destination = pathlib.Path(args.out)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         print(json.dumps({
