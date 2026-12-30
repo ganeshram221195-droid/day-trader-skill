@@ -345,3 +345,8 @@ uploaded bytes in this session, and their hashes are committed in the text
 source register. The binary ZIP/PDF files themselves have not been committed
 to GitHub. Do not label them repository-stored or claim the full monthly
 snapshot archive is populated. No 5-minute price history was acquired.
+
+
+## Exchange calendar evidence register
+
+The initial NSE/BSE annual calendar source register is maintained in `historical-universe/evidence/exchange-calendar-source-register.csv`, with methodology and known gaps in `historical-universe/evidence/EXCHANGE_CALENDAR_SOURCE_REGISTER.md`. The reviewed official online records cover NSE Capital Market Equity 2024 and 2025, and BSE Equity 2025. These are research leads only: original bytes have not yet been preserved and hashed, later amendments and special sessions are not exhaustively reconciled, and no year is marked complete. Do not use these entries to unlock historical backtesting.
