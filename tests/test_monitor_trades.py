@@ -108,6 +108,24 @@ class TradeMonitorTests(unittest.TestCase):
         self.assertEqual(report["alerts"][0]["status"], "IN_RANGE")
         self.assertEqual(report["alerts"][0]["candle_timestamp"], bars[1]["timestamp"])
 
+    def test_entry_overlapping_candle_touch_is_reported_as_ambiguous(self):
+        trade = dict(self.trade, opened_at="2026-12-28T10:00:30+05:30")
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016",
+        }]
+        bars = [
+            {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
+            {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
+        ]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades(ledger={"trades": [trade]},
+                                                 registry=registry, now=now)
+        self.assertEqual(report["alerts"][0]["status"], "ENTRY_CANDLE_TOUCH_AMBIGUOUS")
+        self.assertEqual(report["alerts"][0]["possible_touch_status"], "STOP_TOUCHED")
+        self.assertTrue(report["alerts"][0]["action_required"])
+
     def test_previous_day_trade_fails_closed(self):
         trade = dict(self.trade, opened_at="2026-12-25T14:00:00+05:30")
         registry = [{
