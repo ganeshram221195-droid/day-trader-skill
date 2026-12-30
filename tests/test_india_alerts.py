@@ -71,7 +71,7 @@ class AlertTests(unittest.TestCase):
             "exchange": "NSE", "symbol": "AAA",
             "signal_check": {
                 "status": "TRIGGERED",
-                "trigger": {"time": "2026-12-30T09:35:00+05:30", "close": 103.5, "volume": 12000},
+                "trigger": {"time": "2026-12-30T09:35:00+05:30", "close": 103.5, "vwap": 102.75, "volume": 12000},
                 "opening_range_high": 103.0, "opening_range_low": 99.0,
             },
             "trade_plan": {
@@ -86,12 +86,23 @@ class AlertTests(unittest.TestCase):
 
     def test_format_signal_alert_includes_plan_and_manual_only(self):
         message = alerts.format_signal_alert(self.signal_result())
-        for value in ("NSE:AAA", "ENTRY: 103.5", "STOP-LOSS: 99.0",
+        for value in ("NSE:AAA", "Breakout candle closed above session VWAP: 102.75.", "ENTRY: 103.5", "STOP-LOSS: 99.0",
                       "TARGET: 112.5", "QUANTITY: 40 shares",
                       "CAPITAL REQUIRED: INR 4140.0",
                       "MAX PLANNED LOSS: INR 190.0", "MANUAL REVIEW ONLY",
                       "No order was sent"):
             self.assertIn(value, message)
+
+    def test_signal_alert_rejects_missing_or_invalid_vwap_confirmation(self):
+        for vwap in (None, 103.5, float("nan"), True):
+            result = self.signal_result()
+            if vwap is None:
+                result["signal_check"]["trigger"].pop("vwap")
+            else:
+                result["signal_check"]["trigger"]["vwap"] = vwap
+            with self.subTest(vwap=vwap):
+                with self.assertRaisesRegex(alerts.AlertError, "VWAP confirmation"):
+                    alerts.format_signal_alert(result)
 
     def test_dispatch_scan_sends_only_ready_plan_once(self):
         with tempfile.TemporaryDirectory() as tmp:
