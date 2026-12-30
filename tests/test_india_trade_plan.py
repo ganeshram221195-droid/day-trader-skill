@@ -94,6 +94,26 @@ class IndiaTradePlanTests(unittest.TestCase):
                 with self.assertRaises(plan.TradePlanError):
                     build_plan(signal(), **kwargs)
 
+    def test_rejects_numeric_strings_instead_of_coercing_them(self):
+        cases = (
+            {"capital_inr": "25000"},
+            {"max_loss_per_trade_inr": "125"},
+            {"risk_reward": "2"},
+            {"tick_size": "0.05"},
+            {"estimated_round_trip_cost_inr": "5"},
+            {"slippage_per_share_inr": "0.10"},
+            {"max_position_value_inr": "1000"},
+        )
+        for override in cases:
+            kwargs = {
+                "capital_inr": 25000,
+                "max_loss_per_trade_inr": 125,
+            }
+            kwargs.update(override)
+            with self.subTest(override=override):
+                with self.assertRaises(plan.TradePlanError):
+                    build_plan(signal(), **kwargs)
+
     def test_rejects_boolean_market_prices(self):
         for field in ("close",):
             item = signal()
