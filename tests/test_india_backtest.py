@@ -437,6 +437,12 @@ class OrbBacktestTests(unittest.TestCase):
                 with self.assertRaisesRegex(bt.BacktestError, "JSON numbers"):
                     self.run_bt(bars)
 
+    def test_rejects_ohlc_integer_that_overflows_float_conversion(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[0]["open"] = 10 ** 10000
+        with self.assertRaisesRegex(bt.BacktestError, "finite JSON numbers"):
+            self.run_bt(bars)
+
     def test_daily_trade_limit_applies_across_symbols(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         bars += [dict(row, symbol="BBB") for row in session(candle("09:35:00", 103, 108, 102, 107))]
