@@ -110,6 +110,30 @@ def _has_contiguous_bars(bars, start, end, delta):
     return expected == end + delta
 
 
+def _first_vwap_confirmed_trigger(session, range_high, range_end):
+    """Return the first completed breakout candle also closing above session VWAP."""
+    cumulative_pv = 0.0
+    cumulative_volume = 0
+    breakout_without_vwap = False
+    for bar in session:
+        volume = bar.get("volume", 0)
+        if volume == 0:
+            return None, True, breakout_without_vwap, None
+        typical_price = (float(bar["high"]) + float(bar["low"]) + float(bar["close"])) / 3.0
+        cumulative_pv += typical_price * volume
+        cumulative_volume += volume
+        if bar["_stamp"] < range_end:
+            continue
+        if cumulative_volume <= 0:
+            continue
+        session_vwap = cumulative_pv / cumulative_volume
+        if float(bar["close"]) > range_high:
+            if float(bar["close"]) > session_vwap:
+                return bar, False, breakout_without_vwap, session_vwap
+            breakout_without_vwap = True
+    return None, False, breakout_without_vwap, None
+
+
 def _candidate_sort_key(group_key, session, opening_range_minutes, interval_minutes):
     """Order portfolio candidates by actual signal time, not symbol name."""
     exchange, symbol, day = group_key
@@ -124,7 +148,11 @@ def _candidate_sort_key(group_key, session, opening_range_minutes, interval_minu
     range_high = max(b["high"] for b in range_bars)
     later = [b for b in session if b["_stamp"] >= range_end and
              b["_stamp"] + delta <= datetime.datetime.combine(day, datetime.time(15, 30), IST)]
-    trigger = next((b for b in later if float(b["close"]) > range_high), None)
+    trigger, zero_volume_before_signal, _, _ = _first_vwap_confirmed_trigger(
+        session, range_high, range_end
+    )
+    if zero_volume_before_signal:
+        trigger = None
     return (trigger["_stamp"] if trigger else datetime.datetime.max.replace(tzinfo=IST),
             exchange, symbol, day)
 
@@ -273,15 +301,22 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         lows = [b["low"] for b in range_bars]
         range_high, range_low = max(highs), min(lows)
         later = [b for b in session if b["_stamp"] >= range_end and b["_stamp"] + delta <= datetime.datetime.combine(day, datetime.time(15, 30), IST)]
-        trigger_index = next((i for i, b in enumerate(later) if float(b["close"]) > range_high), None)
-        if trigger_index is None:
-            continue
-        trigger = later[trigger_index]
-        if any(int(bar.get("volume", 0)) == 0 for bar in later[:trigger_index + 1]):
+        trigger, zero_volume_before_signal, breakout_without_vwap, trigger_vwap = (
+            _first_vwap_confirmed_trigger(session, range_high, range_end)
+        )
+        if zero_volume_before_signal:
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "ZERO_VOLUME_CANDLE_UNVERIFIED",
                             "detail": "PRE_SIGNAL_OR_SIGNAL"})
             continue
+        if trigger is None:
+            if breakout_without_vwap:
+                skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                                "reason": "NO_VWAP_CONFIRMATION"})
+            continue
+        trigger_index = next(
+            i for i, bar in enumerate(later) if bar["_stamp"] == trigger["_stamp"]
+        )
         if trigger_index + 1 >= len(later):
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "NO_POST_SIGNAL_ENTRY_CANDLE"})
@@ -374,8 +409,8 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         planned_risk = price_risk * qty + costs
         trades.append({
             "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
-            "signal_time": trigger["_stamp"].isoformat(), "entry_time": entry_time.isoformat(),
-            "exit_time": exit_bar["_stamp"].isoformat(),
+            "signal_time": trigger["_stamp"].isoformat(), "signal_vwap": round(trigger_vwap, 6),
+            "entry_time": entry_time.isoformat(), "exit_time": exit_bar["_stamp"].isoformat(),
             "entry": entry, "stop_loss": stop, "target": target, "exit": round(exit_price, 4),
             "quantity": qty, "exit_reason": exit_reason, "same_candle_stop_target_ambiguous": ambiguous,
             "gross_pnl_inr": round(gross, 2), "estimated_costs_inr": round(costs, 2),
