@@ -137,11 +137,13 @@ class UpstoxScannerTests(unittest.TestCase):
             "instrument_tick_sizes": {},
         }
         blocked_gate = {"allowed": False, "reasons": ["Maximum trades per day reached"]}
-        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[]), \
+        current_bar = {"timestamp": "2026-12-28T09:35:00+05:30"}
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[current_bar]), \
              patch.object(scanner.orb, "evaluate_orb", return_value=signal):
             report = scanner.run_scan(
-                rows, interval=5, strategy="orb", plan_settings=settings,
-                daily_risk_gate=blocked_gate,
+                rows, interval=5, strategy="orb",
+                now=__import__("datetime").datetime.fromisoformat("2026-12-28T09:40:00+05:30"),
+                plan_settings=settings, daily_risk_gate=blocked_gate,
             )
         self.assertEqual(report["results"][0]["trade_plan"]["status"], "RISK_LIMIT_BLOCKED")
         self.assertIn("Maximum trades per day reached",
@@ -163,15 +165,41 @@ class UpstoxScannerTests(unittest.TestCase):
             "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.05,
             "instrument_tick_sizes": {},
         }
-        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[]), \
+        current_bar = {"timestamp": "2026-12-28T09:35:00+05:30"}
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[current_bar]), \
              patch.object(scanner.orb, "evaluate_orb", return_value=signal):
             report = scanner.run_scan(
-                rows, interval=5, strategy="orb", plan_settings=settings,
-                daily_risk_gate={"allowed": True, "reasons": []},
+                rows, interval=5, strategy="orb",
+                now=__import__("datetime").datetime.fromisoformat("2026-12-28T09:40:00+05:30"),
+                plan_settings=settings, daily_risk_gate={"allowed": True, "reasons": []},
             )
         self.assertEqual(report["results"][0]["trade_plan"]["status"], "PLAN_READY")
 
 
+
+    def test_old_breakout_does_not_create_a_fresh_trade_plan(self):
+        rows = [{
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+            "tick_size": 0.05, "tick_size_verified": True,
+        }]
+        signal = {
+            "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
+            "opening_range_low": 99.0,
+            "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103.5},
+        }
+        bars = [
+            {"timestamp": "2026-12-28T09:35:00+05:30"},
+            {"timestamp": "2026-12-28T09:40:00+05:30"},
+        ]
+        now = __import__("datetime").datetime.fromisoformat("2026-12-28T09:45:00+05:30")
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=bars), \
+             patch.object(scanner.orb, "evaluate_orb", return_value=signal):
+            report = scanner.run_scan(rows, interval=5, strategy="orb", now=now,
+                                      plan_settings={"capital_inr": 25000})
+        plan = report["results"][0]["trade_plan"]
+        self.assertEqual(plan["status"], "REVALIDATION_REQUIRED")
+        self.assertIn("latest completed candle", plan["reason"])
 
     def test_run_scan_preserves_registry_symbol_in_vwap_signal_and_plan(self):
         import datetime
