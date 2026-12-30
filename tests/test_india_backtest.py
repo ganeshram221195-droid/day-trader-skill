@@ -375,6 +375,10 @@ class OrbBacktestTests(unittest.TestCase):
                 with self.assertRaises(bt.BacktestError):
                     self.run_bt([], **{field: value})
 
+    def test_rejects_interval_that_does_not_tile_regular_session(self):
+        with self.assertRaisesRegex(bt.BacktestError, "Opening range and interval"):
+            self.run_bt([], opening_range_minutes=14, interval_minutes=7)
+
     def test_rejects_boolean_or_string_cost_assumptions(self):
         for field, value in (("estimated_round_trip_cost_inr", True),
                              ("estimated_round_trip_cost_inr", "5"),
