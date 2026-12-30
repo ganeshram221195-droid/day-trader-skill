@@ -13,7 +13,9 @@ Machine-readable records: `exchange-calendar-source-register.csv`.
 | NSE Capital Market Equity | 2019 | [NSE Circular 115/2018](https://nsearchives.nseindia.com/content/circulars/CMTR39612.pdf); [Muhurat initial schedule 42403](https://nsearchives.nseindia.com/content/circulars/CMTR42403.pdf); [revised schedule 42483](https://nsearchives.nseindia.com/content/circulars/CMTR42483.pdf) | Revised Muhurat timings identified; original bytes pending |
 | NSE Capital Market Equity | 2020 | [NSE Circular 98/2020](https://nsearchives.nseindia.com/content/circulars/CMTR46230.pdf) | Special Saturday session schedule identified; original bytes pending |
 | BSE Equity / Equity Derivatives / SLB | 2020 | [BSE Notice 20191211-2](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20191211-2) | Annual notice reproduced and reviewed; special-session amendment evidence pending |
-| NSE Capital Market Equity | 2021 | [NSE Circular 113/2020](https://archives.nseindia.com/content/circulars/CMTR46623.pdf) | Annual circular content reviewed online; amendments and special sessions incomplete |
+| NSE Capital Market Equity | 2021 | [NSE Circular 113/2020](https://archives.nseindia.com/content/circulars/CMTR46623.pdf); [Muhurat Circular 109/2021](https://nsearchives.nseindia.com/content/circulars/CMTR50050.pdf) | Annual holidays and separate 4-Nov-2021 special session identified; amendments and bytes pending |
+| NSE Clearing Capital Market Settlement | 2021 | [NCL Circular 394/2020](https://archives.nseindia.com/content/circulars/CMPT46687.pdf) | Settlement-only dates tracked separately; not an exchange trading calendar |
+| NSE Clearing SLBS | 2021 | [NCL Circular 088/2020](https://nsearchives.nseindia.com/content/circulars/CMPT46642.pdf) | SLBS transaction holidays tracked separately; not an equity trading calendar |
 | BSE Equity / Equity Derivatives / SLB | 2021 | [Notice 20201210-7](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20201210-7) | Notice reference and reproduced content reviewed; primary bytes and later notices pending |
 | NSE Capital Market Equity | 2022 | [NSE Circular 117/2021](https://archives.nseindia.com/content/circulars/CMTR50560.pdf) | Annual circular content reviewed online; amendments and special-session evidence incomplete |
 | NSE Capital Market Equity | 2023 | [NSE Circular 150/2022](https://nsearchives.nseindia.com/content/circulars/CMTR54757.pdf); [holiday amendment NSE/CMTR/57285](https://nsearchives.nseindia.com/content/circulars/CMTR57285.pdf); [Muhurat Circular 139/2023](https://archives.nseindia.com/content/circulars/CMTR59124.pdf) | Annual date amended from 28-Jun to 29-Jun; one special-session notice identified; primary amendment bytes pending |
@@ -32,6 +34,12 @@ NSE's 2023 Muhurat circular separately specifies a live Sunday session on 12-Nov
 ## Special-session supersession example
 
 NSE's 2019 Muhurat session demonstrates why notice chains matter: Circular NSE/CMTR/42403 dated 15-Oct-2019 set the initial Sunday 27-Oct schedule, and Circular NSE/CMTR/42483 dated 23-Oct-2019 explicitly revised those timings. The revised schedule supersedes the earlier schedule for the affected fields. Keep both documents in the evidence chain; do not overwrite the original notice.
+
+## Calendar scope separation
+
+The register deliberately includes some non-trading calendar documents to document their exclusion from the equity trading calendar. NSE Clearing Capital Market settlement holidays and SLBS transaction holidays are distinct operational calendars. For example, the 2021 settlement list includes 19-Feb, 01-Apr, 13-Apr and 26-May, while the NSE Capital Market Equity holiday circular does not list those as equity trading holidays. Never union settlement or SLBS dates into equity exchange closures.
+
+Muhurat trading is a real special trading session. NSE Circular 109/2021 specifies the 04-Nov-2021 session, including normal market 18:15–19:15 IST; it must be represented with its own date and intraday schedule rather than a normal weekday grid.
 
 ## Evidence handling rules
 
