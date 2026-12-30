@@ -190,7 +190,9 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertTrue(report["survivorship_bias_possible"])
         self.assertEqual(report["research_evidence_status"],
                          "INCOMPLETE_PRICE_HISTORY_AND_SURVIVORSHIP_EVIDENCE")
-        self.assertTrue(report["universe"]["membership_archive_validated"])
+        self.assertTrue(report["universe"]["membership_archive_schema_validated"])
+        self.assertTrue(report["universe"]["membership_intervals_validated"])
+        self.assertFalse(report["universe"]["membership_archive_validated"])
         self.assertTrue(report["universe"]["membership_coverage_claimed_verified"])
         self.assertFalse(report["universe"]["membership_coverage_verified"])
         self.assertFalse(report["universe"]["source_manifest_structurally_complete"])
