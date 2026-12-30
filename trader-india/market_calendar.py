@@ -37,8 +37,13 @@ def validate_calendar(document):
         raw = exchanges.get(exchange)
         if not isinstance(raw, dict):
             raise MarketCalendarError("Calendar is missing %s data" % exchange)
-        closed = raw.get("closed_dates", [])
-        special = raw.get("special_sessions", [])
+        if "closed_dates" not in raw or "special_sessions" not in raw:
+            raise MarketCalendarError(
+                "Calendar must explicitly provide closed_dates and special_sessions for %s"
+                % exchange
+            )
+        closed = raw["closed_dates"]
+        special = raw["special_sessions"]
         if not isinstance(closed, list) or not isinstance(special, list):
             raise MarketCalendarError("Calendar date collections must be arrays")
         closed_dates = [_date(item, "%s closed date" % exchange) for item in closed]
