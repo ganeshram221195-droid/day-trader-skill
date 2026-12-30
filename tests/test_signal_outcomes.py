@@ -190,6 +190,14 @@ class SignalOutcomeTests(unittest.TestCase):
         result = outcomes.evaluate_signal(signal(), rows, {"NSE:INE00AAA0101": 0.05})
         self.assertEqual(result["outcome_status"], "NO_POST_SIGNAL_CANDLES")
 
+    def test_same_isin_with_wrong_symbol_candles_are_not_used(self):
+        rows = [bar("09:35:00", 110, 97, 104, symbol="RENAMED",
+                    isin="INE00AAA0101")]
+        result = outcomes.evaluate_signal(
+            signal(), rows, {"NSE:INE00AAA0101": 0.05}
+        )
+        self.assertEqual(result["outcome_status"], "NO_POST_SIGNAL_CANDLES")
+
     def test_triggered_signal_without_isin_fails_closed(self):
         item = signal()
         item.pop("isin")
