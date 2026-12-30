@@ -197,7 +197,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         raise BacktestError("Costs and slippage must be finite and non-negative")
     if (isinstance(max_trades_per_day, bool) or not isinstance(max_trades_per_day, int)
             or max_trades_per_day <= 0):
-        raise BacktestError("max_trades_per_day must be a positive JSON integer")
+        raise BacktestError("max_trades_per_day must be a positive integer (JSON integer required)")
     if (isinstance(opening_range_minutes, bool) or not isinstance(opening_range_minutes, int)
             or isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int)
             or opening_range_minutes <= 0 or interval_minutes <= 0
