@@ -124,6 +124,16 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(trade["exit"], 95.0)
         self.assertLess(trade["exit"], trade["stop_loss"])
 
+    def test_stop_gap_reports_realized_risk_budget_breach(self):
+        result = self.run_bt(
+            session(candle("09:35:00", 95, 100, 94, 96)),
+            max_loss_per_trade_inr=250,
+        )
+        trade = result["trades"][0]
+        self.assertEqual(trade["exit_reason"], "STOP_GAP")
+        self.assertTrue(trade["risk_budget_exceeded"])
+        self.assertGreater(trade["risk_budget_excess_inr"], 0)
+
     def test_same_candle_stop_and_target_uses_conservative_stop(self):
         result = self.run_bt(session(candle("09:35:00", 103, 108, 98, 104)))
         trade = result["trades"][0]
