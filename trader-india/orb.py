@@ -79,10 +79,9 @@ def evaluate_orb(bars, now, opening_range_minutes=15, interval_minutes=5):
             opening = _finite_price(raw["open"], "bar open")
             if opening > high or opening < low:
                 raise OrbError("bar open is outside high/low at %s" % stamp.isoformat())
-        if raw.get("volume") is not None:
-            volume = raw["volume"]
-            if isinstance(volume, bool) or not isinstance(volume, int) or volume < 0:
-                raise OrbError("bar volume must be a non-negative integer")
+        volume = raw.get("volume")
+        if isinstance(volume, bool) or not isinstance(volume, int) or volume < 0:
+            raise OrbError("ORB + VWAP requires a non-negative integer volume on every completed candle")
         bar = dict(raw)
         bar["_time"] = stamp
         bar["_high"] = high
@@ -109,18 +108,49 @@ def evaluate_orb(bars, now, opening_range_minutes=15, interval_minutes=5):
         missing_text = ", ".join(item.isoformat() for item in sorted(missing))
         raise OrbError("opening range is incomplete; missing candle(s): %s" % missing_text)
 
+    # VWAP must use a complete, gap-free session stream from 09:15.
+    # Missing candles omit traded volume and make the cumulative VWAP unreliable.
+    expected_time = open_dt
+    for bar in usable:
+        if bar["_time"] != expected_time:
+            raise OrbError("session candle sequence is incomplete; expected %s but found %s" %
+                           (expected_time.isoformat(), bar["_time"].isoformat()))
+        expected_time += bar_delta
+
     range_high = max(bar["_high"] for bar in range_bars)
     range_low = min(bar["_low"] for bar in range_bars)
+    cumulative_pv = 0.0
+    cumulative_volume = 0
+    first_breakout_without_vwap = None
     for bar in usable:
+        typical_price = (bar["_high"] + bar["_low"] + bar["_close"]) / 3.0
+        volume = bar["volume"]
+        cumulative_pv += typical_price * volume
+        cumulative_volume += volume
+        if cumulative_volume <= 0:
+            continue
+        session_vwap = cumulative_pv / cumulative_volume
         if bar["_time"] < range_end:
             continue
         if bar["_close"] > range_high:
-            return {"status": "TRIGGERED", "exchange": bar.get("exchange"), "symbol": bar.get("symbol"),
-                    "opening_range_high": range_high, "opening_range_low": range_low,
-                    "trigger": {"time": bar["_time"].isoformat(), "close": bar["_close"],
-                                "volume": bar.get("volume")}}
-    return {"status": "NO_BREAKOUT", "exchange": _exchange(bars), "symbol": _symbol(bars),
-            "opening_range_high": range_high, "opening_range_low": range_low, "trigger": None}
+            if bar["_close"] > session_vwap:
+                return {"status": "TRIGGERED", "exchange": bar.get("exchange"), "symbol": bar.get("symbol"),
+                        "opening_range_high": range_high, "opening_range_low": range_low,
+                        "session_vwap": round(session_vwap, 6),
+                        "trigger": {"time": bar["_time"].isoformat(), "close": bar["_close"],
+                                    "volume": volume, "vwap": round(session_vwap, 6)}}
+            if first_breakout_without_vwap is None:
+                first_breakout_without_vwap = {
+                    "time": bar["_time"].isoformat(), "close": bar["_close"],
+                    "vwap": round(session_vwap, 6)
+                }
+    if cumulative_volume <= 0:
+        raise OrbError("VWAP unavailable because completed session volume is zero")
+    status = "NO_VWAP_CONFIRMATION" if first_breakout_without_vwap else "NO_BREAKOUT"
+    return {"status": status, "exchange": _exchange(bars), "symbol": _symbol(bars),
+            "opening_range_high": range_high, "opening_range_low": range_low,
+            "session_vwap": round(cumulative_pv / cumulative_volume, 6),
+            "first_breakout_without_vwap": first_breakout_without_vwap, "trigger": None}
 
 
 def _exchange(bars):
