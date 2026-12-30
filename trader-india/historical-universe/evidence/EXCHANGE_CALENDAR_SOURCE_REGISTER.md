@@ -32,6 +32,11 @@ For 2023, BSE's annual notice reference 20221208-31 is reproduced as listing Bak
 
 NSE's 2023 Muhurat circular separately specifies a live Sunday session on 12-Nov-2023. This is a special session with its own hours, not a regular weekday session. Preserve the original notice and model the exact session schedule separately.
 
+
+## Additional closure example
+
+BSE Notice 20190325-42, dated 25-Mar-2019, partially modifies annual Notice 20181207-13 by adding a trading holiday on 29-Apr-2019 for Lok Sabha elections in Mumbai constituencies. This is an exchange/segment-specific additional closure and must not be assumed to apply to NSE or other BSE segments without their own notices.
+
 ## Special-session supersession example
 
 NSE's 2019 Muhurat session demonstrates why notice chains matter: Circular NSE/CMTR/42403 dated 15-Oct-2019 set the initial Sunday 27-Oct schedule, and Circular NSE/CMTR/42483 dated 23-Oct-2019 explicitly revised those timings. The revised schedule supersedes the earlier schedule for the affected fields. Keep both documents in the evidence chain; do not overwrite the original notice.
