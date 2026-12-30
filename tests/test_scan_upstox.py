@@ -130,6 +130,40 @@ class UpstoxScannerTests(unittest.TestCase):
         self.assertEqual(report["results"][0]["trade_plan"]["status"], "PLAN_READY")
 
 
+
+    def test_run_scan_preserves_registry_symbol_in_vwap_signal_and_plan(self):
+        import datetime
+        ist = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+        def candle(minute, high, low, close):
+            return {
+                "timestamp": datetime.datetime(2026, 12, 28, 9, minute, tzinfo=ist).isoformat(),
+                "exchange": "NSE", "instrument_key": "NSE_EQ|INE123A01016",
+                "open": low, "high": high, "low": low, "close": close, "volume": 1000,
+            }
+        bars = [candle(15, 101, 99, 100), candle(20, 102, 99, 101),
+                candle(25, 103, 100, 102), candle(30, 104, 101, 103.5)]
+        rows = [{
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016", "tick_size": 0.05,
+        }]
+        settings = {
+            "capital_inr": 25000, "max_loss_per_trade_inr": 250,
+            "max_position_value_inr": 25000, "risk_reward": 2.0,
+            "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.05,
+            "instrument_tick_sizes": {},
+        }
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=bars):
+            report = scanner.run_scan(
+                rows, interval=5, strategy="orb",
+                now=datetime.datetime(2026, 12, 28, 9, 35, tzinfo=ist),
+                plan_settings=settings, daily_risk_gate={"allowed": True, "reasons": []},
+            )
+        self.assertEqual(report["errors"], [])
+        signal = report["results"][0]["signal_check"]
+        self.assertEqual(signal["status"], "TRIGGERED")
+        self.assertEqual(signal["symbol"], "AAA")
+        self.assertEqual(report["results"][0]["trade_plan"]["symbol"], "AAA")
+
     def test_optional_journal_records_complete_orb_scan(self):
         report = {
             "strategy": "orb", "paper": True, "live_trading_enabled": False,
