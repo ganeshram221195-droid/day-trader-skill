@@ -5,8 +5,10 @@ import datetime
 import importlib.util
 import json
 import math
+import os
 import pathlib
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -159,6 +161,27 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
     for item in candles:
         del item["_sort_timestamp"]
     return candles, errors
+
+
+def write_report_atomic(destination, report):
+    """Write a complete JSON report atomically, preserving any old file on failure."""
+    destination = pathlib.Path(destination)
+    payload = json.dumps(report, indent=2, allow_nan=False) + "\n"
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=".%s." % destination.name, suffix=".tmp", dir=str(destination.parent)
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_name, destination)
+    except Exception:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def build_report(rows, candles, start, end, interval):
