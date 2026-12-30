@@ -48,10 +48,20 @@ def load_registry_from_rows(rows, exchanges):
         if identity in seen:
             raise upstox.UpstoxDataError("Duplicate listing in registry: %s:%s" % identity)
         seen.add(identity)
+        isin_value = row.get("isin")
+        if isin_value is not None:
+            if not isinstance(isin_value, str):
+                raise upstox.UpstoxDataError("Registry ISIN must be a string for %s:%s" % identity)
+            isin = isin_value.strip().upper()
+            if len(isin) != 12 or not isin.startswith("IN") or key.split("|", 1)[1] != isin:
+                raise upstox.UpstoxDataError("Registry ISIN must match the verified instrument key for %s:%s" % identity)
+        else:
+            isin = None
         checked.append({
             "exchange": exchange,
             "symbol": identity[1],
             "name": str(row.get("name") or identity[1]),
+            "isin": isin,
             "instrument_key": key,
             # Registry tick sizes are usable only with an explicit verification flag.
             "tick_size": row.get("tick_size") if row.get("tick_size_verified") is True else None,
@@ -100,8 +110,11 @@ def build_plan_settings(config):
 def create_plan_for_signal(signal, row, settings):
     if signal.get("status") != "TRIGGERED":
         return None
-    tick_key = "%s:%s" % (row["exchange"], row["symbol"])
-    tick_size = row.get("tick_size") or settings["instrument_tick_sizes"].get(tick_key)
+    # Configured tick sizes are bound to stable security identity, not ticker.
+    tick_key = "%s:%s" % (row["exchange"], row["isin"]) if row.get("isin") else None
+    tick_size = row.get("tick_size") or (
+        settings["instrument_tick_sizes"].get(tick_key) if tick_key else None
+    )
     required = (
         settings.get("capital_inr"),
         settings.get("max_loss_per_trade_inr"),
