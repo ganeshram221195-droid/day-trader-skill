@@ -70,7 +70,14 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
         if row.get("instrument_key_verified") is not True:
             raise upstox.UpstoxDataError("Unverified instrument key for %s:%s" % (exchange, symbol))
         key = upstox._instrument_key(row.get("instrument_key"), exchange)
-        rows.append({"exchange": exchange, "symbol": symbol, "instrument_key": key})
+        isin_value = row.get("isin")
+        if isin_value is not None and (
+                not isinstance(isin_value, str) or not isin_value.strip()):
+            raise upstox.UpstoxDataError("Registry ISIN must be a non-empty string when supplied")
+        isin = isin_value.strip().upper() if isin_value is not None else None
+        if isin is not None and (len(isin) != 12 or not isin.startswith("IN")):
+            raise upstox.UpstoxDataError("Registry ISIN must be a 12-character Indian ISIN")
+        rows.append({"exchange": exchange, "symbol": symbol, "instrument_key": key, "isin": isin})
     if limit is not None:
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
             raise upstox.UpstoxDataError("Symbol limit must be a positive integer")
@@ -118,6 +125,11 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                     item = dict(candle)
                     item["symbol"] = row["symbol"]
                     item["exchange"] = row["exchange"]
+                    # Preserve the verified registry identity on every candle so
+                    # downstream audits can match historical observations to ISIN.
+                    item["instrument_key"] = row["instrument_key"]
+                    if row.get("isin"):
+                        item["isin"] = row["isin"]
                     try:
                         stamp = datetime.datetime.fromisoformat(item["timestamp"])
                     except (KeyError, TypeError, ValueError):
@@ -192,6 +204,7 @@ def build_report(rows, candles, start, end, interval):
         "date_range": {"from": start.isoformat(), "to": end.isoformat()},
         "symbols_requested": len(rows),
         "candles_collected": len(candles),
+        "record_count": len(candles),
         "candles": candles,
         "data_quality": {
             "price_adjustment_status": "UNKNOWN",
