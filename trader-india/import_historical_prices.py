@@ -234,6 +234,8 @@ def main(argv=None):
         destination = pathlib.Path(args.out).resolve()
         if input_path == destination:
             raise PriceImportError("Output path must not overwrite the source CSV")
+        if destination.exists():
+            raise PriceImportError("Output path already exists; refusing to overwrite existing data")
         result = import_csv(args.input, args.provider, args.interval,
                             args.adjustment_status, args.rights_status, args.source_url)
         destination.parent.mkdir(parents=True, exist_ok=True)
