@@ -24,6 +24,22 @@ class TradeMonitorTests(unittest.TestCase):
             "low": low, "high": high,
         }
 
+    def test_rejects_boolean_or_float_interval(self):
+        for interval in (True, 1.0, "1"):
+            with self.subTest(interval=interval):
+                with self.assertRaises(monitor.MonitorError):
+                    monitor.monitor_open_trades({"trades": []}, [], interval=interval)
+
+    def test_rejects_malformed_ledger_in_monitor(self):
+        for ledger in ([], {}, {"trades": ["bad"]}):
+            with self.subTest(ledger=ledger):
+                with self.assertRaises(monitor.MonitorError):
+                    monitor.monitor_open_trades(ledger, [])
+
+    def test_rejects_naive_monitor_clock(self):
+        with self.assertRaisesRegex(monitor.MonitorError, "current time must include a timezone"):
+            monitor.monitor_open_trades({"trades": []}, [], now=datetime.datetime(2026, 12, 28, 10, 0))
+
     def test_reports_in_range(self):
         result = monitor.evaluate_trade(self.trade, self.candle())
         self.assertEqual(result["status"], "IN_RANGE")
