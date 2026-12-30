@@ -83,6 +83,11 @@ def _validate_ledger_structure(data):
     return data
 
 
+def validate_ledger_document(data):
+    """Validate a ledger object supplied by another local read-only component."""
+    return _validate_ledger_structure(data)
+
+
 def load_ledger(path):
     try:
         data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
