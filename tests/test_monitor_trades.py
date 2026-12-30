@@ -102,7 +102,7 @@ class TradeMonitorTests(unittest.TestCase):
             self.candle(low=98, high=105),
             {"timestamp": "2026-12-28T10:02:00+05:30", "low": 98, "high": 105},
         ]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades({"trades": [self.trade]}, registry, now=now)
         self.assertEqual(report["alerts"], [])
@@ -118,11 +118,38 @@ class TradeMonitorTests(unittest.TestCase):
             {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
             {"timestamp": "2026-12-28T10:02:00+05:30", "low": 98, "high": 105},
         ]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades({"trades": [trade]}, registry, now=now)
         self.assertEqual(report["alerts"], [])
         self.assertIn("Missing entry-overlap candle", report["errors"][0]["error"])
+
+    def test_stale_latest_candle_fails_closed_during_market_hours(self):
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle()]):
+            report = monitor.monitor_open_trades(
+                {"trades": [self.trade]}, registry, interval=1, now=now
+            )
+        self.assertEqual(report["alerts"], [])
+        self.assertIn("Market data is stale", report["errors"][0]["error"])
+
+    def test_future_dated_latest_candle_fails_closed(self):
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        future = {"timestamp": "2026-12-28T10:04:00+05:30", "low": 98, "high": 105}
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[future]):
+            report = monitor.monitor_open_trades(
+                {"trades": [self.trade]}, registry, interval=1, now=now
+            )
+        self.assertEqual(report["alerts"], [])
+        self.assertIn("timestamped in the future", report["errors"][0]["error"])
 
     def test_monitor_rejects_duplicate_candle_timestamps(self):
         registry = [{
@@ -130,7 +157,7 @@ class TradeMonitorTests(unittest.TestCase):
             "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
         bars = [self.candle(), self.candle(low=97, high=106)]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades({"trades": [self.trade]}, registry, now=now)
         self.assertEqual(report["alerts"], [])
@@ -160,7 +187,7 @@ class TradeMonitorTests(unittest.TestCase):
             "exchange": "NSE", "symbol": "AAA",
             "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle(low=94, high=100)]):
             report = monitor.monitor_open_trades(ledger, registry, now=now)
         self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
@@ -176,7 +203,7 @@ class TradeMonitorTests(unittest.TestCase):
             {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
             {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
         ]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades(ledger, registry, now=now)
         self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
@@ -193,7 +220,7 @@ class TradeMonitorTests(unittest.TestCase):
             {"timestamp": "2026-12-28T10:00:00+05:30", "low": 98, "high": 105},
             {"timestamp": "2026-12-28T10:01:00+05:30", "low": 94, "high": 100},
         ]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades(ledger, registry, now=now)
         self.assertEqual(report["alerts"][0]["status"], "STOP_TOUCHED")
@@ -209,7 +236,7 @@ class TradeMonitorTests(unittest.TestCase):
             {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
             {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
         ]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades(ledger, registry, now=now)
         self.assertEqual(report["alerts"][0]["status"], "IN_RANGE")
@@ -225,7 +252,7 @@ class TradeMonitorTests(unittest.TestCase):
             {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
             {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
         ]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades(ledger={"trades": [trade]},
                                                  registry=registry, now=now)
@@ -239,7 +266,7 @@ class TradeMonitorTests(unittest.TestCase):
             "exchange": "NSE", "symbol": "AAA",
             "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle()]):
             report = monitor.monitor_open_trades({"trades": [trade]}, registry, now=now)
         self.assertEqual(report["alerts"], [])
@@ -252,7 +279,7 @@ class TradeMonitorTests(unittest.TestCase):
             "exchange": "NSE", "symbol": "AAA",
             "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle()]):
             report = monitor.monitor_open_trades({"trades": [trade]}, registry, now=now)
         self.assertEqual(report["alerts"], [])
@@ -263,7 +290,7 @@ class TradeMonitorTests(unittest.TestCase):
             "exchange": "NSE", "symbol": "AAA",
             "instrument_key": "NSE_EQ|INE123A01016",
         }]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with self.assertRaisesRegex(monitor.MonitorError, "not explicitly verified"):
             monitor.monitor_open_trades({"trades": [self.trade]}, registry, now=now)
 
@@ -272,7 +299,7 @@ class TradeMonitorTests(unittest.TestCase):
             "exchange": "NSE", "symbol": "AAA",
             "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with self.assertRaisesRegex(monitor.MonitorError, "Duplicate instrument registry identity"):
             monitor.monitor_open_trades({"trades": [self.trade]}, [row, row], now=now)
 
@@ -283,7 +310,7 @@ class TradeMonitorTests(unittest.TestCase):
             "isin": "INE123A01016",
             "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
-        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle()]) as fetch:
             report = monitor.monitor_open_trades({"trades": [trade]}, registry, now=now)
         fetch.assert_called_once_with("NSE_EQ|INE123A01016", "NSE", 1)
@@ -292,7 +319,7 @@ class TradeMonitorTests(unittest.TestCase):
         self.assertEqual(report["errors"], [])
 
     def test_missing_registry_mapping_is_reported(self):
-        report = monitor.monitor_open_trades({"trades": [self.trade]}, [], now=datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30"))
+        report = monitor.monitor_open_trades({"trades": [self.trade]}, [], now=datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30"))
         self.assertEqual(len(report["errors"]), 1)
         self.assertEqual(report["alerts"], [])
 
