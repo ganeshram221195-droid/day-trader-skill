@@ -45,7 +45,10 @@ def _load_state(path):
 def _save_state(path, state):
     target = pathlib.Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    try:
+        target.write_text(json.dumps(state, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        raise AlertError("Cannot persist alert state: %s" % exc)
 
 
 def send_telegram(message, token=None, chat_id=None, timeout=15):
