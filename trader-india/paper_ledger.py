@@ -51,13 +51,13 @@ def _ledger_lock(path):
         handle.close()
 
 def _number(value, label):
-    """Parse a numeric ledger value without treating JSON booleans as 0/1."""
-    if isinstance(value, bool):
-        raise PaperLedgerError("%s must be numeric, not boolean" % label)
+    """Accept finite JSON numbers only; reject booleans and numeric strings."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PaperLedgerError("%s must be a JSON number" % label)
     try:
         number = float(value)
     except (TypeError, ValueError, OverflowError):
-        raise PaperLedgerError("%s must be numeric" % label)
+        raise PaperLedgerError("%s must be a finite JSON number" % label)
     if not math.isfinite(number):
         raise PaperLedgerError("%s must be finite" % label)
     return number
