@@ -126,6 +126,17 @@ class PaperLedgerTests(unittest.TestCase):
                 with self.assertRaises(ledger.PaperLedgerError):
                     ledger.load_ledger(self.path)
 
+    def test_rejects_planned_entry_outside_stop_and_target(self):
+        for planned_entry in (0, 95, 110, 120):
+            with self.subTest(planned_entry=planned_entry):
+                plan = dict(self.plan, entry=planned_entry)
+                with self.assertRaisesRegex(
+                        ledger.PaperLedgerError, "Planned entry must be above stop-loss"):
+                    ledger.record_open_trade(
+                        self.path, plan, 100, self.risk, "2026-12-28"
+                    )
+        self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
+
     def test_rejects_missing_or_invalid_listing_identity(self):
         cases = (
             dict(self.plan, exchange=None),
@@ -328,6 +339,7 @@ class PaperLedgerTests(unittest.TestCase):
     def test_rejects_numeric_strings_in_plan_and_risk_inputs(self):
         cases = (
             (dict(self.plan, quantity="10"), self.risk),
+            (dict(self.plan, entry="100"), self.risk),
             (dict(self.plan, max_planned_loss_inr="50"), self.risk),
             (dict(self.plan, stop_loss="95"), self.risk),
             (self.plan, dict(self.risk, max_loss_per_trade_inr="250")),
