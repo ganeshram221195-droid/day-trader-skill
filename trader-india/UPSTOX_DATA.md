@@ -207,10 +207,16 @@ python3 trader-india/audit_intraday_data.py \
 ```
 
 The calendar is optional; without it the audit excludes weekends only and
-cannot verify exchange holidays. The audit intentionally does not impute bars
-or attribute a gap to no trading, a suspension, a halt, or a provider omission.
-It reports gaps as observations requiring investigation. The utility reads
-local JSON only and makes no broker/API requests.
+cannot verify exchange holidays. The collector records the requested instruments and date range so the audit
+can also flag a weekday with no candles at all; otherwise, a completely absent
+session would not appear in a candle-grouped report. Such a date is labelled
+as a possible closed day or data gap, not a confirmed missing trading session.
+Without an independently verified exchange calendar, weekday-only enumeration
+can include exchange holidays. A supplied calendar is schema-validated only;
+its source authority and completeness remain unverified. The audit does not
+impute bars or attribute a gap to no trading, a suspension, a halt, or a
+provider omission. The utility reads local JSON only and makes no broker/API
+requests.
 
 ## Zero-volume candles and missing intervals
 
