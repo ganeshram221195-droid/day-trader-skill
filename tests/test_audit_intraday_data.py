@@ -91,6 +91,14 @@ class IntradayAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.DataAuditError, "non-negative integer"):
             audit.audit_report({"candles": [row]}, 5)
 
+    def test_rejects_pre_session_timestamp_instead_of_silently_dropping_it(self):
+        with self.assertRaisesRegex(audit.DataAuditError, "outside the regular"):
+            audit.audit_report({"candles": [candle("09:10:00")]}, 5)
+
+    def test_rejects_post_session_timestamp_instead_of_silently_dropping_it(self):
+        with self.assertRaisesRegex(audit.DataAuditError, "outside the regular"):
+            audit.audit_report({"candles": [candle("15:30:00")]}, 5)
+
     def test_rejects_misaligned_timestamp(self):
         with self.assertRaisesRegex(audit.DataAuditError, "Misaligned"):
             audit.audit_report({"candles": [candle("09:16:00")]}, 5)
