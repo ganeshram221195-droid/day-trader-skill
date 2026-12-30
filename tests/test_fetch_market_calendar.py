@@ -75,6 +75,40 @@ class FetchMarketCalendarTests(unittest.TestCase):
                 with self.assertRaisesRegex(exporter.upstox.UpstoxDataError, "canonical YYYY-MM-DD"):
                     exporter.build_calendar([{"date": value}], year=2026)
 
+    def test_rejects_invalid_calendar_year_values(self):
+        for year in (True, False, "2026", 1999, 2201):
+            with self.subTest(year=year):
+                with self.assertRaises(exporter.upstox.UpstoxDataError):
+                    exporter.build_calendar([], year=year)
+
+    def test_rejects_unsupported_or_duplicate_closed_exchanges(self):
+        invalid = [
+            {"date": "2026-12-25", "closed_exchanges": ["NSE", "NSE"]},
+            {"date": "2026-12-25", "closed_exchanges": ["NASDAQ"]},
+        ]
+        for row in invalid:
+            with self.subTest(row=row):
+                with self.assertRaises(exporter.upstox.UpstoxDataError):
+                    exporter.build_calendar([row], year=2026)
+
+    def test_rejects_malformed_or_duplicate_open_exchange_rows(self):
+        invalid = [
+            {"date": "2026-11-08", "open_exchanges": ["NSE"]},
+            {"date": "2026-11-08", "open_exchanges": [{"exchange": "NSE"},
+                                                        {"exchange": "NSE"}]},
+            {"date": "2026-11-08", "open_exchanges": [{"exchange": "NASDAQ"}]},
+        ]
+        for row in invalid:
+            with self.subTest(row=row):
+                with self.assertRaises(exporter.upstox.UpstoxDataError):
+                    exporter.build_calendar([row], year=2026)
+
+    def test_rejects_exchange_marked_both_closed_and_open(self):
+        row = {"date": "2026-11-08", "closed_exchanges": ["NSE"],
+               "open_exchanges": [{"exchange": "NSE"}]}
+        with self.assertRaisesRegex(exporter.upstox.UpstoxDataError, "both closed and open"):
+            exporter.build_calendar([row], year=2026)
+
     def test_default_year_uses_india_local_date_not_host_timezone(self):
         class Clock:
             @staticmethod
