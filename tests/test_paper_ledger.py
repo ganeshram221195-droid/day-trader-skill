@@ -107,6 +107,17 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertIsNotNone(opened_at.tzinfo)
         self.assertEqual(opened_at.utcoffset().total_seconds(), 19800)
 
+    def test_open_creates_missing_parent_directory_before_locking(self):
+        nested_path = pathlib.Path(self.temp.name) / "new" / "nested" / "paper.json"
+        trade = ledger.record_open_trade(
+            str(nested_path), self.plan, 100, self.risk, "2026-12-28"
+        )
+        self.assertTrue(nested_path.is_file())
+        self.assertEqual(
+            ledger.load_ledger(str(nested_path))["trades"][0]["trade_id"],
+            trade["trade_id"],
+        )
+
     def test_concurrent_open_attempts_respect_daily_trade_cap(self):
         risk = dict(self.risk, max_trades_per_day=1)
 
