@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import pathlib
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).parents[1]
@@ -245,6 +246,30 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         report, output = module.validate_price_dataset(self.universe, data)
         self.assertTrue(report["identity_validation_passed"])
         self.assertIsNotNone(output)
+
+    def test_cli_refuses_path_collisions_and_existing_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            shared = root / "shared.json"
+            shared.write_text("preserve", encoding="utf-8")
+            self.assertEqual(module.main([
+                "--universe", str(shared), "--input", str(shared),
+                "--out", str(shared), "--report", str(shared)
+            ]), 1)
+            self.assertEqual(shared.read_text(encoding="utf-8"), "preserve")
+
+            universe_path = root / "universe.json"
+            input_path = root / "input.json"
+            output_path = root / "output.json"
+            report_path = root / "report.json"
+            universe_path.write_text("{}", encoding="utf-8")
+            input_path.write_text("{}", encoding="utf-8")
+            output_path.write_text("preserve output", encoding="utf-8")
+            self.assertEqual(module.main([
+                "--universe", str(universe_path), "--input", str(input_path),
+                "--out", str(output_path), "--report", str(report_path)
+            ]), 1)
+            self.assertEqual(output_path.read_text(encoding="utf-8"), "preserve output")
 
     def test_rejects_seconds_in_session_grid_timestamp(self):
         data = copy.deepcopy(self.dataset)
