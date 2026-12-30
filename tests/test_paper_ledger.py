@@ -301,6 +301,33 @@ class PaperLedgerTests(unittest.TestCase):
                     ledger.record_open_trade(self.path, plan, 100, risk, "2026-12-28")
         self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
 
+    def test_rejects_numeric_strings_in_plan_and_risk_inputs(self):
+        cases = (
+            (dict(self.plan, quantity="10"), self.risk),
+            (dict(self.plan, max_planned_loss_inr="50"), self.risk),
+            (dict(self.plan, stop_loss="95"), self.risk),
+            (self.plan, dict(self.risk, max_loss_per_trade_inr="250")),
+            (self.plan, dict(self.risk, max_daily_loss_inr="500")),
+            (self.plan, dict(self.risk, max_trades_per_day="2")),
+        )
+        for plan, risk in cases:
+            with self.subTest(plan=plan, risk=risk):
+                with self.assertRaisesRegex(ledger.PaperLedgerError, "JSON number"):
+                    ledger.record_open_trade(
+                        self.path, plan, 100, risk, "2026-12-28"
+                    )
+        self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
+
+    def test_rejects_numeric_strings_in_persisted_risk_values(self):
+        opened = ledger.record_open_trade(
+            self.path, self.plan, 100, self.risk, "2026-12-28"
+        )
+        data = ledger.load_ledger(self.path)
+        data["trades"][0]["planned_risk_inr"] = "50"
+        ledger.save_ledger(self.path, data)
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "JSON number"):
+            ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")
+
     def test_rejects_boolean_exit_fill_and_costs(self):
         trade = ledger.record_open_trade(self.path, self.plan, 100, self.risk, "2026-12-28")
         for exit_fill, costs in ((True, 0), (110, True)):
