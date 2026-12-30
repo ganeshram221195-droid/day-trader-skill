@@ -10,6 +10,7 @@ Machine-readable records: `exchange-calendar-source-register.csv`.
 
 | Exchange / segment | Year | Source records identified | Status |
 |---|---:|---|---|
+| NSE and BSE Equity | 2020 | [NSE Capital Market Budget session Circular 05/2020](https://www.steelcitynettrade.com/Circulars/NSE%20Live%20Trading%20Session%20on%20February%2001%202020.pdf); [BSE Budget session Notice 20200121-47](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20200121-47); [NSE Muhurat Circular 98/2020](https://nsearchives.nseindia.com/content/circulars/CMTR46230.pdf) | Saturday Budget session and Muhurat session identified; BSE Muhurat primary notice reference pending |
 | NSE Capital Market Equity | 2018 | [NSE Circular 71/2017](https://nsearchives.nseindia.com/content/circulars/CMTR36475.pdf) | Annual holidays reviewed online; amendments and Muhurat session timings incomplete |
 | NSE Capital Market Equity | 2019 | [NSE Circular 115/2018](https://nsearchives.nseindia.com/content/circulars/CMTR39612.pdf); [Muhurat initial schedule 42403](https://nsearchives.nseindia.com/content/circulars/CMTR42403.pdf); [revised schedule 42483](https://nsearchives.nseindia.com/content/circulars/CMTR42483.pdf) | Revised Muhurat timings identified; original bytes pending |
 | NSE Capital Market Equity | 2020 | [NSE Circular 98/2020](https://nsearchives.nseindia.com/content/circulars/CMTR46230.pdf) | Special Saturday session schedule identified; original bytes pending |
@@ -46,6 +47,11 @@ NSE's 2019 Muhurat session demonstrates why notice chains matter: Circular NSE/C
 The register deliberately includes some non-trading calendar documents to document their exclusion from the equity trading calendar. NSE Clearing Capital Market settlement holidays and SLBS transaction holidays are distinct operational calendars. For example, the 2021 settlement list includes 19-Feb, 01-Apr, 13-Apr and 26-May, while the NSE Capital Market Equity holiday circular does not list those as equity trading holidays. Never union settlement or SLBS dates into equity exchange closures.
 
 Muhurat trading is a real special trading session. NSE Circular 109/2021 specifies the 04-Nov-2021 session, including normal market 18:15–19:15 IST; it must be represented with its own date and intraday schedule rather than a normal weekday grid.
+
+
+## Weekend live-session examples
+
+The 2020 Union Budget produced a live Saturday equity session on 01-Feb-2020. NSE Capital Market Circular NSE/CMTR/43290 and BSE Notice 20200121-47 specify the exchange sessions. This must be represented as a trading session, not a holiday, even though it fell on a Saturday. NSE's separate 2020 Muhurat Circular NSE/CMTR/46230 specifies another Saturday evening session on 14-Nov-2020. BSE Muhurat session details are corroborated by contemporaneous secondary sources, but the exact primary BSE notice reference is still outstanding; do not mark it primary-source verified.
 
 ## Evidence handling rules
 
