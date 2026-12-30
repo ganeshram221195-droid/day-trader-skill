@@ -101,7 +101,7 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
                        if timing is not None and timing.get("end_time") is not None else None)
                 description = str(item.get("description") or "Special timing")
                 if start is None or end is None:
-                    description += " (timing incomplete or unverified; excluded)"
+                    description += " (timing unverified or incomplete; excluded)"
                 data["special_sessions"].append({
                     "date": day.isoformat(), "description": description,
                     "start_time": start, "end_time": end,
