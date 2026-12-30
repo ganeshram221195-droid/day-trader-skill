@@ -41,9 +41,14 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
         if not isinstance(item, dict):
             raise upstox.UpstoxDataError("Malformed holiday row")
         try:
-            day = datetime.date.fromisoformat(str(item["date"]))
+            raw_date = item["date"]
+            if not isinstance(raw_date, str):
+                raise ValueError("date must be a string")
+            day = datetime.date.fromisoformat(raw_date)
+            if day.isoformat() != raw_date:
+                raise ValueError("date must use canonical YYYY-MM-DD")
         except (KeyError, TypeError, ValueError):
-            raise upstox.UpstoxDataError("Holiday row has an invalid date")
+            raise upstox.UpstoxDataError("Holiday row has an invalid canonical YYYY-MM-DD date")
         if day.year != year:
             continue
         closed = item.get("closed_exchanges") or []
