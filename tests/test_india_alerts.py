@@ -66,5 +66,80 @@ class AlertTests(unittest.TestCase):
             self.assertFalse(pathlib.Path(state).exists())
 
 
+    def signal_result(self, status="PLAN_READY"):
+        return {
+            "exchange": "NSE", "symbol": "AAA",
+            "signal_check": {
+                "status": "TRIGGERED",
+                "trigger": {"time": "2026-12-30T09:35:00+05:30", "close": 103.5, "volume": 12000},
+                "opening_range_high": 103.0, "opening_range_low": 99.0,
+            },
+            "trade_plan": {
+                "status": status, "execution": "MANUAL_ONLY",
+                "entry": 103.5, "stop_loss": 99.0, "target": 112.5,
+                "quantity": 40, "capital_required_inr": 4140.0,
+                "max_planned_loss_inr": 190.0, "risk_budget_inr": 250.0,
+                "risk_reward_gross": 2.0,
+                "signal_time": "2026-12-30T09:35:00+05:30",
+            },
+        }
+
+    def test_format_signal_alert_includes_plan_and_manual_only(self):
+        message = alerts.format_signal_alert(self.signal_result())
+        for value in ("NSE:AAA", "ENTRY: 103.5", "STOP-LOSS: 99.0",
+                      "TARGET: 112.5", "QUANTITY: 40 shares",
+                      "CAPITAL REQUIRED: INR 4140.0",
+                      "MAX PLANNED LOSS: INR 190.0", "MANUAL REVIEW ONLY",
+                      "No order was sent"):
+            self.assertIn(value, message)
+
+    def test_dispatch_scan_sends_only_ready_plan_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = str(pathlib.Path(tmp) / "state.json")
+            sent = []
+            sender = lambda message, token=None, chat_id=None: sent.append(message)
+            report = {
+                "strategy": "orb", "paper": True, "live_trading_enabled": False,
+                "errors": [], "results": [
+                    self.signal_result(),
+                    self.signal_result("CONFIG_REQUIRED"),
+                    self.signal_result("RISK_LIMIT_BLOCKED"),
+                ],
+            }
+            first = alerts.dispatch_scan_telegram(report, state, sender=sender)
+            second = alerts.dispatch_scan_telegram(report, state, sender=sender)
+            self.assertEqual(len(sent), 1)
+            self.assertEqual(len(first["delivered"]), 1)
+            self.assertEqual(len(second["skipped"]), 1)
+
+    def test_dispatch_scan_rejects_partial_or_live_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = str(pathlib.Path(tmp) / "state.json")
+            report = {
+                "strategy": "orb", "paper": True, "live_trading_enabled": False,
+                "errors": [{"symbol": "AAA", "error": "bad data"}],
+                "results": [self.signal_result()],
+            }
+            with self.assertRaisesRegex(alerts.AlertError, "partial scan"):
+                alerts.dispatch_scan_telegram(report, state, sender=lambda *a, **k: None)
+            report["errors"] = []
+            report["live_trading_enabled"] = True
+            with self.assertRaisesRegex(alerts.AlertError, "paper=true"):
+                alerts.dispatch_scan_telegram(report, state, sender=lambda *a, **k: None)
+
+    def test_failed_signal_send_is_not_marked_sent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = str(pathlib.Path(tmp) / "state.json")
+            def fail(message, token=None, chat_id=None):
+                raise alerts.AlertError("offline")
+            report = {
+                "strategy": "orb", "paper": True, "live_trading_enabled": False,
+                "errors": [], "results": [self.signal_result()],
+            }
+            with self.assertRaises(alerts.AlertError):
+                alerts.dispatch_scan_telegram(report, state, sender=fail)
+            self.assertFalse(pathlib.Path(state).exists())
+
+
 if __name__ == "__main__":
     unittest.main()
