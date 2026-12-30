@@ -46,10 +46,21 @@ def _observation(result, report):
     signal = result.get("signal_check")
     if not isinstance(signal, dict):
         return None
-    exchange = str(result.get("exchange") or "").upper()
-    symbol = str(result.get("symbol") or "").upper()
-    if not exchange or not symbol:
-        raise SignalJournalError("Scanner result is missing exchange or symbol")
+    raw_exchange = result.get("exchange")
+    raw_symbol = result.get("symbol")
+    raw_isin = result.get("isin")
+    if not isinstance(raw_exchange, str) or raw_exchange.strip().upper() not in ("NSE", "BSE"):
+        raise SignalJournalError("Scanner result has an invalid exchange")
+    if (not isinstance(raw_symbol, str) or not raw_symbol.strip()
+            or any(character.isspace() for character in raw_symbol.strip())):
+        raise SignalJournalError("Scanner result has an invalid listing symbol")
+    if (not isinstance(raw_isin, str) or len(raw_isin.strip()) != 12
+            or not raw_isin.strip().upper().startswith("IN")
+            or not raw_isin.strip().isalnum()):
+        raise SignalJournalError("Scanner result is missing a valid ISIN")
+    exchange = raw_exchange.strip().upper()
+    symbol = raw_symbol.strip().upper()
+    isin = raw_isin.strip().upper()
     latest = result.get("latest_bar") or {}
     trigger = signal.get("trigger") or {}
     observed_bar_time = trigger.get("time") or latest.get("timestamp")
@@ -64,7 +75,7 @@ def _observation(result, report):
     status = str(signal.get("status") or result.get("status") or "UNKNOWN")
     strategy = str(report.get("strategy") or "orb").upper()
     interval = int(report.get("interval_minutes") or 5)
-    key = "|".join((exchange, symbol, strategy, str(interval), stamp.isoformat(), status))
+    key = "|".join((exchange, isin, symbol, strategy, str(interval), stamp.isoformat(), status))
     plan = result.get("trade_plan") or {}
     return {
         "dedupe_key": key,
@@ -72,6 +83,7 @@ def _observation(result, report):
         "candle_timestamp": stamp.isoformat(),
         "exchange": exchange,
         "symbol": symbol,
+        "isin": isin,
         "strategy": strategy,
         "interval_minutes": interval,
         "signal_status": status,
