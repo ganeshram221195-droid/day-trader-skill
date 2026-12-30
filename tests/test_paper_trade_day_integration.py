@@ -34,13 +34,13 @@ class PaperTradeDayIntegrationTests(unittest.TestCase):
         }
         self.bars = [
             {"timestamp": self.day + "T09:15:00+05:30", "exchange": "NSE",
-             "symbol": "DEMO", "open": 100, "high": 102, "low": 99, "close": 101},
+             "symbol": "DEMO", "open": 100, "high": 102, "low": 99, "close": 101, "volume": 1000},
             {"timestamp": self.day + "T09:20:00+05:30", "exchange": "NSE",
-             "symbol": "DEMO", "open": 101, "high": 101.5, "low": 98, "close": 100},
+             "symbol": "DEMO", "open": 101, "high": 101.5, "low": 98, "close": 100, "volume": 1000},
             {"timestamp": self.day + "T09:25:00+05:30", "exchange": "NSE",
-             "symbol": "DEMO", "open": 100, "high": 101, "low": 99, "close": 100.5},
+             "symbol": "DEMO", "open": 100, "high": 101, "low": 99, "close": 100.5, "volume": 1000},
             {"timestamp": self.day + "T09:30:00+05:30", "exchange": "NSE",
-             "symbol": "DEMO", "open": 102, "high": 104, "low": 101.5, "close": 103},
+             "symbol": "DEMO", "open": 102, "high": 104, "low": 101.5, "close": 103, "volume": 1000},
         ]
         self.now = datetime.datetime.fromisoformat(self.day + "T09:35:00+05:30")
         self.temp = tempfile.TemporaryDirectory()
