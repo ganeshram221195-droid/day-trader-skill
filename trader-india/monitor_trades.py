@@ -156,7 +156,7 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
             if first_touch is not None:
                 alerts.append(first_touch)
             else:
-                alerts.append(evaluate_trade(trade, ordered_bars[-1]))
+                alerts.append(evaluate_trade(trade, ordered_bars[-1][0]))
         except (upstox.UpstoxDataError, MonitorError) as exc:
             errors.append({"trade_id": trade.get("trade_id"), "error": str(exc)})
     return {
