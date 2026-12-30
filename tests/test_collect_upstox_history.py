@@ -34,7 +34,7 @@ class CollectorTests(unittest.TestCase):
 
     def test_load_inputs_accepts_verified_keys_without_tick_sizes(self):
         rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
-        self.assertEqual(rows, [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE000A01000", "isin": None}])
+        self.assertEqual(rows, [{"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE000A01000", "isin": "INE000A01000"}])
 
     def test_rejects_non_string_registry_identity_fields(self):
         data = json.loads(self.registry.read_text())
