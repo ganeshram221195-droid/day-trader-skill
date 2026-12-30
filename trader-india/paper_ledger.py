@@ -203,6 +203,15 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             raise PaperLedgerError("Only a PLAN_READY manual trade plan can be paper-logged")
         if plan.get("execution") != "MANUAL_ONLY":
             raise PaperLedgerError("Only MANUAL_ONLY plans can enter the paper ledger")
+        raw_isin = plan.get("isin")
+        if raw_isin is not None:
+            if (not isinstance(raw_isin, str) or len(raw_isin.strip()) != 12
+                    or not raw_isin.strip().upper().startswith("IN")
+                    or not raw_isin.strip().isalnum()):
+                raise PaperLedgerError("Plan ISIN must be a valid 12-character Indian security identifier")
+            plan_isin = raw_isin.strip().upper()
+        else:
+            plan_isin = None
         try:
             entry = _number(entry_fill, "Entry fill")
             raw_quantity = _number(plan["quantity"], "Plan quantity")
@@ -303,6 +312,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             "trade_date": _validated_trade_date(day),
             "opened_at": datetime.datetime.now(IST).isoformat(),
             "exchange": plan.get("exchange"), "symbol": plan.get("symbol"),
+            "isin": plan_isin,
             "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
             "planned_entry": plan.get("entry"), "actual_entry": entry,
             "stop_loss": plan.get("stop_loss"), "target": plan.get("target"),
