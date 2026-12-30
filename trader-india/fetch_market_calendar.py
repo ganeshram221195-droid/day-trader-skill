@@ -33,6 +33,7 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
     if year < 2000 or year > 2200:
         raise upstox.UpstoxDataError("Calendar year must be a valid four-digit year")
     timing_cache = {}
+    seen_dates = set()
     result = {
         "schema_version": 1,
         "provider": "Upstox Market Holidays and Timings API",
@@ -56,6 +57,11 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
             raise upstox.UpstoxDataError("Holiday row has an invalid canonical YYYY-MM-DD date")
         if day.year != year:
             continue
+        if day.isoformat() in seen_dates:
+            raise upstox.UpstoxDataError(
+                "Holiday calendar contains a duplicate date: %s" % day.isoformat()
+            )
+        seen_dates.add(day.isoformat())
         closed = item.get("closed_exchanges") or []
         opened = item.get("open_exchanges") or []
         if not isinstance(closed, list) or not isinstance(opened, list):
