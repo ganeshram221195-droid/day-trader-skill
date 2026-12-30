@@ -20,24 +20,32 @@ class MonitorError(ValueError):
     pass
 
 
+def _price_number(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise MonitorError("%s must be a JSON number" % label)
+    try:
+        number = float(value)
+    except (OverflowError, TypeError, ValueError):
+        raise MonitorError("%s must be a finite JSON number" % label)
+    if not math.isfinite(number):
+        raise MonitorError("%s must be finite" % label)
+    return number
+
+
 def evaluate_trade(trade, candle):
     """Report price-level touches; never infer which level traded first."""
+    if not isinstance(trade, dict) or not isinstance(candle, dict):
+        raise MonitorError("Trade and candle must be objects")
     try:
-        stop = float(trade["stop_loss"])
-        target = float(trade["target"])
-        low = float(candle["low"])
-        high = float(candle["high"])
+        stop = _price_number(trade["stop_loss"], "Trade stop-loss")
+        target = _price_number(trade["target"], "Trade target")
+        low = _price_number(candle["low"], "Candle low")
+        high = _price_number(candle["high"], "Candle high")
         stamp = datetime.datetime.fromisoformat(candle["timestamp"])
     except (KeyError, TypeError, ValueError) as exc:
         raise MonitorError("Trade or candle is missing valid stop, target, OHLC or timestamp: %s" % exc)
     if stamp.tzinfo is None or stamp.utcoffset() is None:
         raise MonitorError("Candle timestamp must include a timezone")
-    if any(isinstance(trade.get(field), bool) for field in ("stop_loss", "target")):
-        raise MonitorError("Trade stop and target must be finite numeric values")
-    if any(isinstance(candle.get(field), bool) for field in ("low", "high")):
-        raise MonitorError("Candle low and high must be finite numeric values")
-    if not all(math.isfinite(value) for value in (stop, target, low, high)):
-        raise MonitorError("Trade stop, target and candle range must be finite")
     if not (0 < stop < target and 0 < low <= high):
         raise MonitorError("Invalid long-trade stop/target or candle range")
     stop_touched = low <= stop
