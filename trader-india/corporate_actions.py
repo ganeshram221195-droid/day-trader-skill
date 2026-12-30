@@ -235,7 +235,8 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             applied_event_ids.update(applied)
         output.append(item)
     return output, {
-        "status": "SPLIT_BONUS_ADJUSTED",
+        "status": ("SPLIT_BONUS_ADJUSTED" if applied_event_ids
+                   else "NO_APPLICABLE_SPLIT_BONUS_EVENTS"),
         "event_count": len(events),
         "adjusted_candle_count": adjusted_candle_count,
         "adjusted_event_ids": sorted(applied_event_ids),
