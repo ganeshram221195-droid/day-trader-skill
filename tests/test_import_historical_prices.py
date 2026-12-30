@@ -55,6 +55,14 @@ class HistoricalPriceImportTests(unittest.TestCase):
         with self.assertRaisesRegex(module.PriceImportError, "timezone"):
             self.run_import(self.write_csv([row]))
 
+    def test_rejects_interval_not_dividing_regular_session(self):
+        with self.assertRaisesRegex(module.PriceImportError, "divisor of the 375-minute"):
+            module.import_csv(self.write_csv([ROW]), "Vendor", 7, "UNKNOWN", "UNKNOWN")
+
+    def test_accepts_supported_regular_session_interval(self):
+        result = module.import_csv(self.write_csv([ROW]), "Vendor", 5, "UNKNOWN", "UNKNOWN")
+        self.assertEqual(result["interval_minutes"], 5)
+
     def test_rejects_bad_isin(self):
         row = list(ROW)
         row[3] = "RELIANCE"
