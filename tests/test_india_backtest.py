@@ -510,6 +510,14 @@ class OrbBacktestTests(unittest.TestCase):
         with self.assertRaisesRegex(bt.BacktestError, "Conflicting ISIN identities"):
             self.run_bt(bars)
 
+    def test_rejects_non_string_or_blank_isin_identity(self):
+        for invalid in (12345, True, "", "   "):
+            with self.subTest(isin=invalid):
+                bars = session(candle("09:35:00", 103, 108, 102, 107))
+                bars[0]["isin"] = invalid
+                with self.assertRaisesRegex(bt.BacktestError, "ISIN must be a non-empty string"):
+                    self.run_bt(bars)
+
 
 if __name__ == "__main__":
     unittest.main()
