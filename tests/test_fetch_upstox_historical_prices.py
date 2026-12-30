@@ -122,7 +122,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             )
 
     def test_rejects_invalid_or_non_object_manifest_source_bytes(self):
-        for raw in (b"not-json", b"[]", b"\\xff"):
+        for raw in (b"not-json", b"[]", bytes([255])):
             with self.subTest(raw=raw):
                 with self.assertRaisesRegex(module.HistoricalFetchError, "manifest_bytes"):
                     module.fetch_dataset(
