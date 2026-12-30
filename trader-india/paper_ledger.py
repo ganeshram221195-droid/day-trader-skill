@@ -63,13 +63,8 @@ def _number(value, label):
     return number
 
 
-def load_ledger(path):
-    try:
-        data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {"version": 1, "trades": []}
-    except (OSError, ValueError) as exc:
-        raise PaperLedgerError("Cannot read paper ledger: %s" % exc)
+def _validate_ledger_structure(data):
+    """Validate the common ledger envelope and stable trade identities."""
     if not isinstance(data, dict) or not isinstance(data.get("trades"), list):
         raise PaperLedgerError("Paper ledger must contain a trades array")
     version = data.get("version", 1)
@@ -86,6 +81,16 @@ def load_ledger(path):
             raise PaperLedgerError("Paper ledger contains duplicate trade ID: %s" % trade_id)
         seen_ids.add(trade_id)
     return data
+
+
+def load_ledger(path):
+    try:
+        data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"version": 1, "trades": []}
+    except (OSError, ValueError) as exc:
+        raise PaperLedgerError("Cannot read paper ledger: %s" % exc)
+    return _validate_ledger_structure(data)
 
 
 def save_ledger(path, ledger):
@@ -115,13 +120,7 @@ def _validated_trade_date(day=None):
 
 def daily_snapshot(ledger, day=None):
     day = _validated_trade_date(day)
-    if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
-        raise PaperLedgerError("Paper ledger must contain a trades array")
-    version = ledger.get("version", 1)
-    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
-        raise PaperLedgerError("Unsupported paper ledger schema version")
-    if any(not isinstance(t, dict) for t in ledger["trades"]):
-        raise PaperLedgerError("Paper ledger contains a malformed trade record")
+    _validate_ledger_structure(ledger)
     for trade in ledger["trades"]:
         if not isinstance(trade.get("trade_date"), str):
             raise PaperLedgerError("Every paper trade must have an ISO trade_date")
