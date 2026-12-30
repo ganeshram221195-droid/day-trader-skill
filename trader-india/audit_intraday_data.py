@@ -129,6 +129,72 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         if isin:
             session_report["isin"] = isin
         sessions.append(session_report)
+    # The collector records every requested instrument and the requested date
+    # range. Use that metadata to surface dates with no candles at all; grouping
+    # only observed candles would otherwise hide completely absent sessions.
+    date_range = dataset.get("date_range")
+    requested = dataset.get("requested_instruments")
+    if date_range is not None or requested is not None:
+        if not isinstance(date_range, dict) or not isinstance(requested, list):
+            raise DataAuditError("date_range and requested_instruments must be supplied together")
+        try:
+            start_raw, end_raw = date_range["from"], date_range["to"]
+            if not isinstance(start_raw, str) or not isinstance(end_raw, str):
+                raise ValueError("dates must be strings")
+            start_day = datetime.date.fromisoformat(start_raw)
+            end_day = datetime.date.fromisoformat(end_raw)
+            if start_day.isoformat() != start_raw or end_day.isoformat() != end_raw or end_day < start_day:
+                raise ValueError("invalid date range")
+        except (KeyError, TypeError, ValueError):
+            raise DataAuditError("date_range must contain canonical from/to dates")
+        normalized_requested = []
+        seen_requested = set()
+        for item in requested:
+            if not isinstance(item, dict):
+                raise DataAuditError("requested_instruments entries must be objects")
+            exchange, symbol, isin = item.get("exchange"), item.get("symbol"), item.get("isin", "")
+            if (not isinstance(exchange, str) or exchange.strip().upper() not in ("NSE", "BSE")
+                    or not isinstance(symbol, str) or not symbol.strip()
+                    or not isinstance(isin, str)):
+                raise DataAuditError("requested instrument identity fields are invalid")
+            identity = (exchange.strip().upper(), symbol.strip().upper(), isin.strip().upper())
+            if identity in seen_requested:
+                raise DataAuditError("duplicate requested instrument identity")
+            seen_requested.add(identity)
+            normalized_requested.append(identity)
+        observed_keys = {
+            (item["exchange"], item["symbol"], item.get("isin", ""), item["date"])
+            for item in sessions
+        }
+        for exchange, symbol, isin in normalized_requested:
+            day = start_day
+            while day <= end_day:
+                try:
+                    exclusion = market_calendar.exclusion_reason(calendar, exchange, day)
+                except market_calendar.MarketCalendarError as exc:
+                    raise DataAuditError(str(exc))
+                key = (exchange, symbol, isin, day.isoformat())
+                if exclusion is None and key not in observed_keys:
+                    session_start = datetime.datetime.combine(day, datetime.time(9, 15), IST)
+                    expected = [
+                        (session_start + datetime.timedelta(minutes=interval_minutes * index)).isoformat()
+                        for index in range(375 // interval_minutes)
+                    ]
+                    missing_sessions = {
+                        "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                        "expected_intervals": len(expected), "observed_intervals": 0,
+                        "missing_interval_count": len(expected), "missing_timestamps": expected,
+                        "zero_volume_count": 0, "zero_volume_timestamps": [],
+                        "session_status": "NO_CANDLES_OBSERVED_POSSIBLE_CLOSED_DAY_OR_DATA_GAP",
+                    }
+                    if isin:
+                        missing_sessions["isin"] = isin
+                    sessions.append(missing_sessions)
+                day += datetime.timedelta(days=1)
+        sessions.sort(key=lambda item: (item["date"], item["exchange"], item["symbol"], item.get("isin", "")))
+    else:
+        date_range = None
+
     return {
         "schema_version": 1,
         "provider": provider if provider is not None else "unknown",
@@ -137,11 +203,19 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
             "PROVIDED_CALENDAR_SCHEMA_VALIDATED_SOURCE_UNVERIFIED"
             if calendar else "WEEKENDS_ONLY_NO_HOLIDAY_VERIFICATION"
         ),
+        "date_range": date_range,
+        "session_calendar_basis": (
+            "PROVIDED_CALENDAR_SCHEMA_VALIDATED_SOURCE_UNVERIFIED"
+            if calendar else "WEEKDAY_HEURISTIC_NO_HOLIDAY_VERIFICATION"
+        ),
         "session_count_audited": len(sessions),
         "sessions_with_missing_intervals": sum(1 for item in sessions if item["missing_interval_count"]),
         "sessions_with_zero_volume": sum(1 for item in sessions if item["zero_volume_count"]),
+        "sessions_with_no_candles_observed": sum(
+            1 for item in sessions if item.get("session_status") == "NO_CANDLES_OBSERVED_POSSIBLE_CLOSED_DAY_OR_DATA_GAP"
+        ),
         "sessions": sessions,
-        "interpretation": "A missing timestamp is an observation gap, not proof of no trading, suspension, or provider failure. Zero-volume candles are preserved and flagged; neither condition is imputed or assigned a cause.",
+        "interpretation": "Missing timestamps are observation gaps, not proof of no trading, suspension, or provider failure. Dates with no candles are potential missing sessions only: without an independently verified exchange calendar they may also be holidays or other non-trading days. Zero-volume candles are preserved and flagged; neither condition is imputed or assigned a cause.",
         "paper": True, "live_trading_enabled": False,
     }
 
