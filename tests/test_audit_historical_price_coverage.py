@@ -53,6 +53,20 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
                 with self.assertRaisesRegex(audit.PriceCoverageError, "provider"):
                     audit.audit_price_coverage(universe(), {"provider": provider, "candles": []})
 
+    def test_rejects_record_count_mismatch_or_invalid_type(self):
+        for value in (0, 2, True, "1"):
+            with self.subTest(record_count=value):
+                with self.assertRaisesRegex(audit.PriceCoverageError, "record_count"):
+                    audit.audit_price_coverage(
+                        universe(), {"record_count": value, "candles": [candle()]}
+                    )
+
+    def test_accepts_matching_record_count(self):
+        result = audit.audit_price_coverage(
+            universe(), {"record_count": 1, "candles": [candle()]}
+        )
+        self.assertEqual(result["members_with_any_observed_candles"], 1)
+
     def test_reports_member_without_any_price_observations(self):
         result = audit.audit_price_coverage(universe(), {"candles": [candle()]})
         self.assertEqual(result["members_with_any_observed_candles"], 1)
