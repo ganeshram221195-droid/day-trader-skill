@@ -97,11 +97,15 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
                     raise upstox.UpstoxDataError(
                         "Market timing response must be a list"
                     )
-                timing_exchanges = [
-                    row["exchange"] for row in timings
-                    if isinstance(row, dict)
-                    and row.get("exchange") in ("NSE", "BSE")
-                ]
+                if any(
+                    not isinstance(row, dict)
+                    or row.get("exchange") not in ("NSE", "BSE")
+                    for row in timings
+                ):
+                    raise upstox.UpstoxDataError(
+                        "Market timing response contains a malformed exchange row"
+                    )
+                timing_exchanges = [row["exchange"] for row in timings]
                 if len(timing_exchanges) != len(set(timing_exchanges)):
                     raise upstox.UpstoxDataError(
                         "Market timing response contains a duplicate exchange"
