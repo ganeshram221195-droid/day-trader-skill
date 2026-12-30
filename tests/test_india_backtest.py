@@ -419,6 +419,12 @@ class OrbBacktestTests(unittest.TestCase):
         with self.assertRaisesRegex(bt.BacktestError, "duplicate normalized keys"):
             self.run_bt([], tick_size={"NSE:AAA": 0.05, "nse:aaa": 0.1})
 
+    def test_rejects_missing_volume_instead_of_treating_it_as_zero(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        del bars[0]["volume"]
+        with self.assertRaisesRegex(bt.BacktestError, "Candles require numeric OHLC and volume"):
+            self.run_bt(bars)
+
     def test_rejects_fractional_volume_without_truncating(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         bars[0]["volume"] = 1000.5
