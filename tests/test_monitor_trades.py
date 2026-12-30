@@ -52,7 +52,7 @@ class TradeMonitorTests(unittest.TestCase):
         ledger = {"trades": [self.trade]}
         registry = [{
             "exchange": "NSE", "symbol": "AAA",
-            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
         now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle(low=94, high=100)]):
@@ -64,7 +64,7 @@ class TradeMonitorTests(unittest.TestCase):
         ledger = {"trades": [self.trade]}
         registry = [{
             "exchange": "NSE", "symbol": "AAA",
-            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
         bars = [
             {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
@@ -80,7 +80,7 @@ class TradeMonitorTests(unittest.TestCase):
         ledger = {"trades": [self.trade]}
         registry = [{
             "exchange": "NSE", "symbol": "AAA",
-            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
         bars = [
             {"timestamp": "2026-12-28T10:02:00+05:30", "low": 99, "high": 111},
@@ -96,7 +96,7 @@ class TradeMonitorTests(unittest.TestCase):
         ledger = {"trades": [dict(self.trade, opened_at="2026-12-28T10:01:00+05:30")]}
         registry = [{
             "exchange": "NSE", "symbol": "AAA",
-            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
         bars = [
             {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
@@ -112,7 +112,7 @@ class TradeMonitorTests(unittest.TestCase):
         trade = dict(self.trade, opened_at="2026-12-28T10:00:30+05:30")
         registry = [{
             "exchange": "NSE", "symbol": "AAA",
-            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
         bars = [
             {"timestamp": "2026-12-28T10:00:00+05:30", "low": 94, "high": 100},
@@ -130,7 +130,7 @@ class TradeMonitorTests(unittest.TestCase):
         trade = dict(self.trade, opened_at="2026-12-25T14:00:00+05:30")
         registry = [{
             "exchange": "NSE", "symbol": "AAA",
-            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
         now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle()]):
@@ -143,13 +143,31 @@ class TradeMonitorTests(unittest.TestCase):
         trade.pop("opened_at")
         registry = [{
             "exchange": "NSE", "symbol": "AAA",
-            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
         now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
         with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle()]):
             report = monitor.monitor_open_trades({"trades": [trade]}, registry, now=now)
         self.assertEqual(report["alerts"], [])
         self.assertIn("no recorded opened_at", report["errors"][0]["error"])
+
+    def test_unverified_registry_key_fails_closed(self):
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016",
+        }]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with self.assertRaisesRegex(monitor.MonitorError, "not explicitly verified"):
+            monitor.monitor_open_trades({"trades": [self.trade]}, registry, now=now)
+
+    def test_registry_rejects_duplicate_identity(self):
+        row = {
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with self.assertRaisesRegex(monitor.MonitorError, "Duplicate instrument registry identity"):
+            monitor.monitor_open_trades({"trades": [self.trade]}, [row, row], now=now)
 
     def test_missing_registry_mapping_is_reported(self):
         report = monitor.monitor_open_trades({"trades": [self.trade]}, [], now=datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30"))
