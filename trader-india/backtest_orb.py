@@ -31,9 +31,11 @@ def _stamp(bar):
 
 
 def _finite_positive(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise BacktestError("%s must be a JSON number" % label)
     try:
         result = float(value)
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         raise BacktestError("%s must be numeric" % label)
     if not math.isfinite(result) or result <= 0:
         raise BacktestError("%s must be positive and finite" % label)
@@ -183,20 +185,24 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     else:
         ticks = {"*": _finite_positive(tick_size, "tick_size")}
     rr = _finite_positive(risk_reward, "risk_reward")
-    fixed_cost = float(estimated_round_trip_cost_inr)
-    slip = float(slippage_per_share_inr)
+    raw_costs = (estimated_round_trip_cost_inr, slippage_per_share_inr)
+    if any(isinstance(value, bool) or not isinstance(value, (int, float))
+           for value in raw_costs):
+        raise BacktestError("Costs and slippage must be JSON numbers")
+    try:
+        fixed_cost, slip = (float(value) for value in raw_costs)
+    except (OverflowError, TypeError, ValueError):
+        raise BacktestError("Costs and slippage must be finite and non-negative")
     if not math.isfinite(fixed_cost) or fixed_cost < 0 or not math.isfinite(slip) or slip < 0:
         raise BacktestError("Costs and slippage must be finite and non-negative")
-    try:
-        parsed_trade_limit = float(max_trades_per_day)
-    except (TypeError, ValueError):
-        raise BacktestError("max_trades_per_day must be a positive integer")
-    if (not math.isfinite(parsed_trade_limit) or parsed_trade_limit < 1
-            or not parsed_trade_limit.is_integer()):
-        raise BacktestError("max_trades_per_day must be a positive integer")
-    max_trades_per_day = int(parsed_trade_limit)
-    if opening_range_minutes <= 0 or interval_minutes <= 0 or opening_range_minutes % interval_minutes:
-        raise BacktestError("Opening range must be a positive multiple of interval")
+    if (isinstance(max_trades_per_day, bool) or not isinstance(max_trades_per_day, int)
+            or max_trades_per_day <= 0):
+        raise BacktestError("max_trades_per_day must be a positive JSON integer")
+    if (isinstance(opening_range_minutes, bool) or not isinstance(opening_range_minutes, int)
+            or isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int)
+            or opening_range_minutes <= 0 or interval_minutes <= 0
+            or opening_range_minutes % interval_minutes):
+        raise BacktestError("Opening range and interval must be positive integers; opening range must be a multiple of interval")
     daily_loss_cap = None if max_daily_loss_inr is None else _finite_positive(max_daily_loss_inr, "max_daily_loss_inr")
     position_cap = capital
     if max_position_value_inr is not None:
