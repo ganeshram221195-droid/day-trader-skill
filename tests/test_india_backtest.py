@@ -46,6 +46,16 @@ class OrbBacktestTests(unittest.TestCase):
             candle("09:30:00", 102, 130, 100, 102),
             candle("09:35:00", 102, 104, 101, 103),
         ]
+        import datetime
+        start = datetime.datetime(2026, 12, 28, 9, 40)
+        for i in range(70):
+            stamp = start + datetime.timedelta(minutes=5 * i)
+            bars.append({
+                "timestamp": stamp.strftime("%Y-%m-%dT%H:%M:%S+05:30"),
+                "exchange": "NSE", "symbol": "AAA",
+                "open": 103, "high": 104, "low": 102, "close": 103,
+                "volume": 1000,
+            })
         result = self.run_bt(bars)
         self.assertEqual(result["trades"], [])
         self.assertIn("NO_VWAP_CONFIRMATION", [item["reason"] for item in result["skipped"]])
