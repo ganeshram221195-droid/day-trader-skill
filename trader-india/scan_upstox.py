@@ -137,16 +137,41 @@ def build_plan_settings(config):
 
 
 def create_plan_for_signal(signal, row, settings):
-    if signal.get("status") != "TRIGGERED":
+    if not isinstance(signal, dict) or signal.get("status") != "TRIGGERED":
         return None
+    if not isinstance(row, dict):
+        raise upstox.UpstoxDataError("Trade-plan registry row must be an object")
+    raw_exchange, raw_symbol = row.get("exchange"), row.get("symbol")
+    if not isinstance(raw_exchange, str) or raw_exchange.strip().upper() not in ("NSE", "BSE"):
+        raise upstox.UpstoxDataError("Trade-plan registry row has an invalid exchange")
+    if (not isinstance(raw_symbol, str) or not raw_symbol.strip()
+            or any(character.isspace() for character in raw_symbol.strip())):
+        raise upstox.UpstoxDataError("Trade-plan registry row has an invalid symbol")
+    exchange, symbol = raw_exchange.strip().upper(), raw_symbol.strip().upper()
+    raw_isin = row.get("isin")
+    instrument_key = row.get("instrument_key")
+    if raw_isin is None and isinstance(instrument_key, str) and "|" in instrument_key:
+        raw_isin = instrument_key.split("|", 1)[1]
+    if (not isinstance(raw_isin, str) or len(raw_isin.strip()) != 12
+            or not raw_isin.strip().upper().startswith("IN")
+            or not raw_isin.strip().isalnum()):
+        raise upstox.UpstoxDataError("Trade-plan registry row requires a valid stable ISIN")
+    isin = raw_isin.strip().upper()
+    if isinstance(instrument_key, str) and "|" in instrument_key:
+        if instrument_key.split("|", 1)[1].strip().upper() != isin:
+            raise upstox.UpstoxDataError("Trade-plan ISIN does not match verified instrument key")
+    for field, expected in (("exchange", exchange), ("symbol", symbol)):
+        supplied = signal.get(field)
+        if supplied is not None and (
+                not isinstance(supplied, str) or supplied.strip().upper() != expected):
+            raise upstox.UpstoxDataError("ORB signal %s does not match registry listing identity" % field)
+    plan_signal = dict(signal, exchange=exchange, symbol=symbol)
     # Configured tick sizes are bound to stable security identity, not ticker.
     if not isinstance(settings, dict) or not isinstance(settings.get("instrument_tick_sizes", {}), dict):
         raise upstox.UpstoxDataError("Trade-plan settings and instrument_tick_sizes must be JSON objects")
-    tick_key = "%s:%s" % (row["exchange"], row["isin"]) if row.get("isin") else None
+    tick_key = "%s:%s" % (exchange, isin)
     row_tick_size = row.get("tick_size")
-    tick_size = row_tick_size if row_tick_size is not None else (
-        settings["instrument_tick_sizes"].get(tick_key) if tick_key else None
-    )
+    tick_size = row_tick_size if row_tick_size is not None else settings["instrument_tick_sizes"].get(tick_key)
     required = (
         settings.get("capital_inr"),
         settings.get("max_loss_per_trade_inr"),
@@ -160,7 +185,7 @@ def create_plan_for_signal(signal, row, settings):
             "reason": "Set capital, per-trade risk, estimated costs, slippage and the verified instrument tick size in config."
         }
     plan = trade_plan.build_orb_trade_plan(
-        signal,
+        plan_signal,
         capital_inr=settings["capital_inr"],
         max_loss_per_trade_inr=settings["max_loss_per_trade_inr"],
         max_position_value_inr=settings.get("max_position_value_inr"),
@@ -170,12 +195,7 @@ def create_plan_for_signal(signal, row, settings):
         tick_size=tick_size,
     )
     if plan.get("status") == "PLAN_READY":
-        raw_isin = row.get("isin")
-        instrument_key = row.get("instrument_key")
-        if raw_isin is None and isinstance(instrument_key, str) and "|" in instrument_key:
-            raw_isin = instrument_key.split("|", 1)[1]
-        if raw_isin is not None:
-            plan["isin"] = str(raw_isin).strip().upper()
+        plan["exchange"], plan["symbol"], plan["isin"] = exchange, symbol, isin
     return plan
 
 
