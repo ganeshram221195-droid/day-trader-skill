@@ -228,6 +228,43 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
                 fetcher=lambda *a, **k: rows, sleep_seconds=0,
             )
 
+    def test_rejects_provider_candles_outside_regular_session(self):
+        for timestamp in (
+                "2026-01-15T09:14:00+05:30",
+                "2026-01-15T15:30:00+05:30",
+                "2026-01-15T15:35:00+05:30"):
+            row = {
+                "timestamp": timestamp,
+                "open": 100, "high": 101, "low": 99, "close": 100,
+                "volume": 500,
+            }
+            with self.subTest(timestamp=timestamp):
+                with self.assertRaisesRegex(
+                        module.HistoricalFetchError, "regular-session interval grid"):
+                    module.fetch_dataset(
+                        manifest(), json.dumps(manifest()).encode("utf-8"),
+                        "NSE", "2026-01-01", "2026-01-31",
+                        fetcher=lambda *a, **k: [row], sleep_seconds=0,
+                    )
+
+    def test_rejects_provider_candles_off_requested_interval_grid(self):
+        for timestamp in (
+                "2026-01-15T09:16:00+05:30",
+                "2026-01-15T09:15:30+05:30"):
+            row = {
+                "timestamp": timestamp,
+                "open": 100, "high": 101, "low": 99, "close": 100,
+                "volume": 500,
+            }
+            with self.subTest(timestamp=timestamp):
+                with self.assertRaisesRegex(
+                        module.HistoricalFetchError, "regular-session interval grid"):
+                    module.fetch_dataset(
+                        manifest(), json.dumps(manifest()).encode("utf-8"),
+                        "NSE", "2026-01-01", "2026-01-31",
+                        interval=5, fetcher=lambda *a, **k: [row], sleep_seconds=0,
+                    )
+
     def test_rejects_provider_rows_outside_requested_chunk(self):
         def bad_fetch(key, exchange, start, end, interval, token):
             return [{
