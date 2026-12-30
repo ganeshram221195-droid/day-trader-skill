@@ -36,6 +36,26 @@ class OrbBacktestTests(unittest.TestCase):
         args.update(overrides)
         return bt.run_backtest(bars, **args)
 
+    def test_backtest_requires_vwap_confirmation(self):
+        bars = [
+            candle("09:15:00", 100, 101, 99, 100),
+            candle("09:20:00", 100, 102, 99, 101),
+            candle("09:25:00", 101, 102, 100, 101.5),
+            # This bar's high lifts cumulative VWAP while its close stays
+            # inside the opening range.
+            candle("09:30:00", 102, 130, 100, 102),
+            candle("09:35:00", 102, 104, 101, 103),
+        ]
+        result = self.run_bt(bars)
+        self.assertEqual(result["trades"], [])
+        self.assertIn("NO_VWAP_CONFIRMATION", [item["reason"] for item in result["skipped"]])
+
+    def test_trigger_records_session_vwap_confirmation(self):
+        result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)))
+        trade = result["trades"][0]
+        self.assertGreater(trade["signal_vwap"], 0)
+        self.assertGreater(trade["entry"], 0)
+
     def test_target_exit_and_net_metrics(self):
         result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)))
         trade = result["trades"][0]
