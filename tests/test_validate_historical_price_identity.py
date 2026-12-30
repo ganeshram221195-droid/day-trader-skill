@@ -49,6 +49,21 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
                 with self.assertRaisesRegex(module.PriceIdentityError, "provider"):
                     module.validate_price_dataset(self.universe, data)
 
+    def test_rejects_record_count_mismatch_or_invalid_type(self):
+        for value in (0, 2, True, "1"):
+            with self.subTest(record_count=value):
+                data = copy.deepcopy(self.dataset)
+                data["record_count"] = value
+                with self.assertRaisesRegex(module.PriceIdentityError, "record_count"):
+                    module.validate_price_dataset(self.universe, data)
+
+    def test_accepts_matching_record_count(self):
+        data = copy.deepcopy(self.dataset)
+        data["record_count"] = len(data["candles"])
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertTrue(report["identity_validation_passed"])
+        self.assertEqual(output["record_count"], 1)
+
     def test_accepts_verified_renamed_security_by_effective_date_and_isin(self):
         report, output = module.validate_price_dataset(self.universe, self.dataset)
         self.assertTrue(report["identity_validation_passed"])
