@@ -67,7 +67,7 @@ class ResearchPipelineIntegrationTests(unittest.TestCase):
         }
         future_candles = [{
             "timestamp": "2026-12-28T09:35:00+05:30", "exchange": "NSE",
-            "symbol": "AAA", "open": 103, "high": 108, "low": 102,
+            "symbol": "AAA", "isin": "INE123A01016", "open": 103, "high": 108, "low": 102,
             "close": 107, "volume": 100,
         }]
         with tempfile.TemporaryDirectory() as folder:
@@ -78,7 +78,7 @@ class ResearchPipelineIntegrationTests(unittest.TestCase):
             report = outcomes.evaluate_journal(records, outcomes.load_candle_rows(future_candles)
                 if hasattr(outcomes, "load_candle_rows") else [
                     dict(future_candles[0], timestamp=outcomes._stamp(future_candles[0]["timestamp"], "test"))
-                ], {"NSE:AAA": 0.05}, risk_reward=1)
+                ], {"NSE:INE123A01016": 0.05}, risk_reward=1)
             self.assertEqual(report["summary"]["EVALUATED"], 1)
             self.assertEqual(report["outcomes"][0]["exit_reason"], "TARGET")
 
