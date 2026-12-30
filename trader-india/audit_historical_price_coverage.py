@@ -284,10 +284,16 @@ def main(argv=None):
     parser.add_argument("--out", required=True, help="Output report JSON")
     args = parser.parse_args(argv)
     try:
-        universe = json.loads(pathlib.Path(args.universe).read_text(encoding="utf-8"))
-        dataset = json.loads(pathlib.Path(args.input).read_text(encoding="utf-8"))
+        universe_path = pathlib.Path(args.universe).resolve()
+        input_path = pathlib.Path(args.input).resolve()
+        destination = pathlib.Path(args.out).resolve()
+        if destination in (universe_path, input_path):
+            raise PriceCoverageError("Output path must not overwrite an input file")
+        if destination.exists():
+            raise PriceCoverageError("Output path already exists; refusing to overwrite existing data")
+        universe = json.loads(universe_path.read_text(encoding="utf-8"))
+        dataset = json.loads(input_path.read_text(encoding="utf-8"))
         report = audit_price_coverage(universe, dataset, args.from_date, args.to_date)
-        destination = pathlib.Path(args.out)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         print(json.dumps({
