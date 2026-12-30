@@ -12,8 +12,9 @@ operator-supplied assumptions:
 
 - 15-minute opening range from the first three completed 5-minute bars.
 - Long-only breakout signal at the first later completed candle close
-  strictly above the opening-range high; entry is simulated at the next
-  candle's opening price, not the signal candle's close.
+  strictly above both the opening-range high and the running session VWAP;
+  entry is simulated at the next candle's opening price, not the signal
+  candle's close.
 - Stop at the opening-range low; target defaults to 2R.
 - Position sizing uses the per-trade risk budget, estimated round-trip costs,
   per-side slippage, capital and optional position-value cap.
