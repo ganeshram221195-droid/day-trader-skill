@@ -217,14 +217,15 @@ class PaperTradeDayIntegrationTests(unittest.TestCase):
         self.assertEqual(ledger.load_ledger(self.ledger_path)["trades"], [])
 
     def test_daily_loss_limit_resets_on_new_date_but_open_exposure_persists(self):
-        risk = dict(self.risk, max_daily_loss_inr=100, max_portfolio_exposure_inr=25000)
+        risk = dict(self.risk, max_daily_loss_inr=250, max_portfolio_exposure_inr=25000)
         first_plan = self._plan_for_symbol("ALPHA", "2026-12-28")
         first = ledger.record_open_trade(
             self.ledger_path, first_plan, first_plan["entry"], risk, "2026-12-28"
         )
-        # Close below entry to record a loss on day one.
+        # A gap below the stop creates a realized loss above the daily cap.
+        # The planned risk was still within the cap when the entry was accepted.
         ledger.close_paper_trade(
-            self.ledger_path, first["trade_id"], first_plan["stop_loss"],
+            self.ledger_path, first["trade_id"], first_plan["stop_loss"] - 1.5,
             first_plan["estimated_round_trip_cost_inr"],
         )
         day_one_gate = ledger.check_daily_limits(
