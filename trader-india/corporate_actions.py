@@ -134,6 +134,8 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
     if not isinstance(bars, list) or not bars:
         raise CorporateActionError("Candles must be a non-empty array")
     output = []
+    applied_event_ids = set()
+    adjusted_candle_count = 0
     for raw in bars:
         if not isinstance(raw, dict):
             raise CorporateActionError("Every candle must be an object")
@@ -229,11 +231,13 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
             applied.append(event["event_id"])
         if applied:
             item["corporate_action_adjustments"] = list(item.get("corporate_action_adjustments", [])) + applied
+            adjusted_candle_count += 1
+            applied_event_ids.update(applied)
         output.append(item)
     return output, {
         "status": "SPLIT_BONUS_ADJUSTED",
         "event_count": len(events),
-        "adjusted_candle_count": sum(bool(item.get("corporate_action_adjustments")) for item in output),
-        "adjusted_event_ids": [event["event_id"] for event in events],
+        "adjusted_candle_count": adjusted_candle_count,
+        "adjusted_event_ids": sorted(applied_event_ids),
         "dividend_adjustments": "NOT_APPLIED",
     }
