@@ -149,9 +149,9 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
 
     def test_out_of_membership_interval_fails_identity_presence_gate(self):
         doc = universe()
-        doc["memberships"] = [doc["memberships"][0]]
         result = audit.audit_price_coverage(doc, {"candles": [
-            candle(), candle(symbol="AAA", day="2026-02-02")
+            candle(), candle(symbol="BBB", day="2026-01-05",
+                             isin="INE000B01011", key=None)
         ]})
         self.assertEqual(result["candles_outside_membership_intervals"], 1)
         self.assertFalse(result["identity_and_presence_checks_passed"])
