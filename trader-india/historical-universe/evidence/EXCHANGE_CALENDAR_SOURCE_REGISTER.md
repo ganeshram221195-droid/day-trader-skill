@@ -10,6 +10,9 @@ Machine-readable records: `exchange-calendar-source-register.csv`.
 
 | Exchange / segment | Year | Source records identified | Status |
 |---|---:|---|---|
+| NSE Capital Market Equity | 2019 | [NSE Circular 115/2018](https://nsearchives.nseindia.com/content/circulars/CMTR39612.pdf); [Muhurat initial schedule 42403](https://nsearchives.nseindia.com/content/circulars/CMTR42403.pdf); [revised schedule 42483](https://nsearchives.nseindia.com/content/circulars/CMTR42483.pdf) | Revised Muhurat timings identified; original bytes pending |
+| NSE Capital Market Equity | 2020 | [NSE Circular 98/2020](https://nsearchives.nseindia.com/content/circulars/CMTR46230.pdf) | Special Saturday session schedule identified; original bytes pending |
+| BSE Equity / Equity Derivatives / SLB | 2020 | [BSE Notice 20191211-2](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20191211-2) | Annual notice reproduced and reviewed; special-session amendment evidence pending |
 | NSE Capital Market Equity | 2021 | [NSE Circular 113/2020](https://archives.nseindia.com/content/circulars/CMTR46623.pdf) | Annual circular content reviewed online; amendments and special sessions incomplete |
 | BSE Equity / Equity Derivatives / SLB | 2021 | [Notice 20201210-7](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20201210-7) | Notice reference and reproduced content reviewed; primary bytes and later notices pending |
 | NSE Capital Market Equity | 2022 | [NSE Circular 117/2021](https://archives.nseindia.com/content/circulars/CMTR50560.pdf) | Annual circular content reviewed online; amendments and special-session evidence incomplete |
@@ -25,6 +28,10 @@ Machine-readable records: `exchange-calendar-source-register.csv`.
 For 2023, BSE's annual notice reference 20221208-31 is reproduced as listing Bakri Id on 28-Jun-2023, while the BSE Equity Segment Master Circular dated 30-Jun-2023 lists 29-Jun-2023. The discrepancy is now explained by a later amendment: BSE's master circular index lists Notice 20230627-2, dated 27-Jun-2023, specifically as the change in trading holiday for Equity, Equity Derivatives and SLB; the same master circular's holiday table shows 29-Jun-2023. NSE separately issued Circular NSE/CMTR/57285 on 27-Jun-2023 changing its date to 29-Jun-2023. The initial 28-Jun entries are superseded. The original BSE amendment bytes and original NSE-hosted amendment bytes still need preservation and hash verification, so this resolves the date logic but not the evidence-byte sign-off.
 
 NSE's 2023 Muhurat circular separately specifies a live Sunday session on 12-Nov-2023. This is a special session with its own hours, not a regular weekday session. Preserve the original notice and model the exact session schedule separately.
+
+## Special-session supersession example
+
+NSE's 2019 Muhurat session demonstrates why notice chains matter: Circular NSE/CMTR/42403 dated 15-Oct-2019 set the initial Sunday 27-Oct schedule, and Circular NSE/CMTR/42483 dated 23-Oct-2019 explicitly revised those timings. The revised schedule supersedes the earlier schedule for the affected fields. Keep both documents in the evidence chain; do not overwrite the original notice.
 
 ## Evidence handling rules
 
@@ -44,7 +51,7 @@ NSE's 2023 Muhurat circular separately specifies a live Sunday session on 12-Nov
 - Original bytes have not yet been committed and hashed for the listed records.
 - Subsequent amendments and exceptional/special trading sessions have not been exhaustively enumerated for any year.
 - The 2023 Bakri Id date change is now reconciled at notice-reference level (28-Jun superseded by 29-Jun); original amendment bytes and hash verification remain pending.
-- Years before 2021 remain outside the current register.
+- 2019 has NSE annual and Muhurat sources identified, but BSE 2019 primary annual notice has not yet been located. Years before 2019 remain outside the current register.
 - The Upstox current-year holiday endpoint is not historical source evidence.
 
 ## Fail-closed status

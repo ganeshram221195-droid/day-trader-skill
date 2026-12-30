@@ -361,3 +361,6 @@ Calendar amendment reconciliation update: the 2023 Bakri Id date discrepancy is 
 
 
 Calendar source coverage has been extended to 2021: NSE Capital Market Circular NSE/CMTR/46623 (11-Dec-2020) and BSE Notice 20201210-7 (10-Dec-2020) are now listed. BSE primary notice bytes and later amendments/special-session evidence remain pending. See `historical-universe/evidence/EXCHANGE_CALENDAR_SOURCE_REGISTER.csv`.
+
+
+Further source additions: NSE 2019 annual Capital Market holiday Circular 115/2018 and its Muhurat schedule chain (NSE/CMTR/42403, then revised timings in NSE/CMTR/42483); NSE 2020 Muhurat special-session Circular NSE/CMTR/46230; and BSE 2020 annual holiday Notice 20191211-2. The 2019 Muhurat revision is an explicit supersession example and is recorded as such. Original bytes and hashes remain outstanding.
