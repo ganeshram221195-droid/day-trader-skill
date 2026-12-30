@@ -364,3 +364,6 @@ Calendar source coverage has been extended to 2021: NSE Capital Market Circular 
 
 
 Further source additions: NSE 2019 annual Capital Market holiday Circular 115/2018 and its Muhurat schedule chain (NSE/CMTR/42403, then revised timings in NSE/CMTR/42483); NSE 2020 Muhurat special-session Circular NSE/CMTR/46230; and BSE 2020 annual holiday Notice 20191211-2. The 2019 Muhurat revision is an explicit supersession example and is recorded as such. Original bytes and hashes remain outstanding.
+
+
+Calendar scope note: the 2021 NSE Muhurat special-session circular NSE/CMTR/50050 is registered. NSE Clearing 2021 settlement circular NCL/CMPT/46687 and SLBS transaction holiday circular NCL/CMPT/46642 are also registered as separate non-equity-trading calendars; they must not be unioned into exchange equity trading closures. See `historical-universe/evidence/exchange-calendar-source-register.csv` and the scope-separation rules in `EXCHANGE_CALENDAR_SOURCE_REGISTER.md`.
