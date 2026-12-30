@@ -424,10 +424,12 @@ class OrbBacktestTests(unittest.TestCase):
             self.run_bt(bars)
 
     def test_rejects_boolean_ohlc_values(self):
-        bars = session(candle("09:35:00", 103, 108, 102, 107))
-        bars[0]["open"] = True
-        with self.assertRaisesRegex(bt.BacktestError, "JSON numbers"):
-            self.run_bt(bars)
+        for field in ("open", "high", "low", "close"):
+            with self.subTest(field=field):
+                bars = session(candle("09:35:00", 103, 108, 102, 107))
+                bars[0][field] = True
+                with self.assertRaisesRegex(bt.BacktestError, "JSON numbers"):
+                    self.run_bt(bars)
 
     def test_rejects_numeric_string_ohlc_without_coercion(self):
         for field in ("open", "high", "low", "close"):
