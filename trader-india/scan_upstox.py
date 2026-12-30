@@ -144,6 +144,9 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
                 bars = upstox.fetch_intraday_candles(
                     row["instrument_key"], row["exchange"], interval
                 )
+            # Upstox candles identify the instrument key but not the registry symbol.
+            # Attach the validated registry symbol before strategy evaluation and journaling.
+            bars = [dict(bar, symbol=row["symbol"]) for bar in bars]
             bars = [
                 bar for bar in bars
                 if market.is_regular_session_time(
