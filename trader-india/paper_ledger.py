@@ -73,7 +73,7 @@ def _validate_ledger_structure(data):
     seen_ids = set()
     for index, trade in enumerate(data["trades"]):
         if not isinstance(trade, dict):
-            raise PaperLedgerError("Paper ledger trade %d must be an object" % index)
+            raise PaperLedgerError("Paper ledger contains a malformed trade record")
         trade_id = trade.get("trade_id")
         if not isinstance(trade_id, str) or not trade_id.strip():
             raise PaperLedgerError("Paper ledger trade %d has no valid trade ID" % index)
