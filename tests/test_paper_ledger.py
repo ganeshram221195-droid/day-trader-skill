@@ -88,6 +88,33 @@ class PaperLedgerTests(unittest.TestCase):
                 ):
                     ledger.check_daily_limits(invalid, self.risk, "2026-12-28")
 
+    def test_snapshot_rejects_missing_or_duplicate_trade_ids(self):
+        cases = (
+            [{"trade_date": "2026-12-28", "status": "OPEN", "planned_risk_inr": 1}],
+            [
+                {"trade_id": "same", "trade_date": "2026-12-28", "status": "OPEN", "planned_risk_inr": 1},
+                {"trade_id": "same", "trade_date": "2026-12-28", "status": "OPEN", "planned_risk_inr": 1},
+            ],
+        )
+        for trades in cases:
+            with self.subTest(trades=trades):
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.daily_snapshot({"trades": trades}, "2026-12-28")
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.check_daily_limits({"trades": trades}, self.risk, "2026-12-28")
+
+    def test_close_rejects_duplicate_ids_without_mutating_ledger(self):
+        opened = ledger.record_open_trade(
+            self.path, self.plan, 100, self.risk, "2026-12-28"
+        )
+        data = ledger.load_ledger(self.path)
+        data["trades"].append(dict(data["trades"][0]))
+        ledger.save_ledger(self.path, data)
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "duplicate trade ID"):
+            ledger.close_paper_trade(self.path, opened["trade_id"], 110, 0)
+        stored = json.loads(pathlib.Path(self.path).read_text(encoding="utf-8"))
+        self.assertEqual(stored["trades"][0]["status"], "OPEN")
+
     def test_snapshot_accepts_legacy_ledger_without_explicit_version(self):
         snapshot = ledger.daily_snapshot({"trades": []}, "2026-12-28")
         self.assertEqual(snapshot["trades_opened"], 0)
