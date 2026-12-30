@@ -50,6 +50,21 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(result["trades"], [])
         self.assertIn("NO_VWAP_CONFIRMATION", [item["reason"] for item in result["skipped"]])
 
+    def test_later_breakout_can_confirm_after_initial_vwap_failure(self):
+        bars = [
+            candle("09:15:00", 100, 101, 99, 100),
+            candle("09:20:00", 100, 102, 99, 101),
+            candle("09:25:00", 101, 102, 100, 101.5),
+            candle("09:30:00", 102, 130, 100, 102),
+            candle("09:35:00", 102, 104, 101, 103),
+            candle("09:40:00", 103, 106, 102, 105),
+            candle("09:45:00", 104, 110, 103, 109.5),
+        ]
+        result = self.run_bt(bars)
+        self.assertEqual(len(result["trades"]), 1)
+        self.assertEqual(result["trades"][0]["signal_time"], "2026-12-28T09:40:00+05:30")
+        self.assertLess(result["trades"][0]["signal_vwap"], 105)
+
     def test_trigger_records_session_vwap_confirmation(self):
         result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)))
         trade = result["trades"][0]
