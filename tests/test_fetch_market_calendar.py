@@ -114,6 +114,19 @@ class FetchMarketCalendarTests(unittest.TestCase):
                 with self.assertRaisesRegex(exporter.upstox.UpstoxDataError, "canonical YYYY-MM-DD"):
                     exporter.build_calendar([{"date": value}], year=2026)
 
+    def test_rejects_duplicate_holiday_dates(self):
+        rows = [
+            {"date": "2026-12-25", "description": "Christmas",
+             "holiday_type": "TRADING_HOLIDAY",
+             "closed_exchanges": ["NSE", "BSE"], "open_exchanges": []},
+            {"date": "2026-12-25", "description": "Duplicate record",
+             "holiday_type": "TRADING_HOLIDAY",
+             "closed_exchanges": ["NSE", "BSE"], "open_exchanges": []},
+        ]
+        with self.assertRaisesRegex(
+                exporter.upstox.UpstoxDataError, "duplicate date"):
+            exporter.build_calendar(rows, year=2026)
+
     def test_rejects_invalid_calendar_year_values(self):
         for year in (True, False, "2026", 1999, 2201):
             with self.subTest(year=year):
