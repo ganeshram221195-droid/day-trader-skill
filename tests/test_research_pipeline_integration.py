@@ -24,7 +24,7 @@ outcomes = load("pipeline_outcomes", "evaluate_signal_outcomes.py")
 class ResearchPipelineIntegrationTests(unittest.TestCase):
     def test_collected_dataset_is_accepted_by_outcome_evaluator(self):
         rows = [{"exchange": "NSE", "symbol": "AAA",
-                 "instrument_key": "NSE_EQ|INE123A01016"}]
+                 "instrument_key": "NSE_EQ|INE123A01016", "isin": "INE123A01016"}]
         fetched = [{
             "timestamp": "2026-12-28T09:35:00+05:30", "exchange": "NSE",
             "instrument_key": "NSE_EQ|INE123A01016", "open": 103,
