@@ -132,7 +132,10 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         "schema_version": 1,
         "provider": provider if provider is not None else "unknown",
         "interval_minutes": interval_minutes,
-        "calendar_policy": "VERIFIED_UPSTOX_CALENDAR" if calendar else "WEEKENDS_ONLY_NO_HOLIDAY_VERIFICATION",
+        "calendar_policy": (
+            "PROVIDED_CALENDAR_SCHEMA_VALIDATED_SOURCE_UNVERIFIED"
+            if calendar else "WEEKENDS_ONLY_NO_HOLIDAY_VERIFICATION"
+        ),
         "session_count_audited": len(sessions),
         "sessions_with_missing_intervals": sum(1 for item in sessions if item["missing_interval_count"]),
         "sessions_with_zero_volume": sum(1 for item in sessions if item["zero_volume_count"]),
