@@ -63,6 +63,25 @@ class PaperLedgerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ledger.PaperLedgerError, "Unsupported paper ledger schema version"):
                     ledger.load_ledger(self.path)
 
+    def test_snapshot_and_daily_gate_reject_unsupported_schema_versions(self):
+        for version in (2, 0, True, "1"):
+            with self.subTest(version=version):
+                invalid = {"version": version, "trades": []}
+                with self.assertRaisesRegex(
+                    ledger.PaperLedgerError,
+                    "Unsupported paper ledger schema version",
+                ):
+                    ledger.daily_snapshot(invalid, "2026-12-28")
+                with self.assertRaisesRegex(
+                    ledger.PaperLedgerError,
+                    "Unsupported paper ledger schema version",
+                ):
+                    ledger.check_daily_limits(invalid, self.risk, "2026-12-28")
+
+    def test_snapshot_accepts_legacy_ledger_without_explicit_version(self):
+        snapshot = ledger.daily_snapshot({"trades": []}, "2026-12-28")
+        self.assertEqual(snapshot["trades_opened"], 0)
+
     def test_load_rejects_missing_trade_id_and_non_object_record(self):
         for trades in ([{"status": "OPEN"}], ["not-a-trade"]):
             with self.subTest(trades=trades):
