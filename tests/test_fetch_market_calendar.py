@@ -2,6 +2,7 @@ import datetime
 import importlib.util
 import pathlib
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -69,6 +70,24 @@ class FetchMarketCalendarTests(unittest.TestCase):
     def test_rejects_malformed_holiday_rows(self):
         with self.assertRaises(exporter.upstox.UpstoxDataError):
             exporter.build_calendar([{"date": "not-a-date"}], year=2026)
+
+    def test_default_year_uses_india_local_date_not_host_timezone(self):
+        class Clock:
+            @staticmethod
+            def now(tz):
+                return datetime.datetime(2027, 1, 1, 0, 30, tzinfo=tz)
+
+        class DateTimeModule:
+            date = datetime.date
+            datetime = Clock
+
+        rows = [{"date": "2027-01-01", "description": "New Year",
+                 "holiday_type": "TRADING_HOLIDAY",
+                 "closed_exchanges": ["NSE"], "open_exchanges": []}]
+        with mock.patch.object(exporter, "datetime", DateTimeModule):
+            result = exporter.build_calendar(rows)
+        self.assertEqual(result["year"], 2027)
+        self.assertEqual(result["exchanges"]["NSE"]["closed_dates"], ["2027-01-01"])
 
 
 if __name__ == "__main__":
