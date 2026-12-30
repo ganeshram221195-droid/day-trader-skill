@@ -177,6 +177,7 @@ class TradeMonitorTests(unittest.TestCase):
         }]
         bars = [
             {"timestamp": "2026-12-28T10:02:00+05:30", "low": 99, "high": 111},
+            {"timestamp": "2026-12-28T10:00:00+05:30", "low": 98, "high": 105},
             {"timestamp": "2026-12-28T10:01:00+05:30", "low": 94, "high": 100},
         ]
         now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
