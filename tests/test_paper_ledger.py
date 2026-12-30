@@ -1,4 +1,5 @@
 import contextlib
+import concurrent.futures
 import importlib.util
 import io
 import json
@@ -105,6 +106,27 @@ class PaperLedgerTests(unittest.TestCase):
         opened_at = __import__("datetime").datetime.fromisoformat(trade["opened_at"])
         self.assertIsNotNone(opened_at.tzinfo)
         self.assertEqual(opened_at.utcoffset().total_seconds(), 19800)
+
+    def test_concurrent_open_attempts_respect_daily_trade_cap(self):
+        risk = dict(self.risk, max_trades_per_day=1)
+
+        def attempt_open():
+            try:
+                ledger.record_open_trade(
+                    self.path, self.plan, 100, risk, "2026-12-28"
+                )
+                return "opened"
+            except ledger.PaperLedgerError:
+                return "blocked"
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: attempt_open(), range(2)))
+        self.assertEqual(results.count("opened"), 1)
+        self.assertEqual(results.count("blocked"), 1)
+        self.assertEqual(
+            ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")["trades_opened"],
+            1,
+        )
 
     def test_blocks_after_daily_trade_limit(self):
         for _ in range(2):
