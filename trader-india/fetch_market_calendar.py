@@ -26,7 +26,7 @@ def _clock(epoch_ms):
 def build_calendar(holiday_rows, timing_fetcher=None, year=None):
     if not isinstance(holiday_rows, list):
         raise upstox.UpstoxDataError("Holiday data must be a list")
-    year = datetime.date.today().year if year is None else int(year)
+    year = datetime.datetime.now(IST).date().year if year is None else int(year)
     timing_cache = {}
     result = {
         "schema_version": 1,
