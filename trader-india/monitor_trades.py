@@ -103,19 +103,33 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
                 raise MonitorError(
                     "Trade entry is from a different trading day; reconcile or close it manually before monitoring"
                 )
-            session_bars = [
-                bar for bar in session_bars
-                if datetime.datetime.fromisoformat(bar["timestamp"]) >= opened_at
-            ]
-            if not session_bars:
-                raise MonitorError("No candles available at or after the recorded trade entry time")
-            ordered_bars = sorted(
-                session_bars,
-                key=lambda item: datetime.datetime.fromisoformat(item["timestamp"]),
-            )
+            # Candle timestamps identify the interval start. Include a candle
+            # that overlaps the manual entry time: dropping it would miss a
+            # stop/target touch that happened after entry. OHLC cannot tell
+            # whether a touch in that partially pre-entry candle happened
+            # before or after the fill, so surface it as ambiguous.
+            eligible_bars = []
+            for bar in session_bars:
+                bar_start = datetime.datetime.fromisoformat(bar["timestamp"])
+                bar_end = bar_start + datetime.timedelta(minutes=interval)
+                if bar_end > opened_at:
+                    eligible_bars.append((bar, bar_start, bar_end))
+            if not eligible_bars:
+                raise MonitorError("No candles overlap or follow the recorded trade entry time")
+            ordered_bars = sorted(eligible_bars, key=lambda item: item[1])
             first_touch = None
-            for bar in ordered_bars:
+            for bar, bar_start, bar_end in ordered_bars:
                 candidate = evaluate_trade(trade, bar)
+                overlaps_entry = bar_start < opened_at < bar_end
+                if overlaps_entry and candidate["action_required"]:
+                    candidate["possible_touch_status"] = candidate["status"]
+                    candidate["status"] = "ENTRY_CANDLE_TOUCH_AMBIGUOUS"
+                    candidate["note"] = (
+                        "The candle overlaps the manual entry time; OHLC data cannot establish "
+                        "whether the stop/target touch occurred before or after the fill."
+                    )
+                    first_touch = candidate
+                    break
                 if candidate["action_required"]:
                     first_touch = candidate
                     break
