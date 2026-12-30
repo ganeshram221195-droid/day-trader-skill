@@ -138,6 +138,24 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(candles, [])
         self.assertEqual(len(errors), 1)
 
+
+    def test_atomic_writer_replaces_destination_with_complete_json(self):
+        destination = self.root / "prices.json"
+        destination.write_text("old incomplete contents", encoding="utf-8")
+        report = {"paper": True, "live_trading_enabled": False, "candles": [{"close": 10.5}]}
+        collector.write_report_atomic(destination, report)
+        self.assertEqual(json.loads(destination.read_text(encoding="utf-8")), report)
+        self.assertEqual(list(self.root.glob(".prices.json.*.tmp")), [])
+
+    def test_atomic_writer_preserves_existing_file_if_replace_fails(self):
+        destination = self.root / "prices.json"
+        destination.write_text("previous valid dataset", encoding="utf-8")
+        with mock.patch.object(collector.os, "replace", side_effect=OSError("simulated replace failure")):
+            with self.assertRaisesRegex(OSError, "simulated replace failure"):
+                collector.write_report_atomic(destination, {"candles": []})
+        self.assertEqual(destination.read_text(encoding="utf-8"), "previous valid dataset")
+        self.assertEqual(list(self.root.glob(".prices.json.*.tmp")), [])
+
     def test_report_shape_matches_signal_outcome_evaluator(self):
         rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
         report = collector.build_report(rows, [], datetime.date(2026, 1, 1), datetime.date(2026, 1, 2), 5)
