@@ -76,7 +76,18 @@ def _observation(result, report):
     strategy = str(report.get("strategy") or "orb").upper()
     interval = int(report.get("interval_minutes") or 5)
     key = "|".join((exchange, isin, symbol, strategy, str(interval), stamp.isoformat(), status))
-    plan = result.get("trade_plan") or {}
+    raw_plan = result.get("trade_plan")
+    plan = raw_plan if raw_plan is not None else {}
+    if not isinstance(plan, dict):
+        raise SignalJournalError("Scanner trade plan must be an object")
+    if plan.get("status") == "PLAN_READY":
+        if plan.get("execution") != "MANUAL_ONLY":
+            raise SignalJournalError("Ready trade plan must be MANUAL_ONLY")
+        plan_identity = (plan.get("exchange"), plan.get("symbol"), plan.get("isin"))
+        if (not isinstance(plan_identity[0], str) or plan_identity[0].strip().upper() != exchange
+                or not isinstance(plan_identity[1], str) or plan_identity[1].strip().upper() != symbol
+                or not isinstance(plan_identity[2], str) or plan_identity[2].strip().upper() != isin):
+            raise SignalJournalError("Ready trade plan identity does not match scanner observation")
     return {
         "dedupe_key": key,
         "observed_at": datetime.datetime.now(IST).isoformat(),
