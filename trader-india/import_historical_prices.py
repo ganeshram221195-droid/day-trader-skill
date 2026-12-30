@@ -239,7 +239,8 @@ def main(argv=None):
         result = import_csv(args.input, args.provider, args.interval,
                             args.adjustment_status, args.rights_status, args.source_url)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        with destination.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(result, indent=2, allow_nan=False) + "\n")
         print(json.dumps({
             "status": "success", "records": result["record_count"],
             "provider": result["provider"], "sha256": result["source"]["sha256"],
