@@ -126,6 +126,30 @@ class PaperLedgerTests(unittest.TestCase):
                 with self.assertRaises(ledger.PaperLedgerError):
                     ledger.load_ledger(self.path)
 
+    def test_rejects_missing_or_invalid_listing_identity(self):
+        cases = (
+            dict(self.plan, exchange=None),
+            dict(self.plan, exchange="BOTH"),
+            dict(self.plan, symbol=None),
+            dict(self.plan, symbol=""),
+            dict(self.plan, symbol="BAD SYMBOL"),
+        )
+        for plan in cases:
+            with self.subTest(plan=plan):
+                with self.assertRaises(ledger.PaperLedgerError):
+                    ledger.record_open_trade(
+                        self.path, plan, 100, self.risk, "2026-12-28"
+                    )
+        self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
+
+    def test_normalizes_listing_identity_when_opening_trade(self):
+        plan = dict(self.plan, exchange="nse", symbol=" test ")
+        trade = ledger.record_open_trade(
+            self.path, plan, 100, self.risk, "2026-12-28"
+        )
+        self.assertEqual(trade["exchange"], "NSE")
+        self.assertEqual(trade["symbol"], "TEST")
+
     def test_persists_plan_isin_for_stable_monitoring_identity(self):
         self.plan["isin"] = "INE123A01016"
         trade = ledger.record_open_trade(
