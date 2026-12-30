@@ -97,6 +97,28 @@ class IndiaOrbTests(unittest.TestCase):
         with self.assertRaisesRegex(orb.OrbError, "requires a non-negative integer volume"):
             orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
 
+    def test_stale_latest_completed_candle_fails_closed(self):
+        bars = [
+            bar(9, 15, 101, 99, 100),
+            bar(9, 20, 102, 99, 101),
+            bar(9, 25, 103, 100, 102),
+            bar(9, 30, 104, 101, 103),
+        ]
+        now = datetime.datetime(2026, 12, 28, 9, 38, tzinfo=IST)
+        with self.assertRaisesRegex(orb.OrbError, "market data is stale"):
+            orb.evaluate_orb(bars, now)
+
+    def test_latest_completed_candle_within_two_minute_grace_is_accepted(self):
+        bars = [
+            bar(9, 15, 101, 99, 100),
+            bar(9, 20, 102, 99, 101),
+            bar(9, 25, 103, 100, 102),
+            bar(9, 30, 104, 101, 103),
+        ]
+        now = datetime.datetime(2026, 12, 28, 9, 37, tzinfo=IST)
+        result = orb.evaluate_orb(bars, now)
+        self.assertEqual(result["status"], "NO_BREAKOUT")
+
     def test_session_gap_after_opening_range_fails_closed(self):
         bars = [bar(9, 15, 101, 99, 100), bar(9, 20, 102, 99, 101),
                 bar(9, 25, 103, 100, 102), bar(9, 35, 105, 102, 104)]
