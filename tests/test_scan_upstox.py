@@ -344,8 +344,8 @@ class UpstoxScannerTests(unittest.TestCase):
 
     def test_plan_settings_accept_empty_tick_registry(self):
         self.assertEqual(
-            scanner.build_plan_settings({"instrument_tick_sizes": []})["instrument_tick_sizes"], {}
-        ) if False else None
+            scanner.build_plan_settings({"instrument_tick_sizes": {}})["instrument_tick_sizes"], {}
+        )
 
     def test_config_rejects_live_trading_flag(self):
         import json
