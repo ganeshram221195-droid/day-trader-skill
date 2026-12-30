@@ -231,7 +231,11 @@ def validate_universe(document, exchange="NSE", start_date=None, end_date=None):
         "coverage_method": document.get("coverage_method"),
         "coverage_note": document.get("coverage_note"),
         "source_manifest": document.get("source_manifest"),
-        "source_evidence_complete": _source_manifest_complete(document),
+        # This flag describes manifest structure only. The validator does not
+        # fetch evidence files or recompute their hashes.
+        "source_manifest_structurally_complete": _source_manifest_complete(document),
+        "source_evidence_content_verified": False,
+        "source_evidence_complete": False,
         "memberships": parsed,
     }
 
