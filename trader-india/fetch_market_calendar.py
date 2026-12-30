@@ -28,8 +28,13 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
         raise upstox.UpstoxDataError("Holiday data must be a list")
     year = datetime.date.today().year if year is None else int(year)
     timing_cache = {}
-    result = {"schema_version": 1, "provider": "Upstox Market Holidays and Timings API",
-              "year": year, "exchanges": {
+    result = {
+        "schema_version": 1,
+        "provider": "Upstox Market Holidays and Timings API",
+        "provider_scope": "CURRENT_YEAR_ONLY_PER_UPSTOX_API_DOCUMENTATION",
+        "source_authority_verified": False,
+        "calendar_completeness_verified": False,
+        "year": year, "exchanges": {
                   exchange: {"closed_dates": [], "special_sessions": []}
                   for exchange in ("NSE", "BSE")}}
     for item in holiday_rows:
