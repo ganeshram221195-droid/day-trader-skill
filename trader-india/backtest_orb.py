@@ -291,7 +291,12 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         if len(stamps) != len(set(stamps)):
             raise BacktestError("Duplicate candle timestamp for %s:%s on %s"
                                 % (exchange, symbol, day.isoformat()))
-        isins = {str(item.get("isin") or "").upper() for item in session}
+        for item in session:
+            raw_isin = item.get("isin")
+            if raw_isin is not None and (not isinstance(raw_isin, str) or not raw_isin.strip()):
+                raise BacktestError("Candle ISIN must be a non-empty string when supplied")
+        isins = {item.get("isin", "").strip().upper() if item.get("isin") is not None else ""
+                 for item in session}
         if len(isins) > 1:
             raise BacktestError("Conflicting ISIN identities for %s:%s on %s"
                                 % (exchange, symbol, day.isoformat()))
