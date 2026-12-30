@@ -140,6 +140,33 @@ class FetchMarketCalendarTests(unittest.TestCase):
                         rows, timing_fetcher=lambda day: timings, year=2026
                     )
 
+    def test_rejects_non_integer_market_timing_timestamps(self):
+        rows = [{"date": "2026-11-08", "description": "Special",
+                 "holiday_type": "SPECIAL_TIMING", "closed_exchanges": [],
+                 "open_exchanges": []}]
+        invalid_values = (True, False, "1794127800000", 1794127800000.5)
+        for value in invalid_values:
+            with self.subTest(value=value):
+                timings = [{"exchange": "NSE", "start_time": value,
+                            "end_time": 1794133200000}]
+                with self.assertRaisesRegex(
+                        exporter.upstox.UpstoxDataError, "integer milliseconds"):
+                    exporter.build_calendar(
+                        rows, timing_fetcher=lambda day: timings, year=2026
+                    )
+
+    def test_rejects_non_chronological_market_timing(self):
+        rows = [{"date": "2026-11-08", "description": "Special",
+                 "holiday_type": "SPECIAL_TIMING", "closed_exchanges": [],
+                 "open_exchanges": []}]
+        timings = [{"exchange": "NSE", "start_time": 1794133200000,
+                    "end_time": 1794127800000}]
+        with self.assertRaisesRegex(
+                exporter.upstox.UpstoxDataError, "start must be earlier"):
+            exporter.build_calendar(
+                rows, timing_fetcher=lambda day: timings, year=2026
+            )
+
     def test_rejects_malformed_holiday_rows(self):
         invalid_dates = ("not-a-date", "20261225", 20261225, None,
                          datetime.date(2026, 12, 25))
