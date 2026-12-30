@@ -184,7 +184,14 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     capital = _finite_positive(capital_inr, "capital_inr")
     risk_budget = _finite_positive(max_loss_per_trade_inr, "max_loss_per_trade_inr")
     if isinstance(tick_size, dict):
-        ticks = {str(k).upper(): _finite_positive(v, "tick_size[%s]" % k) for k, v in tick_size.items()}
+        ticks = {}
+        for key, value in tick_size.items():
+            if not isinstance(key, str) or not key.strip():
+                raise BacktestError("Tick-size mapping keys must be non-empty strings")
+            normalized_key = key.strip().upper()
+            if normalized_key in ticks:
+                raise BacktestError("Tick-size mapping contains duplicate normalized keys")
+            ticks[normalized_key] = _finite_positive(value, "tick_size[%s]" % key)
     else:
         ticks = {"*": _finite_positive(tick_size, "tick_size")}
     rr = _finite_positive(risk_reward, "risk_reward")
