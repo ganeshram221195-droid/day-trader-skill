@@ -20,6 +20,12 @@ def candle(time, volume=100):
 
 
 class IntradayAuditTests(unittest.TestCase):
+    def test_rejects_interval_that_does_not_divide_regular_session(self):
+        for interval in (0, 7, 376, True, 5.0):
+            with self.subTest(interval=interval):
+                with self.assertRaisesRegex(audit.DataAuditError, "divisor of the 375-minute"):
+                    audit.audit_report({"candles": []}, interval)
+
     def test_rejects_non_string_timestamp(self):
         row = candle("09:15:00")
         row["timestamp"] = 20260105091500
