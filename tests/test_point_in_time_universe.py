@@ -242,31 +242,40 @@ class PointInTimeUniverseTests(unittest.TestCase):
             else:
                 doc["change_events"][0]["source"] = value
             with self.subTest(field=field):
-                self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
+                self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
+        self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
 
     def test_source_manifest_requires_monthly_snapshot_continuity(self):
         doc = self.source_backed_document()
-        self.assertTrue(universe.validate_universe(doc)["source_evidence_complete"])
+        validated = universe.validate_universe(doc)
+        self.assertTrue(validated["source_manifest_structurally_complete"])
+        self.assertFalse(validated["source_evidence_content_verified"])
+        self.assertFalse(validated["source_evidence_complete"])
         doc["source_manifest"]["snapshots"].pop(8)
-        self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
+        self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
 
     def test_source_manifest_event_count_must_match_events(self):
         doc = self.source_backed_document()
         doc["source_manifest"]["changes_file"]["event_count"] = 2
+        self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
         self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
 
     def test_source_manifest_event_evidence_hash_must_match_manifest(self):
         doc = self.source_backed_document()
         doc["change_events"][0]["evidence_sha256"] = "e" * 64
+        self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
         self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
 
     def test_source_manifest_rejects_boolean_event_count(self):
         doc = self.source_backed_document()
         doc["source_manifest"]["changes_file"]["event_count"] = True
+        self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
         self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
 
     def test_unverified_manual_archive_has_no_complete_source_evidence_flag(self):
         loaded = universe.validate_universe(self.document())
+        self.assertFalse(loaded["source_manifest_structurally_complete"])
+        self.assertFalse(loaded["source_evidence_content_verified"])
         self.assertFalse(loaded["source_evidence_complete"])
 
     def test_accepts_verified_membership_without_current_broker_key(self):
