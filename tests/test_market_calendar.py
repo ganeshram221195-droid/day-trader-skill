@@ -59,6 +59,15 @@ class MarketCalendarTests(unittest.TestCase):
         with self.assertRaisesRegex(calendar.MarketCalendarError, "missing BSE"):
             calendar.validate_calendar(document)
 
+    def test_rejects_omitted_closed_or_special_session_collections(self):
+        for field in ("closed_dates", "special_sessions"):
+            with self.subTest(field=field):
+                document = self.document()
+                del document["exchanges"]["NSE"][field]
+                with self.assertRaisesRegex(
+                        calendar.MarketCalendarError, "explicitly provide"):
+                    calendar.validate_calendar(document)
+
     def test_rejects_date_outside_calendar_year(self):
         document = self.document()
         document["exchanges"]["NSE"]["closed_dates"].append("2027-01-01")
