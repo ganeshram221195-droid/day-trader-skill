@@ -14,6 +14,7 @@ class TradeMonitorTests(unittest.TestCase):
     def setUp(self):
         self.trade = {
             "trade_id": "paper-1", "exchange": "NSE", "symbol": "AAA",
+            "isin": "INE123A01016",
             "status": "OPEN", "stop_loss": 95, "target": 110,
             "opened_at": "2026-12-28T10:00:00+05:30",
         }
@@ -274,6 +275,21 @@ class TradeMonitorTests(unittest.TestCase):
         now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
         with self.assertRaisesRegex(monitor.MonitorError, "Duplicate instrument registry identity"):
             monitor.monitor_open_trades({"trades": [self.trade]}, [row, row], now=now)
+
+    def test_monitor_resolves_renamed_symbol_by_stable_isin(self):
+        trade = dict(self.trade, symbol="OLD")
+        registry = [{
+            "exchange": "NSE", "symbol": "NEW",
+            "isin": "INE123A01016",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[self.candle()]) as fetch:
+            report = monitor.monitor_open_trades({"trades": [trade]}, registry, now=now)
+        fetch.assert_called_once_with("NSE_EQ|INE123A01016", "NSE", 1)
+        self.assertEqual(report["alerts"][0]["status"], "IN_RANGE")
+        self.assertEqual(report["alerts"][0]["isin"], "INE123A01016")
+        self.assertEqual(report["errors"], [])
 
     def test_missing_registry_mapping_is_reported(self):
         report = monitor.monitor_open_trades({"trades": [self.trade]}, [], now=datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30"))
