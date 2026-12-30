@@ -204,7 +204,7 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
     if (isinstance(opening_range_minutes, bool) or not isinstance(opening_range_minutes, int)
             or isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int)
             or opening_range_minutes <= 0 or interval_minutes <= 0
-            or opening_range_minutes % interval_minutes):
+            or opening_range_minutes % interval_minutes or 375 % interval_minutes):
         raise BacktestError("Opening range and interval must be positive integers; opening range must be a multiple of interval")
     daily_loss_cap = None if max_daily_loss_inr is None else _finite_positive(max_daily_loss_inr, "max_daily_loss_inr")
     position_cap = capital
