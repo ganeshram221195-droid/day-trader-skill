@@ -85,7 +85,9 @@ def daily_snapshot(ledger, day=None):
     if any(not isinstance(t, dict) for t in ledger["trades"]):
         raise PaperLedgerError("Paper ledger contains a malformed trade record")
     for trade in ledger["trades"]:
-        _validated_trade_date(trade.get("trade_date"))
+        if not isinstance(trade.get("trade_date"), str):
+            raise PaperLedgerError("Every paper trade must have an ISO trade_date")
+        _validated_trade_date(trade["trade_date"])
         if trade.get("status") not in ("OPEN", "CLOSED"):
             raise PaperLedgerError("Paper ledger contains an unsupported trade status")
     trades = [t for t in ledger["trades"] if t.get("trade_date") == day]
