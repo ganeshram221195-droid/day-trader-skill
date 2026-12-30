@@ -219,6 +219,17 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
                     raise MonitorError(
                         "Missing candle during open-trade monitoring; cannot rule out an earlier stop/target touch"
                     )
+            latest_bar_start = ordered_bars[-1][1].astimezone(IST)
+            latest_bar_end = latest_bar_start + delta
+            if latest_bar_start > now_ist:
+                raise MonitorError("Latest market candle is timestamped in the future")
+            market_close = datetime.datetime.combine(
+                now_ist.date(), datetime.time(15, 30), IST
+            )
+            if now_ist < market_close and now_ist - latest_bar_end > datetime.timedelta(minutes=2):
+                raise MonitorError(
+                    "Market data is stale; latest candle ended more than 2 minutes ago"
+                )
             first_touch = None
             for bar, bar_start, bar_end in ordered_bars:
                 candidate = evaluate_trade(trade, bar)
