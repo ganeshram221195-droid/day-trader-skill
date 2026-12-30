@@ -301,6 +301,38 @@ failed symbol/month request; the command-line collector refuses to save a
 dataset if any request or data-validation error occurred.
 
 
+## Historical exchange-calendar source assessment
+
+The Upstox holidays endpoint is documented as returning the current year's
+holiday list. Its date-specific timings endpoint does not provide evidence
+that a historical holiday archive is complete. Calendar exports from this
+adapter are therefore explicitly tagged as current-year-only, with source
+authority and completeness unverified; they must not be promoted to a
+historical authoritative calendar.
+
+NSE's official Market Timings & Holidays page provides a year selector and
+lists equity holidays, while NSE circulars publish the formal annual
+Capital Market holiday list and special-session notices. The 2026 page also
+lists a Maharashtra municipal-election holiday on 15 January that is absent
+from the original 12 December 2025 annual holiday circular. This demonstrates
+why the annual circular alone is insufficient: later exchange notices and
+segment-specific updates must be reconciled into the calendar. Weekend
+Muhurat sessions require their own date-specific timings and cannot be
+treated as ordinary weekdays or silently ignored.
+
+BSE publishes its own segment-specific annual holiday notices/circulars.
+NSE and BSE calendars must be assembled and verified separately; do not copy
+one exchange's holiday list to the other. The source register for every
+calendar year must preserve the original annual notice, all subsequent
+holiday/special-session amendments, segment applicability, source URLs,
+publication/effective dates, downloaded bytes and SHA-256 hashes. An
+independent reconciliation must confirm that all expected notices for the
+covered year have been reviewed before the calendar can be marked complete.
+
+Until this evidence package exists, calendar_schema_validated means only
+that the JSON shape and dates are internally valid. It does not establish
+source authority, completeness, or correct session hours.
+
 ## Exchange calendar export
 
 The optional `fetch_market_calendar.py` utility uses the read-only
