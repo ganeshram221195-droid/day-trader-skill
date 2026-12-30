@@ -19,7 +19,20 @@ class UpstoxScannerTests(unittest.TestCase):
         ]
         loaded = scanner.load_registry_from_rows(rows, ("NSE", "BSE"))
         self.assertEqual(len(loaded), 2)
-        self.assertEqual(loaded[0]["tick_size"], 0.01)
+        self.assertIsNone(loaded[0]["tick_size"])
+
+    def test_registry_tick_size_requires_explicit_verification(self):
+        rows = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key_verified": True, "tick_size": 0.05,
+        }]
+        loaded = scanner.load_registry_from_rows(rows, ("NSE",))
+        self.assertIsNone(loaded[0]["tick_size"])
+
+        rows[0]["tick_size_verified"] = True
+        loaded = scanner.load_registry_from_rows(rows, ("NSE",))
+        self.assertEqual(loaded[0]["tick_size"], 0.05)
 
     def test_rejects_mismatched_exchange_key(self):
         rows = [{"exchange": "BSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True}]
