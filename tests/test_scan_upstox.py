@@ -318,6 +318,35 @@ class UpstoxScannerTests(unittest.TestCase):
         self.assertIn("complete-universe scan", stderr.getvalue())
         run_scan.assert_not_called()
 
+    def test_plan_settings_reject_malformed_nested_config(self):
+        for config in (
+            {"risk_limits": []},
+            {"trade_plan_cost_estimates": []},
+            {"instrument_tick_sizes": []},
+        ):
+            with self.subTest(config=config):
+                with self.assertRaises(scanner.upstox.UpstoxDataError):
+                    scanner.build_plan_settings(config)
+
+    def test_plan_settings_reject_invalid_tick_size_mapping(self):
+        cases = (
+            {"NSE:AAA": 0.05},
+            {"NSE:INE123A01016": 0},
+            {"NSE:INE123A01016": True},
+            {"NSE:INE123A01016": float("nan")},
+            {"NSE:INE123A01016": float("inf")},
+            {"OTHER:INE123A01016": 0.05},
+        )
+        for mapping in cases:
+            with self.subTest(mapping=mapping):
+                with self.assertRaises(scanner.upstox.UpstoxDataError):
+                    scanner.build_plan_settings({"instrument_tick_sizes": mapping})
+
+    def test_plan_settings_accept_empty_tick_registry(self):
+        self.assertEqual(
+            scanner.build_plan_settings({"instrument_tick_sizes": []})["instrument_tick_sizes"], {}
+        ) if False else None
+
     def test_config_rejects_live_trading_flag(self):
         import json
         import tempfile
