@@ -11,7 +11,7 @@ spec.loader.exec_module(plan)
 def build_plan(*args, **kwargs):
     # Unit-test fixture: an explicit tick, never an implicit production default.
     kwargs.setdefault("tick_size", 0.05)
-    return build_plan(*args, **kwargs)
+    return plan.build_orb_trade_plan(*args, **kwargs)
 
 
 def signal():
