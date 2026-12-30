@@ -2,6 +2,7 @@
 """Optional Telegram notifications with local deduplication; no trading actions."""
 import datetime
 import json
+import math
 import os
 import pathlib
 import urllib.error
@@ -128,14 +129,23 @@ def format_signal_alert(result):
         raise AlertError("Trade plan has no matching TRIGGERED signal")
     trigger = signal.get("trigger") or {}
     signal_time = plan.get("signal_time") or trigger.get("time") or "UNKNOWN"
+    raw_close = trigger.get("close")
+    raw_vwap = trigger.get("vwap")
+    if (isinstance(raw_close, bool) or not isinstance(raw_close, (int, float))
+            or isinstance(raw_vwap, bool) or not isinstance(raw_vwap, (int, float))
+            or not math.isfinite(raw_close) or not math.isfinite(raw_vwap)
+            or raw_close <= 0 or raw_vwap <= 0 or raw_close <= raw_vwap):
+        raise AlertError("Triggered signal is missing valid close-above-session-VWAP confirmation")
     volume = trigger.get("volume")
     reason = [
         "15-minute opening range formed from completed 5-minute candles.",
         "A completed candle closed above the opening-range high.",
+        "Breakout candle closed above session VWAP: %s." % raw_vwap,
         "Trade plan passed configured price, tick-size, capital and risk checks."
     ]
     if volume is not None:
         reason.append("Breakout-candle volume: %s (no volume threshold is asserted)." % volume)
+    reasons_text = "\\n".join("- " + item for item in reason)
     return (
         "PAPER TRADE CANDIDATE - ORB LONG\\n"
         "%s:%s\\n"
@@ -144,15 +154,13 @@ def format_signal_alert(result):
         "QUANTITY: %s shares\\nCAPITAL REQUIRED: INR %s\\n"
         "MAX PLANNED LOSS: INR %s (budget INR %s)\\n"
         "GROSS R:R: %s\\n\\n"
-        "WHY FLAGGED\\n- %s\\n- %s\\n- %s%s\\n\\n"
+        "WHY FLAGGED\\n%s\\n\\n"
         "MANUAL REVIEW ONLY. No order was sent. Entry is a reference price, "
         "not a guaranteed fill; costs/slippage are estimates."
     ) % (
         exchange, symbol, signal_time, plan["entry"], plan["stop_loss"], plan["target"],
         plan["quantity"], plan["capital_required_inr"], plan["max_planned_loss_inr"],
-        plan["risk_budget_inr"], plan.get("risk_reward_gross", "N/A"),
-        reason[0], reason[1], reason[2],
-        ("\\n- " + reason[3]) if len(reason) > 3 else ""
+        plan["risk_budget_inr"], plan.get("risk_reward_gross", "N/A"), reasons_text
     )
 
 
