@@ -62,6 +62,27 @@ class FetchMarketCalendarTests(unittest.TestCase):
                 self.assertIsNone(special[0]["end_time"])
                 self.assertIn("timing unverified", special[0]["description"])
 
+    def test_marks_partial_special_session_timing_unverified(self):
+        start = datetime.datetime(2026, 11, 8, 14, 20,
+                                  tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+        rows = [{"date": "2026-11-08", "description": "Partial timing",
+                 "holiday_type": "SPECIAL_TIMING", "closed_exchanges": [],
+                 "open_exchanges": []}]
+        partial_results = [
+            [{"exchange": "NSE", "start_time": int(start.timestamp() * 1000)}],
+            [{"exchange": "NSE", "end_time": int(start.timestamp() * 1000)}],
+        ]
+        for timing_rows in partial_results:
+            with self.subTest(timing_rows=timing_rows):
+                result = exporter.build_calendar(
+                    rows, timing_fetcher=lambda day: timing_rows, year=2026
+                )
+                special = result["exchanges"]["NSE"]["special_sessions"][0]
+                self.assertIn("timing incomplete or unverified", special["description"])
+                self.assertTrue(
+                    special["start_time"] is None or special["end_time"] is None
+                )
+
     def test_does_not_mark_closed_exchange_as_special(self):
         rows = [{"date": "2026-12-25", "description": "Closed",
                  "holiday_type": "SPECIAL_TIMING",
