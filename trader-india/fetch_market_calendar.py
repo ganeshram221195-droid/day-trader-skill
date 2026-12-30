@@ -93,6 +93,19 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
                     timing_cache[day.isoformat()] = (
                         timing_fetcher(day.isoformat()) if timing_fetcher else [])
                 timings = timing_cache[day.isoformat()]
+                if not isinstance(timings, list):
+                    raise upstox.UpstoxDataError(
+                        "Market timing response must be a list"
+                    )
+                timing_exchanges = [
+                    row["exchange"] for row in timings
+                    if isinstance(row, dict)
+                    and row.get("exchange") in ("NSE", "BSE")
+                ]
+                if len(timing_exchanges) != len(set(timing_exchanges)):
+                    raise upstox.UpstoxDataError(
+                        "Market timing response contains a duplicate exchange"
+                    )
                 timing = next((row for row in timings
                                if isinstance(row, dict) and row.get("exchange") == exchange), None)
                 if timing is None and open_row is not None:
