@@ -82,6 +82,22 @@ python3 trader-india/scan_india.py --registry trader/instruments.json \
 
 The evaluator uses the first three completed five-minute bars from 09:15
 through 09:30 IST as the opening range. A candidate is marked TRIGGERED only
-when a later completed five-minute candle closes strictly above that range's
-high. An intrabar wick alone is not a trigger. This is an initial deterministic
-rule, not a validated profitable strategy. It does not place orders.
+when the same later completed five-minute candle closes strictly above both
+the opening-range high and the cumulative session VWAP.
+
+Session VWAP is calculated from 09:15 IST using each completed candle's
+typical price, (high + low + close) / 3, weighted by its traded volume. The
+calculation resets each trading day. It does not use future candles: a signal
+is evaluated using only volume and prices available through the trigger
+candle. An intrabar wick alone is not a trigger.
+
+The evaluator requires a non-negative integer volume for every completed
+candle and a contiguous session candle sequence from 09:15. Missing candles,
+missing volume, malformed OHLC values, duplicate timestamps, or zero total
+session volume fail closed rather than producing a potentially misleading
+VWAP or signal. These data checks do not verify that the provider's volume
+field represents exchange-wide traded volume; that must be established
+separately before treating the indicator as market-authoritative.
+
+This is a deterministic research rule, not a validated profitable strategy.
+It produces manual-review paper trade plans only and does not place orders.
