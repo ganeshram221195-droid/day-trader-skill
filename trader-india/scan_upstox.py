@@ -208,12 +208,41 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
                 "status": "DATA_OK" if bars else "NO_REGULAR_SESSION_BARS",
             }
             if strategy == "orb":
-                signal = orb.evaluate_orb(
-                    bars, now or datetime.datetime.now(datetime.timezone.utc), 15, 5
-                )
+                scan_time = now or datetime.datetime.now(datetime.timezone.utc)
+                signal = orb.evaluate_orb(bars, scan_time, 15, 5)
                 result["signal_check"] = signal
                 result["status"] = signal["status"]
                 if signal["status"] == "TRIGGERED":
+                    if not from_date:
+                        try:
+                            trigger_stamp = datetime.datetime.fromisoformat(
+                                signal["trigger"]["time"]
+                            ).astimezone(datetime.timezone.utc)
+                            scan_time_ist = scan_time.astimezone(
+                                datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+                            )
+                            completed_stamps = [
+                                datetime.datetime.fromisoformat(bar["timestamp"]).astimezone(
+                                    datetime.timezone.utc
+                                )
+                                for bar in bars
+                                if datetime.datetime.fromisoformat(bar["timestamp"])
+                                + datetime.timedelta(minutes=interval) <= scan_time_ist
+                            ]
+                            latest_completed = max(completed_stamps) if completed_stamps else None
+                        except (KeyError, TypeError, ValueError):
+                            latest_completed = None
+                            trigger_stamp = None
+                        if latest_completed is None or trigger_stamp != latest_completed:
+                            result["trade_plan"] = {
+                                "status": "REVALIDATION_REQUIRED",
+                                "reason": (
+                                    "The breakout candle is not the latest completed candle. "
+                                    "Refresh the scan and verify the current market price before planning an entry."
+                                ),
+                            }
+                            results.append(result)
+                            continue
                     if plan_settings is None:
                         result["trade_plan"] = {
                             "status": "CONFIG_REQUIRED",
