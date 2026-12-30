@@ -236,7 +236,9 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         "identity_validation": report,
         "universe": {
             "name": report["universe_name"],
-            "membership_archive_validated": True,
+            "membership_archive_schema_validated": True,
+            "membership_intervals_validated": True,
+            "membership_archive_validated": False,
             "membership_coverage_claimed_verified": universe.get("coverage_verified") is True,
             "membership_coverage_verified": False,
             "source_manifest_structurally_complete": validated_universe[
