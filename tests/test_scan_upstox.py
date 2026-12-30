@@ -14,8 +14,8 @@ spec.loader.exec_module(scanner)
 class UpstoxScannerTests(unittest.TestCase):
     def test_registry_keeps_exchange_specific_keys(self):
         rows = [
-            {"exchange": "NSE", "symbol": "AAA", "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True, "tick_size": 0.01},
-            {"exchange": "BSE", "symbol": "500001", "instrument_key": "BSE_EQ|INE123A01016", "instrument_key_verified": True},
+            {"exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016", "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True, "tick_size": 0.01},
+            {"exchange": "BSE", "symbol": "500001", "isin": "INE123A01016", "instrument_key": "BSE_EQ|INE123A01016", "instrument_key_verified": True},
         ]
         loaded = scanner.load_registry_from_rows(rows, ("NSE", "BSE"))
         self.assertEqual(len(loaded), 2)
@@ -24,6 +24,7 @@ class UpstoxScannerTests(unittest.TestCase):
     def test_registry_tick_size_requires_explicit_verification(self):
         rows = [{
             "exchange": "NSE", "symbol": "AAA",
+            "isin": "INE123A01016",
             "instrument_key": "NSE_EQ|INE123A01016",
             "instrument_key_verified": True, "tick_size": 0.05,
         }]
@@ -70,12 +71,39 @@ class UpstoxScannerTests(unittest.TestCase):
             "risk_reward": 2.0,
             "estimated_round_trip_cost_inr": 5.0,
             "slippage_per_share_inr": 0.10,
-            "instrument_tick_sizes": {"NSE:AAA": 0.05},
+            "instrument_tick_sizes": {"NSE:INE123A01016": 0.05},
         }
-        result = scanner.create_plan_for_signal(signal, {"exchange": "NSE", "symbol": "AAA"}, settings)
+        result = scanner.create_plan_for_signal(
+            signal, {"exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016"}, settings
+        )
         self.assertEqual(result["status"], "PLAN_READY")
         self.assertEqual(result["execution"], "MANUAL_ONLY")
         self.assertLessEqual(result["max_planned_loss_inr"], 125)
+
+    def test_symbol_keyed_tick_size_does_not_apply_without_stable_isin(self):
+        signal = {
+            "status": "TRIGGERED", "opening_range_low": 99.0,
+            "trigger": {"close": 103.5}
+        }
+        settings = {
+            "capital_inr": 25000, "max_loss_per_trade_inr": 125,
+            "max_position_value_inr": None, "risk_reward": 2.0,
+            "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.1,
+            "instrument_tick_sizes": {"NSE:AAA": 0.05},
+        }
+        result = scanner.create_plan_for_signal(
+            signal, {"exchange": "NSE", "symbol": "AAA"}, settings
+        )
+        self.assertEqual(result["status"], "CONFIG_REQUIRED")
+
+    def test_registry_rejects_isin_mismatch_with_verified_key(self):
+        rows = [{
+            "exchange": "NSE", "symbol": "AAA", "isin": "INE999Z01000",
+            "instrument_key": "NSE_EQ|INE123A01016",
+            "instrument_key_verified": True,
+        }]
+        with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "ISIN must match"):
+            scanner.load_registry_from_rows(rows, ("NSE",))
 
     def test_missing_tick_size_blocks_plan(self):
         signal = {
