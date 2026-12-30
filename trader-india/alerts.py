@@ -107,3 +107,90 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def format_signal_alert(result):
+    """Format one validated ORB paper-trade plan without inventing strategy evidence."""
+    signal = result.get("signal_check") or {}
+    plan = result.get("trade_plan") or {}
+    if plan.get("status") != "PLAN_READY" or plan.get("execution") != "MANUAL_ONLY":
+        raise AlertError("Only PLAN_READY MANUAL_ONLY trade plans can be notified")
+    exchange = str(result.get("exchange") or plan.get("exchange") or "").upper()
+    symbol = str(result.get("symbol") or plan.get("symbol") or "").upper()
+    required = ("entry", "stop_loss", "target", "quantity", "capital_required_inr",
+                "max_planned_loss_inr", "risk_budget_inr")
+    if not exchange or not symbol or any(plan.get(field) is None for field in required):
+        raise AlertError("Trade plan is missing required notification fields")
+    if signal.get("status") != "TRIGGERED":
+        raise AlertError("Trade plan has no matching TRIGGERED signal")
+    trigger = signal.get("trigger") or {}
+    signal_time = plan.get("signal_time") or trigger.get("time") or "UNKNOWN"
+    volume = trigger.get("volume")
+    reason = [
+        "15-minute opening range formed from completed 5-minute candles.",
+        "A completed candle closed above the opening-range high.",
+        "Trade plan passed configured price, tick-size, capital and risk checks."
+    ]
+    if volume is not None:
+        reason.append("Breakout-candle volume: %s (no volume threshold is asserted)." % volume)
+    return (
+        "PAPER TRADE CANDIDATE - ORB LONG\\n"
+        "%s:%s\\n"
+        "Signal time: %s\\n\\n"
+        "ENTRY: %s\\nSTOP-LOSS: %s\\nTARGET: %s\\n"
+        "QUANTITY: %s shares\\nCAPITAL REQUIRED: INR %s\\n"
+        "MAX PLANNED LOSS: INR %s (budget INR %s)\\n"
+        "GROSS R:R: %s\\n\\n"
+        "WHY FLAGGED\\n- %s\\n- %s\\n- %s%s\\n\\n"
+        "MANUAL REVIEW ONLY. No order was sent. Entry is a reference price, "
+        "not a guaranteed fill; costs/slippage are estimates."
+    ) % (
+        exchange, symbol, signal_time, plan["entry"], plan["stop_loss"], plan["target"],
+        plan["quantity"], plan["capital_required_inr"], plan["max_planned_loss_inr"],
+        plan["risk_budget_inr"], plan.get("risk_reward_gross", "N/A"),
+        reason[0], reason[1], reason[2],
+        ("\\n- " + reason[3]) if len(reason) > 3 else ""
+    )
+
+
+def dispatch_scan_telegram(report, state_path, token=None, chat_id=None, sender=None):
+    """Notify once for each fully validated PLAN_READY ORB signal in a complete paper scan."""
+    if not isinstance(report, dict):
+        raise AlertError("Scanner report must be an object")
+    if report.get("paper") is not True or report.get("live_trading_enabled") is not False:
+        raise AlertError("Telegram signal alerts require paper=true and live_trading_enabled=false")
+    if str(report.get("strategy", "")).lower() != "orb":
+        raise AlertError("Telegram signal alerts require an ORB scan")
+    if report.get("errors"):
+        raise AlertError("Scan contains data errors; refusing notifications from a partial scan")
+    results = report.get("results")
+    if not isinstance(results, list):
+        raise AlertError("Scanner report must contain a results array")
+    state = _load_state(state_path)
+    if any(not isinstance(item, str) for item in state["sent"]):
+        raise AlertError("Alert state sent entries must be strings")
+    sent = set(state["sent"])
+    sender = sender or send_telegram
+    delivered, skipped = [], []
+    for result in results:
+        if not isinstance(result, dict):
+            raise AlertError("Scanner report contains a malformed result")
+        plan = result.get("trade_plan") or {}
+        if plan.get("status") != "PLAN_READY":
+            continue
+        message = format_signal_alert(result)
+        signal = result.get("signal_check") or {}
+        stamp = plan.get("signal_time") or (signal.get("trigger") or {}).get("time")
+        key = "|".join(str(value) for value in (
+            "ORB", result.get("exchange"), result.get("symbol"), stamp,
+            plan.get("entry"), plan.get("stop_loss"), plan.get("target"), plan.get("quantity")
+        ))
+        if key in sent:
+            skipped.append(key)
+            continue
+        sender(message, token=token, chat_id=chat_id)
+        sent.add(key)
+        state["sent"].append(key)
+        _save_state(state_path, state)
+        delivered.append(key)
+    return {"delivered": delivered, "skipped": skipped}
