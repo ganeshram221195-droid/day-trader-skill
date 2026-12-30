@@ -16,8 +16,12 @@ IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 
 def _clock(epoch_ms):
+    if isinstance(epoch_ms, bool) or not isinstance(epoch_ms, int):
+        raise upstox.UpstoxDataError(
+            "Upstox market timing timestamp must be integer milliseconds"
+        )
     try:
-        value = datetime.datetime.fromtimestamp(float(epoch_ms) / 1000, IST)
+        value = datetime.datetime.fromtimestamp(epoch_ms / 1000, IST)
     except (TypeError, ValueError, OverflowError, OSError):
         raise upstox.UpstoxDataError("Upstox returned an invalid market timing timestamp")
     return value.strftime("%H:%M")
@@ -122,6 +126,10 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
                          if timing is not None and timing.get("start_time") is not None else None)
                 end = (_clock(timing["end_time"])
                        if timing is not None and timing.get("end_time") is not None else None)
+                if start is not None and end is not None and start >= end:
+                    raise upstox.UpstoxDataError(
+                        "Upstox market timing start must be earlier than end"
+                    )
                 description = str(item.get("description") or "Special timing")
                 if start is None or end is None:
                     description += " (timing unverified or incomplete; excluded)"
