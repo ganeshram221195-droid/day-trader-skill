@@ -429,6 +429,14 @@ class OrbBacktestTests(unittest.TestCase):
         with self.assertRaisesRegex(bt.BacktestError, "invalid OHLCV"):
             self.run_bt(bars)
 
+    def test_rejects_numeric_string_ohlc_without_coercion(self):
+        for field in ("open", "high", "low", "close"):
+            with self.subTest(field=field):
+                bars = session(candle("09:35:00", 103, 108, 102, 107))
+                bars[0][field] = str(bars[0][field])
+                with self.assertRaisesRegex(bt.BacktestError, "JSON numbers"):
+                    self.run_bt(bars)
+
     def test_daily_trade_limit_applies_across_symbols(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         bars += [dict(row, symbol="BBB") for row in session(candle("09:35:00", 103, 108, 102, 107))]
