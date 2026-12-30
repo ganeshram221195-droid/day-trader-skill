@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic historical ORB backtester. Research only; never sends orders."""
+"""Deterministic historical ORB + session-VWAP backtester. Research only; no orders."""
 import datetime
 import importlib.util
 import math
@@ -428,7 +428,8 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         by_day_last_exit[day] = exit_bar["_stamp"]
     trades.sort(key=lambda x: (x["date"], x["signal_time"], x["exchange"], x["symbol"]))
     return {
-        "strategy": "ORB", "interval_minutes": interval_minutes,
+        "strategy": "ORB", "signal_confirmation": "CLOSE_ABOVE_OPENING_RANGE_AND_SESSION_VWAP",
+        "interval_minutes": interval_minutes,
         "opening_range_minutes": opening_range_minutes,
         "ambiguity_policy": "STOP_FIRST", "trades": trades, "skipped": skipped,
         "data_quality": {
