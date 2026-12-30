@@ -68,8 +68,12 @@ class FetchMarketCalendarTests(unittest.TestCase):
         self.assertEqual((special["start_time"], special["end_time"]), ("14:20", "15:30"))
 
     def test_rejects_malformed_holiday_rows(self):
-        with self.assertRaises(exporter.upstox.UpstoxDataError):
-            exporter.build_calendar([{"date": "not-a-date"}], year=2026)
+        invalid_dates = ("not-a-date", "20261225", 20261225, None,
+                         datetime.date(2026, 12, 25))
+        for value in invalid_dates:
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(exporter.upstox.UpstoxDataError, "canonical YYYY-MM-DD"):
+                    exporter.build_calendar([{"date": value}], year=2026)
 
     def test_default_year_uses_india_local_date_not_host_timezone(self):
         class Clock:
