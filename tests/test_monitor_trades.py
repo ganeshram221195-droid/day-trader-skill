@@ -36,6 +36,18 @@ class TradeMonitorTests(unittest.TestCase):
                 with self.assertRaises(monitor.MonitorError):
                     monitor.monitor_open_trades(ledger, [])
 
+    def test_rejects_unsupported_schema_duplicate_ids_and_status(self):
+        cases = (
+            {"version": True, "trades": []},
+            {"version": 2, "trades": []},
+            {"trades": [self.trade, dict(self.trade)]},
+            {"trades": [dict(self.trade, status="PENDING")]},
+        )
+        for ledger in cases:
+            with self.subTest(ledger=ledger):
+                with self.assertRaises(monitor.MonitorError):
+                    monitor.monitor_open_trades(ledger, [])
+
     def test_rejects_naive_monitor_clock(self):
         with self.assertRaisesRegex(monitor.MonitorError, "current time must include a timezone"):
             monitor.monitor_open_trades({"trades": []}, [], now=datetime.datetime(2026, 12, 28, 10, 0))
