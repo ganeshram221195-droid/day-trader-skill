@@ -219,6 +219,10 @@ def build_report(rows, candles, start, end, interval):
         "exchange": rows[0]["exchange"],
         "interval_minutes": interval,
         "date_range": {"from": start.isoformat(), "to": end.isoformat()},
+        "requested_instruments": [
+            {"exchange": row["exchange"], "symbol": row["symbol"], "isin": row.get("isin", "")}
+            for row in rows
+        ],
         "symbols_requested": len(rows),
         "candles_collected": len(candles),
         "record_count": len(candles),
