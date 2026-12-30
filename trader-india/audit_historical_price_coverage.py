@@ -44,7 +44,7 @@ def _day(value, field):
     return parsed
 
 
-def audit_price_coverage(universe_document, dataset, start_date=None, end_date=None):
+def audit_price_coverage(universe_document, dataset, start_date=None, end_date=None, evidence_root=None):
     if not isinstance(dataset, dict) or not isinstance(dataset.get("candles"), list):
         raise PriceCoverageError("Price dataset must be an object with a candles array")
     record_count = dataset.get("record_count")
@@ -71,6 +71,16 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         )
     except (point_in_time_universe.UniverseError, AttributeError) as exc:
         raise PriceCoverageError(str(exc))
+    evidence_verification = None
+    if evidence_root is not None:
+        evidence_verification = point_in_time_universe.verify_source_manifest_files(
+            universe_document, evidence_root
+        )
+    evidence_verified = bool(evidence_verification and evidence_verification.get("verified") is True)
+    evidence_status = (
+        "NOT_CHECKED" if evidence_root is None
+        else "VERIFIED" if evidence_verified else "FAILED"
+    )
     if end < start:
         raise PriceCoverageError("end_date precedes start_date")
 
@@ -254,8 +264,14 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         "requested_from": start.isoformat(), "requested_to": end.isoformat(),
         "membership_archive_coverage_verified": True,
         "membership_source_manifest_structurally_complete": validated["source_manifest_structurally_complete"],
-        "membership_source_evidence_content_verified": validated["source_evidence_content_verified"],
-        "membership_source_evidence_complete": validated["source_evidence_complete"],
+        "membership_source_evidence_content_verified": evidence_verified,
+        "membership_source_evidence_complete": evidence_verified,
+        "source_evidence_byte_integrity_status": evidence_status,
+        "source_evidence_byte_integrity_verified": evidence_verified,
+        "source_evidence_files_checked": evidence_verification["files_checked"] if evidence_verification else 0,
+        "source_evidence_verification_reason": evidence_verification["reason"] if evidence_verification else "NOT_CHECKED",
+        "source_authority_verified": False,
+        "membership_truth_independently_verified": False,
         "membership_records_overlapping_period": len(rows),
         "members_with_any_observed_candles": sum(1 for row in rows if row["candle_count"]),
         "members_with_no_observed_candles": len(no_candles),
@@ -292,6 +308,7 @@ def main(argv=None):
     parser.add_argument("--input", required=True, help="Local collected candle dataset JSON")
     parser.add_argument("--from-date", help="Optional audit start date; defaults to archive coverage start")
     parser.add_argument("--to-date", help="Optional audit end date; defaults to archive coverage end")
+    parser.add_argument("--evidence-root", help="Optional root directory containing manifest-listed source evidence files")
     parser.add_argument("--out", required=True, help="Output report JSON")
     args = parser.parse_args(argv)
     try:
@@ -304,7 +321,9 @@ def main(argv=None):
             raise PriceCoverageError("Output path already exists; refusing to overwrite existing data")
         universe = json.loads(universe_path.read_text(encoding="utf-8"))
         dataset = json.loads(input_path.read_text(encoding="utf-8"))
-        report = audit_price_coverage(universe, dataset, args.from_date, args.to_date)
+        report = audit_price_coverage(
+            universe, dataset, args.from_date, args.to_date, evidence_root=args.evidence_root
+        )
         destination.parent.mkdir(parents=True, exist_ok=True)
         with destination.open("x", encoding="utf-8") as handle:
             handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
@@ -313,6 +332,9 @@ def main(argv=None):
             "members_with_candles": report["members_with_any_observed_candles"],
             "members_without_candles": report["members_with_no_observed_candles"],
             "identity_mismatches": report["identity_mismatch_candle_count"],
+            "source_evidence_byte_integrity_status": report["source_evidence_byte_integrity_status"],
+            "source_evidence_files_checked": report["source_evidence_files_checked"],
+            "source_authority_verified": report["source_authority_verified"],
             "safe_to_use_for_point_in_time_backtest": report["safe_to_use_for_point_in_time_backtest"],
             "output": str(destination),
         }, indent=2))
