@@ -276,23 +276,24 @@ class PointInTimeUniverseTests(unittest.TestCase):
         doc = self.source_backed_document()
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            files = [("2024-01.csv", "snapshot"), ("snapshot-evidence.pdf", "snap-proof"),
-                     ("changes.csv", "changes"), ("change.pdf", "event-proof")]
-            hashes = {}
-            for name, content in files:
+            def write_file(name, content):
                 path = root / name
                 path.write_bytes(content.encode("utf-8"))
-                hashes[name] = __import__("hashlib").sha256(content.encode("utf-8")).hexdigest()
-            doc["source_manifest"]["snapshots"][0]["sha256"] = hashes["2024-01.csv"]
-            doc["source_manifest"]["snapshots"][0]["evidence_files"] = {
-                "snapshot-evidence.pdf": hashes["snapshot-evidence.pdf"]}
-            doc["source_manifest"]["changes_file"]["sha256"] = hashes["changes.csv"]
+                return __import__("hashlib").sha256(content.encode("utf-8")).hexdigest()
+            for index, snapshot in enumerate(doc["source_manifest"]["snapshots"]):
+                name = snapshot["file"]
+                snapshot["sha256"] = write_file(name, "snapshot-%d" % index)
+                evidence_hash = write_file("snapshot-evidence.pdf", "snapshot-proof")
+                snapshot["evidence_files"] = {"snapshot-evidence.pdf": evidence_hash}
+            changes_hash = write_file("changes.csv", "changes")
+            event_hash = write_file("change.pdf", "event-proof")
+            doc["source_manifest"]["changes_file"]["sha256"] = changes_hash
             doc["source_manifest"]["changes_file"]["evidence_files"] = {
-                "change.pdf": hashes["change.pdf"]}
-            doc["change_events"][0]["evidence_sha256"] = hashes["change.pdf"]
+                "change.pdf": event_hash}
+            doc["change_events"][0]["evidence_sha256"] = event_hash
             result = universe.verify_source_manifest_files(doc, root)
             self.assertTrue(result["verified"])
-            self.assertEqual(result["files_checked"], 4)
+            self.assertEqual(result["files_checked"], 27)
 
     def test_source_manifest_file_hash_mismatch_fails_verification(self):
         doc = self.source_backed_document()
