@@ -253,6 +253,8 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         "exchange": validated["exchange"],
         "requested_from": start.isoformat(), "requested_to": end.isoformat(),
         "membership_archive_coverage_verified": True,
+        "membership_source_manifest_structurally_complete": validated["source_manifest_structurally_complete"],
+        "membership_source_evidence_content_verified": validated["source_evidence_content_verified"],
         "membership_source_evidence_complete": validated["source_evidence_complete"],
         "membership_records_overlapping_period": len(rows),
         "members_with_any_observed_candles": sum(1 for row in rows if row["candle_count"]),
