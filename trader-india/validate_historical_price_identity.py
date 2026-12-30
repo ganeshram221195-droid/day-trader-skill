@@ -239,7 +239,8 @@ def main(argv=None):
         dataset = json.loads(input_path.read_text(encoding="utf-8"))
         report, output = validate_price_dataset(universe, dataset)
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        with report_path.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
         if output is None:
             destination = pathlib.Path(args.out)
             if destination.exists():
@@ -249,7 +250,8 @@ def main(argv=None):
             return 2
         destination = pathlib.Path(args.out)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(output, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        with destination.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(output, indent=2, allow_nan=False) + "\n")
         print(json.dumps({"status": "success", "accepted_candles": report["accepted_candle_count"],
                           "report": str(report_path), "output": str(destination),
                           "backtest_ready": False}, indent=2))
