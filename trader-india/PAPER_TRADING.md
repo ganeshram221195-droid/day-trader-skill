@@ -212,6 +212,12 @@ reports `IN_RANGE`, `STOP_TOUCHED`, `TARGET_TOUCHED`, or
 `BOTH_LEVELS_TOUCHED_AMBIGUOUS`. The last status means one candle's high/low
 crossed both levels, so candle data cannot establish which was reached first.
 
+New scanner-generated plans carry the verified security ISIN into
+the paper ledger. The monitor resolves those trades against the registry by
+exchange and ISIN, so a ticker rename does not silently redirect monitoring
+to a different security. Legacy ledger records without an ISIN retain
+symbol-based lookup.
+
 The monitor requires continuous candles from the interval containing
 the recorded manual entry through the latest returned candle. If the entry
 overlap candle is missing or any interval has a gap, it reports an error and
