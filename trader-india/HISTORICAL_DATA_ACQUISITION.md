@@ -355,3 +355,6 @@ The initial NSE/BSE annual calendar source register is maintained in `historical
 ## Expanded exchange calendar source research
 
 The historical NSE/BSE calendar register now includes NSE Capital Market annual circulars for 2022–2025, the 2023 NSE Muhurat special-session circular, and BSE annual/master-circular references for 2023–2025 where identified. A material BSE 2023 conflict is recorded: the annual notice reproduction lists Bakri Id on 28 June, while the 30 June Equity Segment Master Circular lists 29 June. This must be resolved from primary notice history; no date is selected. See `historical-universe/evidence/EXCHANGE_CALENDAR_SOURCE_REGISTER.md`. Original bytes and hashes, exhaustive amendments, and independent completeness review remain outstanding; calendar readiness stays false.
+
+
+Calendar amendment reconciliation update: the 2023 Bakri Id date discrepancy is explained by NSE circular NSE/CMTR/57285 and BSE notice 20230627-2, both dated 27 June 2023, moving the trading holiday from 28 June to 29 June. BSE's 30 June 2023 Equity Segment Master Circular lists the revised date and identifies the BSE change notice. The source register now tracks both amendments; original primary notice bytes and SHA-256 verification remain outstanding. This is not a full-year completeness sign-off.
