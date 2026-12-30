@@ -163,13 +163,14 @@ def verify_source_manifest_files(document, evidence_root):
     expected.extend(changes["evidence_files"].items())
 
     results = []
-    seen = set()
+    seen = {}
     for relative, digest in expected:
         if relative in seen:
-            results.append({"file": relative, "verified": False,
-                            "reason": "DUPLICATE_MANIFEST_PATH"})
+            if seen[relative].lower() != digest.lower():
+                results.append({"file": relative, "verified": False,
+                                "reason": "CONFLICTING_MANIFEST_HASHES"})
             continue
-        seen.add(relative)
+        seen[relative] = digest
         try:
             candidate = root / relative
             resolved = candidate.resolve(strict=True)
