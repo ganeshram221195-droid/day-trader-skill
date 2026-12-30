@@ -47,6 +47,11 @@ def _day(value, field):
 def audit_price_coverage(universe_document, dataset, start_date=None, end_date=None):
     if not isinstance(dataset, dict) or not isinstance(dataset.get("candles"), list):
         raise PriceCoverageError("Price dataset must be an object with a candles array")
+    record_count = dataset.get("record_count")
+    if record_count is not None and (
+            isinstance(record_count, bool) or not isinstance(record_count, int)
+            or record_count != len(dataset["candles"])):
+        raise PriceCoverageError("dataset record_count must match the candles array length")
     provider = dataset.get("provider")
     if provider is not None and (not isinstance(provider, str) or not provider.strip()):
         raise PriceCoverageError("dataset provider must be a non-empty string when supplied")
