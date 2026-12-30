@@ -227,10 +227,17 @@ def main(argv=None):
     parser.add_argument("--report", required=True, help="Validation report JSON")
     args = parser.parse_args(argv)
     try:
-        universe = json.loads(pathlib.Path(args.universe).read_text(encoding="utf-8"))
-        dataset = json.loads(pathlib.Path(args.input).read_text(encoding="utf-8"))
+        universe_path = pathlib.Path(args.universe).resolve()
+        input_path = pathlib.Path(args.input).resolve()
+        destination = pathlib.Path(args.out).resolve()
+        report_path = pathlib.Path(args.report).resolve()
+        if len({universe_path, input_path, destination, report_path}) != 4:
+            raise PriceIdentityError("Input, output dataset, and report paths must be distinct")
+        if destination.exists() or report_path.exists():
+            raise PriceIdentityError("Output or report path already exists; refusing to overwrite existing data")
+        universe = json.loads(universe_path.read_text(encoding="utf-8"))
+        dataset = json.loads(input_path.read_text(encoding="utf-8"))
         report, output = validate_price_dataset(universe, dataset)
-        report_path = pathlib.Path(args.report)
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         if output is None:
