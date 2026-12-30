@@ -100,6 +100,44 @@ state and is ignored by Git. Back it up privately if you want to retain the
 research history. The scanner report itself is saved separately and should
 also be kept private if it contains account-specific research.
 
+
+## Telegram alerts for validated ORB paper signals
+
+The scanner can optionally send Telegram messages for `PLAN_READY` ORB trade
+plans. It sends no alert for missing configuration, rejected plans, risk-blocked
+plans, or a scan containing data errors. Telegram is notification-only: it does
+not place, modify, or cancel orders and does not change the strategy or risk
+decision.
+
+1. Create a Telegram bot using Telegram's official `@BotFather` and keep its
+   bot token private.
+2. Open the bot and send it `/start`. Obtain your private chat ID using a
+   trusted Telegram bot/API method. Do not post either value in GitHub or chat.
+3. Set the environment variables `TELEGRAM_BOT_TOKEN` and
+   `TELEGRAM_CHAT_ID` in the machine/environment running the scanner.
+4. Run a complete-universe ORB scan with Telegram enabled:
+
+       python trader-india/scan_upstox.py --registry trader-india/instruments.nifty50.json --config trader-india/india_config.json --exchange NSE --strategy orb --interval 5 --telegram-alerts --out reports/orb-scan.json
+
+The notification deduplication state is stored locally in
+`trader-india/alert_state.json` by default (already Git-ignored). Override it
+with `--notification-state` if a separate private state file is preferred.
+The scanner refuses Telegram alerts when `--limit` is used, when the strategy
+is not ORB, or when any symbol has a data error. Delivery errors are reported
+separately and do not change scan results or risk decisions.
+
+Messages contain the exchange/symbol, signal time, entry, stop, target,
+quantity, capital required, planned loss, risk budget, gross reward/risk and
+the deterministic ORB reasons. They are labelled paper/manual-review only.
+They do not claim VWAP confirmation because the current India ORB scanner does
+not yet calculate a VWAP condition. Telegram delivery is not guaranteed, and
+a message is not a fill or an instruction to place an order.
+
+A `PLAN_READY` notification also requires a verified tick size and complete
+risk/cost configuration. The example config intentionally has an empty
+`instrument_tick_sizes` map, so it will not produce a ready plan until the
+operator populates verified values. Keep credentials out of source control.
+
 ## Evaluate every recorded ORB signal
 
 Use a private JSON candle dataset containing completed OHLCV bars with
