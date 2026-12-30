@@ -92,8 +92,11 @@ def import_csv(input_path, provider, interval_minutes, adjustment_status,
         raise PriceImportError("Input CSV does not exist")
     if not isinstance(provider, str) or not provider.strip():
         raise PriceImportError("provider is required")
-    if isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int) or interval_minutes <= 0:
-        raise PriceImportError("interval_minutes must be a positive integer")
+    if (isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int)
+            or interval_minutes <= 0 or 375 % interval_minutes != 0):
+        raise PriceImportError(
+            "interval_minutes must be a positive integer divisor of the 375-minute regular session"
+        )
     allowed_adjustment = {"UNKNOWN", "UNADJUSTED_VERIFIED", "ADJUSTED_VERIFIED"}
     if not isinstance(adjustment_status, str) or adjustment_status not in allowed_adjustment:
         raise PriceImportError("adjustment_status must be one of %s" % sorted(allowed_adjustment))
