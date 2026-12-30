@@ -54,6 +54,7 @@ class OrbBacktestTests(unittest.TestCase):
         result = self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)))
         trade = result["trades"][0]
         self.assertGreater(trade["signal_vwap"], 0)
+        self.assertEqual(result["signal_confirmation"], "CLOSE_ABOVE_OPENING_RANGE_AND_SESSION_VWAP")
         self.assertGreater(trade["entry"], 0)
 
     def test_target_exit_and_net_metrics(self):
