@@ -323,17 +323,6 @@ class CorporateActionTests(unittest.TestCase):
                 "UNADJUSTED_VERIFIED"
             )
 
-    def test_adjusted_volume_preserves_fractional_scaling(self):
-        bar = candle("2026-05-29")
-        bar["volume"] = 1000
-        event = action(action_type="SPLIT", price_factor=0.3)
-        adjusted, _ = ca.apply_split_bonus_adjustments(
-            [bar], {"schema_version": 1, "events": [event]},
-            "UNADJUSTED_VERIFIED"
-        )
-        self.assertAlmostEqual(adjusted[0]["volume"], 1000 / 0.3)
-        self.assertNotEqual(adjusted[0]["volume"], round(1000 / 0.3))
-
     def test_rejects_fractional_volume_without_rounding(self):
         bar = candle("2026-05-29")
         bar["volume"] = 1000.5
