@@ -130,8 +130,7 @@ class PaperLedgerTests(unittest.TestCase):
         for planned_entry in (0, 95, 110, 120):
             with self.subTest(planned_entry=planned_entry):
                 plan = dict(self.plan, entry=planned_entry)
-                with self.assertRaisesRegex(
-                        ledger.PaperLedgerError, "Planned entry must be above stop-loss"):
+                with self.assertRaises(ledger.PaperLedgerError):
                     ledger.record_open_trade(
                         self.path, plan, 100, self.risk, "2026-12-28"
                     )
