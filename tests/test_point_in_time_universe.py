@@ -272,6 +272,53 @@ class PointInTimeUniverseTests(unittest.TestCase):
         self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
         self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
 
+    def test_source_manifest_file_hashes_are_verified_from_evidence_root(self):
+        doc = self.source_backed_document()
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            files = [("2024-01.csv", "snapshot"), ("snapshot-evidence.pdf", "snap-proof"),
+                     ("changes.csv", "changes"), ("change.pdf", "event-proof")]
+            hashes = {}
+            for name, content in files:
+                path = root / name
+                path.write_bytes(content.encode("utf-8"))
+                hashes[name] = __import__("hashlib").sha256(content.encode("utf-8")).hexdigest()
+            doc["source_manifest"]["snapshots"][0]["sha256"] = hashes["2024-01.csv"]
+            doc["source_manifest"]["snapshots"][0]["evidence_files"] = {
+                "snapshot-evidence.pdf": hashes["snapshot-evidence.pdf"]}
+            doc["source_manifest"]["changes_file"]["sha256"] = hashes["changes.csv"]
+            doc["source_manifest"]["changes_file"]["evidence_files"] = {
+                "change.pdf": hashes["change.pdf"]}
+            doc["change_events"][0]["evidence_sha256"] = hashes["change.pdf"]
+            result = universe.verify_source_manifest_files(doc, root)
+            self.assertTrue(result["verified"])
+            self.assertEqual(result["files_checked"], 4)
+
+    def test_source_manifest_file_hash_mismatch_fails_verification(self):
+        doc = self.source_backed_document()
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "2024-01.csv").write_text("tampered", encoding="utf-8")
+            result = universe.verify_source_manifest_files(doc, root)
+            self.assertFalse(result["verified"])
+            self.assertIn("SHA256_MISMATCH", [item["reason"] for item in result["files"]])
+
+    def test_source_manifest_missing_file_fails_verification(self):
+        doc = self.source_backed_document()
+        with tempfile.TemporaryDirectory() as directory:
+            result = universe.verify_source_manifest_files(doc, directory)
+            self.assertFalse(result["verified"])
+            self.assertIn("FILE_NOT_FOUND", [item["reason"] for item in result["files"]])
+
+    def test_source_manifest_rejects_path_escape(self):
+        doc = self.source_backed_document()
+        doc["source_manifest"]["snapshots"][0]["file"] = "../outside.csv"
+        with tempfile.TemporaryDirectory() as directory:
+            result = universe.verify_source_manifest_files(doc, directory)
+            self.assertFalse(result["verified"])
+            self.assertIn("UNSAFE_OR_UNREADABLE_PATH",
+                          [item["reason"] for item in result["files"]])
+
     def test_unverified_manual_archive_has_no_complete_source_evidence_flag(self):
         loaded = universe.validate_universe(self.document())
         self.assertFalse(loaded["source_manifest_structurally_complete"])
