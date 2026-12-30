@@ -15,7 +15,7 @@ class TradeMonitorTests(unittest.TestCase):
         self.trade = {
             "trade_id": "paper-1", "exchange": "NSE", "symbol": "AAA",
             "status": "OPEN", "stop_loss": 95, "target": 110,
-            "opened_at": "2026-12-28T09:59:00+05:30",
+            "opened_at": "2026-12-28T10:00:00+05:30",
         }
 
     def candle(self, low=98, high=105):
@@ -79,6 +79,37 @@ class TradeMonitorTests(unittest.TestCase):
             with self.subTest(trade=trade, candle=candle):
                 with self.assertRaises(monitor.MonitorError):
                     monitor.evaluate_trade(trade, candle)
+
+    def test_missing_candle_during_open_trade_monitoring_fails_closed(self):
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        bars = [
+            self.candle(low=98, high=105),
+            {"timestamp": "2026-12-28T10:02:00+05:30", "low": 98, "high": 105},
+        ]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades({"trades": [self.trade]}, registry, now=now)
+        self.assertEqual(report["alerts"], [])
+        self.assertIn("Missing candle during open-trade monitoring", report["errors"][0]["error"])
+
+    def test_missing_entry_overlap_candle_fails_closed(self):
+        trade = dict(self.trade, opened_at="2026-12-28T10:00:30+05:30")
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        bars = [
+            {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
+            {"timestamp": "2026-12-28T10:02:00+05:30", "low": 98, "high": 105},
+        ]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades({"trades": [trade]}, registry, now=now)
+        self.assertEqual(report["alerts"], [])
+        self.assertIn("Missing entry-overlap candle", report["errors"][0]["error"])
 
     def test_monitor_rejects_duplicate_candle_timestamps(self):
         registry = [{
