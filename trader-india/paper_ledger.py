@@ -84,6 +84,10 @@ def daily_snapshot(ledger, day=None):
         raise PaperLedgerError("Paper ledger must contain a trades array")
     if any(not isinstance(t, dict) for t in ledger["trades"]):
         raise PaperLedgerError("Paper ledger contains a malformed trade record")
+    for trade in ledger["trades"]:
+        _validated_trade_date(trade.get("trade_date"))
+        if trade.get("status") not in ("OPEN", "CLOSED"):
+            raise PaperLedgerError("Paper ledger contains an unsupported trade status")
     trades = [t for t in ledger["trades"] if t.get("trade_date") == day]
     closed = [t for t in trades if t.get("status") == "CLOSED"]
     open_trades = [t for t in trades if t.get("status") == "OPEN"]
@@ -123,6 +127,12 @@ def check_daily_limits(ledger, risk_limits, day=None):
     max_trades = risk_limits.get("max_trades_per_day")
     max_daily_loss = risk_limits.get("max_daily_loss_inr")
     reasons = []
+    for trade in ledger["trades"]:
+        if trade["status"] == "OPEN" and trade["trade_date"] != snapshot["trade_date"]:
+            reasons.append(
+                "Open trade from another date requires reconciliation before new entries"
+            )
+            break
     if max_trades is None or max_daily_loss is None:
         reasons.append("Daily risk limits are not fully configured")
     else:
