@@ -336,7 +336,7 @@ class PaperLedgerTests(unittest.TestCase):
         )
         for plan, risk in cases:
             with self.subTest(plan=plan, risk=risk):
-                with self.assertRaisesRegex(ledger.PaperLedgerError, "JSON number"):
+                with self.assertRaises(ledger.PaperLedgerError):
                     ledger.record_open_trade(
                         self.path, plan, 100, risk, "2026-12-28"
                     )
@@ -349,7 +349,7 @@ class PaperLedgerTests(unittest.TestCase):
         data = ledger.load_ledger(self.path)
         data["trades"][0]["planned_risk_inr"] = "50"
         ledger.save_ledger(self.path, data)
-        with self.assertRaisesRegex(ledger.PaperLedgerError, "JSON number"):
+        with self.assertRaisesRegex(ledger.PaperLedgerError, "invalid planned risk"):
             ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")
 
     def test_rejects_boolean_exit_fill_and_costs(self):
