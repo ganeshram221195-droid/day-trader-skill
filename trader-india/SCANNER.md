@@ -95,9 +95,12 @@ The evaluator requires a non-negative integer volume for every completed
 candle and a contiguous session candle sequence from 09:15. Missing candles,
 missing volume, malformed OHLC values, duplicate timestamps, or zero total
 session volume fail closed rather than producing a potentially misleading
-VWAP or signal. These data checks do not verify that the provider's volume
-field represents exchange-wide traded volume; that must be established
-separately before treating the indicator as market-authoritative.
+VWAP or signal. During regular market hours, the latest completed candle
+must have ended no more than two minutes before evaluation; stale data is
+rejected rather than used to publish an actionable candidate. These data
+checks do not verify that the provider's volume field represents exchange-wide
+traded volume; that must be established separately before treating the
+indicator as market-authoritative.
 
 This is a deterministic research rule, not a validated profitable strategy.
 It produces manual-review paper trade plans only and does not place orders.
