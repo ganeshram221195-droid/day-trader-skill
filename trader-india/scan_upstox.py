@@ -4,6 +4,7 @@ import argparse
 import datetime
 import importlib.util
 import json
+import math
 import pathlib
 import sys
 
@@ -94,8 +95,27 @@ def load_config(path):
 
 
 def build_plan_settings(config):
-    risk = config.get("risk_limits") or {}
-    costs = config.get("trade_plan_cost_estimates") or {}
+    if not isinstance(config, dict):
+        raise upstox.UpstoxDataError("Config must be a JSON object")
+    risk = config.get("risk_limits", {})
+    costs = config.get("trade_plan_cost_estimates", {})
+    tick_sizes = config.get("instrument_tick_sizes", {})
+    if not isinstance(risk, dict):
+        raise upstox.UpstoxDataError("risk_limits must be a JSON object")
+    if not isinstance(costs, dict):
+        raise upstox.UpstoxDataError("trade_plan_cost_estimates must be a JSON object")
+    if not isinstance(tick_sizes, dict):
+        raise upstox.UpstoxDataError("instrument_tick_sizes must be a JSON object")
+    for key, value in tick_sizes.items():
+        if not isinstance(key, str):
+            raise upstox.UpstoxDataError("Tick-size mapping keys must be EXCHANGE:ISIN strings")
+        parts = key.split(":")
+        if (len(parts) != 2 or parts[0] not in ("NSE", "BSE")
+                or len(parts[1]) != 12 or not parts[1].startswith("IN")):
+            raise upstox.UpstoxDataError("Invalid tick-size mapping key: %s" % key)
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or value <= 0):
+            raise upstox.UpstoxDataError("Tick size for %s must be a finite positive number" % key)
     return {
         "capital_inr": config.get("capital_inr"),
         "max_loss_per_trade_inr": risk.get("max_loss_per_trade_inr"),
@@ -103,7 +123,7 @@ def build_plan_settings(config):
         "risk_reward": config.get("trade_plan_risk_reward", 2.0),
         "estimated_round_trip_cost_inr": costs.get("estimated_round_trip_cost_inr"),
         "slippage_per_share_inr": costs.get("slippage_per_share_inr"),
-        "instrument_tick_sizes": config.get("instrument_tick_sizes") or {},
+        "instrument_tick_sizes": tick_sizes,
     }
 
 
@@ -111,6 +131,8 @@ def create_plan_for_signal(signal, row, settings):
     if signal.get("status") != "TRIGGERED":
         return None
     # Configured tick sizes are bound to stable security identity, not ticker.
+    if not isinstance(settings, dict) or not isinstance(settings.get("instrument_tick_sizes", {}), dict):
+        raise upstox.UpstoxDataError("Trade-plan settings and instrument_tick_sizes must be JSON objects")
     tick_key = "%s:%s" % (row["exchange"], row["isin"]) if row.get("isin") else None
     row_tick_size = row.get("tick_size")
     tick_size = row_tick_size if row_tick_size is not None else (
