@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Manual paper-trade ledger and daily risk gate. No broker execution."""
 import argparse
+import contextlib
 import datetime
 import json
 import math
@@ -17,6 +18,35 @@ IST = ZoneInfo("Asia/Kolkata")
 class PaperLedgerError(ValueError):
     pass
 
+
+
+@contextlib.contextmanager
+def _ledger_lock(path):
+    """Serialize read-modify-write operations across processes."""
+    lock_path = str(pathlib.Path(path).resolve()) + ".lock"
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    handle = os.fdopen(fd, "r+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            if os.fstat(handle.fileno()).st_size == 0:
+                handle.write(b"\\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    finally:
+        handle.close()
 
 def _number(value, label):
     """Parse a numeric ledger value without treating JSON booleans as 0/1."""
@@ -159,155 +189,157 @@ def check_daily_limits(ledger, risk_limits, day=None):
 
 
 def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
-    if not isinstance(plan, dict) or plan.get("status") != "PLAN_READY":
-        raise PaperLedgerError("Only a PLAN_READY manual trade plan can be paper-logged")
-    if plan.get("execution") != "MANUAL_ONLY":
-        raise PaperLedgerError("Only MANUAL_ONLY plans can enter the paper ledger")
-    try:
-        entry = _number(entry_fill, "Entry fill")
-        raw_quantity = _number(plan["quantity"], "Plan quantity")
-    except (TypeError, ValueError, KeyError):
-        raise PaperLedgerError("Entry fill and plan quantity must be valid")
-    if not math.isfinite(entry) or not math.isfinite(raw_quantity):
-        raise PaperLedgerError("Entry fill and quantity must be finite")
-    if entry <= 0 or raw_quantity <= 0 or not raw_quantity.is_integer():
-        raise PaperLedgerError("Entry fill must be positive and quantity must be a positive whole number")
-    qty = int(raw_quantity)
-    try:
-        planned_risk = _number(plan["max_planned_loss_inr"], "Planned risk")
-        max_trade_risk = _number(risk_limits["max_loss_per_trade_inr"], "Maximum trade risk")
-        stop_loss = _number(plan["stop_loss"], "Stop-loss")
-        target = _number(plan["target"], "Target")
-        estimated_costs = _number(plan.get("estimated_round_trip_cost_inr", 0.0), "Estimated costs")
-    except (TypeError, ValueError, KeyError):
-        raise PaperLedgerError("Per-trade risk, stop-loss, target and plan risk must be configured")
-    if not all(map(math.isfinite, (planned_risk, max_trade_risk, stop_loss, target, estimated_costs))):
-        raise PaperLedgerError("Plan risk, stop-loss, target and costs must be finite")
-    if (planned_risk <= 0 or max_trade_risk <= 0 or stop_loss <= 0
-            or target <= 0 or estimated_costs < 0):
-        raise PaperLedgerError("Plan has invalid per-trade risk, stop-loss, target or costs")
-    if planned_risk > max_trade_risk:
-        raise PaperLedgerError("Plan exceeds per-trade risk limit")
-    if entry <= stop_loss:
-        raise PaperLedgerError("Actual entry fill must be above the stop-loss")
-    if entry >= target:
-        raise PaperLedgerError(
-            "Actual entry fill is at or above the planned target; regenerate the trade plan"
-        )
-    actual_planned_risk = round((entry - stop_loss) * qty + estimated_costs, 2)
-    if actual_planned_risk > max_trade_risk:
-        raise PaperLedgerError(
-            "Actual entry fill raises estimated risk to %.2f, above the %.2f per-trade limit"
-            % (actual_planned_risk, max_trade_risk)
-        )
-    position_cap = risk_limits.get("max_position_value_inr")
-    if position_cap is not None:
+    with _ledger_lock(path):
+        if not isinstance(plan, dict) or plan.get("status") != "PLAN_READY":
+            raise PaperLedgerError("Only a PLAN_READY manual trade plan can be paper-logged")
+        if plan.get("execution") != "MANUAL_ONLY":
+            raise PaperLedgerError("Only MANUAL_ONLY plans can enter the paper ledger")
         try:
-            position_cap = _number(position_cap, "Maximum position value")
-        except (TypeError, ValueError):
-            raise PaperLedgerError("Maximum position value must be numeric")
-        if not math.isfinite(position_cap) or position_cap <= 0:
-            raise PaperLedgerError("Maximum position value must be positive and finite")
-        if entry * qty > position_cap:
-            raise PaperLedgerError("Actual entry value exceeds maximum position value")
-    ledger = load_ledger(path)
-    portfolio_cap = risk_limits.get("max_portfolio_exposure_inr")
-    if portfolio_cap is not None:
+            entry = _number(entry_fill, "Entry fill")
+            raw_quantity = _number(plan["quantity"], "Plan quantity")
+        except (TypeError, ValueError, KeyError):
+            raise PaperLedgerError("Entry fill and plan quantity must be valid")
+        if not math.isfinite(entry) or not math.isfinite(raw_quantity):
+            raise PaperLedgerError("Entry fill and quantity must be finite")
+        if entry <= 0 or raw_quantity <= 0 or not raw_quantity.is_integer():
+            raise PaperLedgerError("Entry fill must be positive and quantity must be a positive whole number")
+        qty = int(raw_quantity)
         try:
-            portfolio_cap = _number(portfolio_cap, "Maximum portfolio exposure")
-        except (TypeError, ValueError):
-            raise PaperLedgerError("Maximum portfolio exposure must be numeric")
-        if not math.isfinite(portfolio_cap) or portfolio_cap <= 0:
-            raise PaperLedgerError("Maximum portfolio exposure must be positive and finite")
-        open_exposure = 0.0
-        for existing in ledger["trades"]:
-            status = existing.get("status")
-            if status not in ("OPEN", "CLOSED"):
-                raise PaperLedgerError("Paper ledger contains an unsupported trade status")
-            if status == "CLOSED":
-                continue
-            try:
-                existing_entry = _number(existing["actual_entry"], "Open trade entry")
-                existing_quantity = _number(existing["quantity"], "Open trade quantity")
-            except (TypeError, ValueError, KeyError):
-                raise PaperLedgerError("Open trade has invalid exposure details")
-            if (not math.isfinite(existing_entry) or not math.isfinite(existing_quantity)
-                    or existing_entry <= 0 or existing_quantity <= 0 or not existing_quantity.is_integer()):
-                raise PaperLedgerError("Open trade exposure details must be valid positive values")
-            open_exposure += existing_entry * int(existing_quantity)
-        proposed_exposure = entry * qty
-        if open_exposure + proposed_exposure > portfolio_cap:
+            planned_risk = _number(plan["max_planned_loss_inr"], "Planned risk")
+            max_trade_risk = _number(risk_limits["max_loss_per_trade_inr"], "Maximum trade risk")
+            stop_loss = _number(plan["stop_loss"], "Stop-loss")
+            target = _number(plan["target"], "Target")
+            estimated_costs = _number(plan.get("estimated_round_trip_cost_inr", 0.0), "Estimated costs")
+        except (TypeError, ValueError, KeyError):
+            raise PaperLedgerError("Per-trade risk, stop-loss, target and plan risk must be configured")
+        if not all(map(math.isfinite, (planned_risk, max_trade_risk, stop_loss, target, estimated_costs))):
+            raise PaperLedgerError("Plan risk, stop-loss, target and costs must be finite")
+        if (planned_risk <= 0 or max_trade_risk <= 0 or stop_loss <= 0
+                or target <= 0 or estimated_costs < 0):
+            raise PaperLedgerError("Plan has invalid per-trade risk, stop-loss, target or costs")
+        if planned_risk > max_trade_risk:
+            raise PaperLedgerError("Plan exceeds per-trade risk limit")
+        if entry <= stop_loss:
+            raise PaperLedgerError("Actual entry fill must be above the stop-loss")
+        if entry >= target:
             raise PaperLedgerError(
-                "New entry would exceed maximum portfolio exposure (%.2f + %.2f > %.2f)"
-                % (open_exposure, proposed_exposure, portfolio_cap)
+                "Actual entry fill is at or above the planned target; regenerate the trade plan"
             )
-    gate = check_daily_limits(ledger, risk_limits, day)
-    if not gate["allowed"]:
-        raise PaperLedgerError("; ".join(gate["reasons"]))
-    # Reserve the proposed trade's full planned loss before accepting it.
-    # Checking only the existing ledger would allow the new trade to push
-    # aggregate daily risk beyond the configured cap.
-    max_daily_loss = _number(
-        risk_limits["max_daily_loss_inr"], "Maximum daily loss"
-    )
-    projected_daily_loss = round(
-        gate["snapshot"]["daily_loss_inr"] + actual_planned_risk, 2
-    )
-    if projected_daily_loss > max_daily_loss:
-        raise PaperLedgerError(
-            "New trade would exceed maximum daily loss (%.2f + %.2f > %.2f)"
-            % (gate["snapshot"]["daily_loss_inr"], actual_planned_risk, max_daily_loss)
+        actual_planned_risk = round((entry - stop_loss) * qty + estimated_costs, 2)
+        if actual_planned_risk > max_trade_risk:
+            raise PaperLedgerError(
+                "Actual entry fill raises estimated risk to %.2f, above the %.2f per-trade limit"
+                % (actual_planned_risk, max_trade_risk)
+            )
+        position_cap = risk_limits.get("max_position_value_inr")
+        if position_cap is not None:
+            try:
+                position_cap = _number(position_cap, "Maximum position value")
+            except (TypeError, ValueError):
+                raise PaperLedgerError("Maximum position value must be numeric")
+            if not math.isfinite(position_cap) or position_cap <= 0:
+                raise PaperLedgerError("Maximum position value must be positive and finite")
+            if entry * qty > position_cap:
+                raise PaperLedgerError("Actual entry value exceeds maximum position value")
+        ledger = load_ledger(path)
+        portfolio_cap = risk_limits.get("max_portfolio_exposure_inr")
+        if portfolio_cap is not None:
+            try:
+                portfolio_cap = _number(portfolio_cap, "Maximum portfolio exposure")
+            except (TypeError, ValueError):
+                raise PaperLedgerError("Maximum portfolio exposure must be numeric")
+            if not math.isfinite(portfolio_cap) or portfolio_cap <= 0:
+                raise PaperLedgerError("Maximum portfolio exposure must be positive and finite")
+            open_exposure = 0.0
+            for existing in ledger["trades"]:
+                status = existing.get("status")
+                if status not in ("OPEN", "CLOSED"):
+                    raise PaperLedgerError("Paper ledger contains an unsupported trade status")
+                if status == "CLOSED":
+                    continue
+                try:
+                    existing_entry = _number(existing["actual_entry"], "Open trade entry")
+                    existing_quantity = _number(existing["quantity"], "Open trade quantity")
+                except (TypeError, ValueError, KeyError):
+                    raise PaperLedgerError("Open trade has invalid exposure details")
+                if (not math.isfinite(existing_entry) or not math.isfinite(existing_quantity)
+                        or existing_entry <= 0 or existing_quantity <= 0 or not existing_quantity.is_integer()):
+                    raise PaperLedgerError("Open trade exposure details must be valid positive values")
+                open_exposure += existing_entry * int(existing_quantity)
+            proposed_exposure = entry * qty
+            if open_exposure + proposed_exposure > portfolio_cap:
+                raise PaperLedgerError(
+                    "New entry would exceed maximum portfolio exposure (%.2f + %.2f > %.2f)"
+                    % (open_exposure, proposed_exposure, portfolio_cap)
+                )
+        gate = check_daily_limits(ledger, risk_limits, day)
+        if not gate["allowed"]:
+            raise PaperLedgerError("; ".join(gate["reasons"]))
+        # Reserve the proposed trade's full planned loss before accepting it.
+        # Checking only the existing ledger would allow the new trade to push
+        # aggregate daily risk beyond the configured cap.
+        max_daily_loss = _number(
+            risk_limits["max_daily_loss_inr"], "Maximum daily loss"
         )
-    trade = {
-        "trade_id": str(uuid.uuid4()),
-        "trade_date": _validated_trade_date(day),
-        "opened_at": datetime.datetime.now(IST).isoformat(),
-        "exchange": plan.get("exchange"), "symbol": plan.get("symbol"),
-        "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
-        "planned_entry": plan.get("entry"), "actual_entry": entry,
-        "stop_loss": plan.get("stop_loss"), "target": plan.get("target"),
-        "planned_round_trip_cost_estimate_inr": estimated_costs,
-        "planned_risk_inr": actual_planned_risk, "status": "OPEN", "realized_pnl_inr": None,
-    }
-    ledger["trades"].append(trade)
-    save_ledger(path, ledger)
-    return trade
+        projected_daily_loss = round(
+            gate["snapshot"]["daily_loss_inr"] + actual_planned_risk, 2
+        )
+        if projected_daily_loss > max_daily_loss:
+            raise PaperLedgerError(
+                "New trade would exceed maximum daily loss (%.2f + %.2f > %.2f)"
+                % (gate["snapshot"]["daily_loss_inr"], actual_planned_risk, max_daily_loss)
+            )
+        trade = {
+            "trade_id": str(uuid.uuid4()),
+            "trade_date": _validated_trade_date(day),
+            "opened_at": datetime.datetime.now(IST).isoformat(),
+            "exchange": plan.get("exchange"), "symbol": plan.get("symbol"),
+            "strategy": plan.get("strategy"), "direction": "LONG", "quantity": qty,
+            "planned_entry": plan.get("entry"), "actual_entry": entry,
+            "stop_loss": plan.get("stop_loss"), "target": plan.get("target"),
+            "planned_round_trip_cost_estimate_inr": estimated_costs,
+            "planned_risk_inr": actual_planned_risk, "status": "OPEN", "realized_pnl_inr": None,
+        }
+        ledger["trades"].append(trade)
+        save_ledger(path, ledger)
+        return trade
 
 
 def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=None):
-    ledger = load_ledger(path)
-    trade = next((t for t in ledger["trades"] if t.get("trade_id") == trade_id), None)
-    if not trade:
-        raise PaperLedgerError("Trade ID not found")
-    if trade.get("status") != "OPEN":
-        raise PaperLedgerError("Trade is not open")
-    try:
-        exit_price = _number(exit_fill, "Exit fill")
-        actual_entry = _number(trade["actual_entry"], "Stored entry fill")
-        raw_quantity = _number(trade["quantity"], "Stored trade quantity")
-        if estimated_costs_inr is None:
-            costs = _number(trade.get("planned_round_trip_cost_estimate_inr", 0.0), "Stored cost estimate")
-            cost_source = "OPENING_PLAN_ESTIMATE"
-        else:
-            costs = _number(estimated_costs_inr, "Exit costs")
-            cost_source = "MANUALLY_SUPPLIED_EXIT_COST"
-    except PaperLedgerError:
-        raise
-    except (TypeError, ValueError, KeyError):
-        raise PaperLedgerError("Exit fill, costs and stored entry details must be numeric")
-    if not all(map(math.isfinite, (exit_price, costs, actual_entry, raw_quantity))):
-        raise PaperLedgerError("Exit fill, costs and stored entry details must be finite")
-    if exit_price <= 0 or costs < 0 or actual_entry <= 0 or raw_quantity <= 0 or not raw_quantity.is_integer():
-        raise PaperLedgerError("Exit fill and stored trade details must be valid positive values")
-    quantity = int(raw_quantity)
-    trade["actual_exit"] = exit_price
-    trade["estimated_costs_inr"] = round(costs, 2)
-    trade["cost_source"] = cost_source
-    trade["realized_pnl_inr"] = round((exit_price - actual_entry) * quantity - costs, 2)
-    trade["status"] = "CLOSED"
-    trade["closed_at"] = datetime.datetime.now(IST).isoformat()
-    save_ledger(path, ledger)
-    return trade
+    with _ledger_lock(path):
+        ledger = load_ledger(path)
+        trade = next((t for t in ledger["trades"] if t.get("trade_id") == trade_id), None)
+        if not trade:
+            raise PaperLedgerError("Trade ID not found")
+        if trade.get("status") != "OPEN":
+            raise PaperLedgerError("Trade is not open")
+        try:
+            exit_price = _number(exit_fill, "Exit fill")
+            actual_entry = _number(trade["actual_entry"], "Stored entry fill")
+            raw_quantity = _number(trade["quantity"], "Stored trade quantity")
+            if estimated_costs_inr is None:
+                costs = _number(trade.get("planned_round_trip_cost_estimate_inr", 0.0), "Stored cost estimate")
+                cost_source = "OPENING_PLAN_ESTIMATE"
+            else:
+                costs = _number(estimated_costs_inr, "Exit costs")
+                cost_source = "MANUALLY_SUPPLIED_EXIT_COST"
+        except PaperLedgerError:
+            raise
+        except (TypeError, ValueError, KeyError):
+            raise PaperLedgerError("Exit fill, costs and stored entry details must be numeric")
+        if not all(map(math.isfinite, (exit_price, costs, actual_entry, raw_quantity))):
+            raise PaperLedgerError("Exit fill, costs and stored entry details must be finite")
+        if exit_price <= 0 or costs < 0 or actual_entry <= 0 or raw_quantity <= 0 or not raw_quantity.is_integer():
+            raise PaperLedgerError("Exit fill and stored trade details must be valid positive values")
+        quantity = int(raw_quantity)
+        trade["actual_exit"] = exit_price
+        trade["estimated_costs_inr"] = round(costs, 2)
+        trade["cost_source"] = cost_source
+        trade["realized_pnl_inr"] = round((exit_price - actual_entry) * quantity - costs, 2)
+        trade["status"] = "CLOSED"
+        trade["closed_at"] = datetime.datetime.now(IST).isoformat()
+        save_ledger(path, ledger)
+        return trade
 
 
 def _load_risk_limits(config_path):
