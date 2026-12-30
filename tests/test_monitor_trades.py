@@ -42,6 +42,40 @@ class TradeMonitorTests(unittest.TestCase):
         result = monitor.evaluate_trade(self.trade, self.candle(low=94, high=111))
         self.assertEqual(result["status"], "BOTH_LEVELS_TOUCHED_AMBIGUOUS")
 
+    def test_rejects_non_finite_or_boolean_price_levels(self):
+        for trade, candle in (
+            (dict(self.trade, stop_loss=float("nan")), self.candle()),
+            (dict(self.trade, target=float("inf")), self.candle()),
+            (self.trade, self.candle(low=True)),
+        ):
+            with self.subTest(trade=trade, candle=candle):
+                with self.assertRaises(monitor.MonitorError):
+                    monitor.evaluate_trade(trade, candle)
+
+    def test_monitor_rejects_duplicate_candle_timestamps(self):
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        bars = [self.candle(), self.candle(low=97, high=106)]
+        now = datetime.datetime.fromisoformat("2026-12-28T10:05:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades({"trades": [self.trade]}, registry, now=now)
+        self.assertEqual(report["alerts"], [])
+        self.assertIn("Duplicate current-session candle timestamp", report["errors"][0]["error"])
+
+    def test_monitor_excludes_candle_timestamp_at_market_close(self):
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        bar = {"timestamp": "2026-12-28T15:30:00+05:30", "low": 98, "high": 105}
+        now = datetime.datetime.fromisoformat("2026-12-28T15:32:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[bar]):
+            report = monitor.monitor_open_trades({"trades": [self.trade]}, registry, now=now)
+        self.assertEqual(report["alerts"], [])
+        self.assertIn("No current-session candles", report["errors"][0]["error"])
+
     def test_rejects_naive_timestamp(self):
         candle = self.candle()
         candle["timestamp"] = "2026-12-28T10:00:00"
