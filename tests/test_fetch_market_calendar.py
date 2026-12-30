@@ -31,6 +31,10 @@ class FetchMarketCalendarTests(unittest.TestCase):
             return [{"exchange": "NSE", "start_time": int(start.timestamp() * 1000),
                      "end_time": int(end.timestamp() * 1000)}]
         result = exporter.build_calendar(rows, timing_fetcher=timings, year=2026)
+        self.assertEqual(result["provider_scope"],
+                         "CURRENT_YEAR_ONLY_PER_UPSTOX_API_DOCUMENTATION")
+        self.assertFalse(result["source_authority_verified"])
+        self.assertFalse(result["calendar_completeness_verified"])
         self.assertIn("2026-12-25", result["exchanges"]["NSE"]["closed_dates"])
         self.assertIn("2026-12-25", result["exchanges"]["BSE"]["closed_dates"])
         special = result["exchanges"]["NSE"]["special_sessions"][0]
