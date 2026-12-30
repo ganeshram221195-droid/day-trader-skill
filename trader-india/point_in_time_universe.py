@@ -172,7 +172,10 @@ def verify_source_manifest_files(document, evidence_root):
             continue
         seen[relative] = digest
         try:
-            candidate = root / relative
+            relative_path = __import__("pathlib").Path(relative)
+            if relative_path.is_absolute() or ".." in relative_path.parts:
+                raise ValueError("PATH_ESCAPES_EVIDENCE_ROOT")
+            candidate = root / relative_path
             resolved = candidate.resolve(strict=True)
             if not resolved.is_relative_to(root):
                 raise ValueError("PATH_ESCAPES_EVIDENCE_ROOT")
