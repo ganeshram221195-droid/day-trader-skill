@@ -238,7 +238,7 @@ def main(argv=None):
         report = build_report(rows, candles, start, end, args.interval)
         destination = pathlib.Path(args.out)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        write_report_atomic(destination, report)
         print(json.dumps({"status": "success", "symbols": len(rows),
                           "candles": len(candles), "output": str(destination)}, indent=2))
         return 0
