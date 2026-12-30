@@ -14,6 +14,9 @@ IST = ZoneInfo("Asia/Kolkata")
 spec = importlib.util.spec_from_file_location("upstox_data", HERE / "upstox_data.py")
 upstox = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(upstox)
+_ledger_spec = importlib.util.spec_from_file_location("paper_ledger", HERE / "paper_ledger.py")
+paper_ledger = importlib.util.module_from_spec(_ledger_spec)
+_ledger_spec.loader.exec_module(paper_ledger)
 
 
 class MonitorError(ValueError):
@@ -76,10 +79,12 @@ def evaluate_trade(trade, candle):
 def monitor_open_trades(ledger, registry, interval=1, now=None):
     if isinstance(interval, bool) or not isinstance(interval, int) or interval not in (1, 2, 3, 5, 10, 15):
         raise MonitorError("Interval must be one of 1, 2, 3, 5, 10 or 15 minutes")
-    if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
-        raise MonitorError("Paper ledger must contain a trades array")
-    if any(not isinstance(trade, dict) for trade in ledger["trades"]):
-        raise MonitorError("Paper ledger contains a malformed trade record")
+    try:
+        paper_ledger.validate_ledger_document(ledger)
+    except paper_ledger.PaperLedgerError as exc:
+        raise MonitorError(str(exc))
+    if any(trade.get("status") not in ("OPEN", "CLOSED") for trade in ledger["trades"]):
+        raise MonitorError("Paper ledger contains an unsupported trade status")
     if not isinstance(registry, list):
         raise MonitorError("Instrument registry must be a JSON array")
     index = {}
