@@ -129,8 +129,8 @@ separately and do not change scan results or risk decisions.
 Messages contain the exchange/symbol, signal time, entry, stop, target,
 quantity, capital required, planned loss, risk budget, gross reward/risk and
 the deterministic ORB reasons. They are labelled paper/manual-review only.
-They do not claim VWAP confirmation because the current India ORB scanner does
-not yet calculate a VWAP condition. Telegram delivery is not guaranteed, and
+The signal requires a completed breakout candle to close above session VWAP;
+the alert includes the VWAP value supplied by the signal. Telegram delivery is not guaranteed, and
 a message is not a fill or an instruction to place an order.
 
 A `PLAN_READY` notification also requires a verified tick size and complete
