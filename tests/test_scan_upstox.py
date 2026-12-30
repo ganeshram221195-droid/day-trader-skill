@@ -263,7 +263,7 @@ class UpstoxScannerTests(unittest.TestCase):
             "strategy": "orb", "paper": True, "live_trading_enabled": False,
             "interval_minutes": 5, "errors": [],
             "results": [{
-                "exchange": "NSE", "symbol": "AAA", "status": "TRIGGERED",
+                "exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016", "status": "TRIGGERED",
                 "latest_bar": {"timestamp": "2026-12-28T09:35:00+05:30"},
                 "signal_check": {"status": "TRIGGERED",
                     "opening_range_high": 102, "opening_range_low": 98,
@@ -296,7 +296,7 @@ class UpstoxScannerTests(unittest.TestCase):
             "strategy": "orb", "paper": True, "live_trading_enabled": False,
             "interval_minutes": 5, "errors": [],
             "results": [{
-                "exchange": "NSE", "symbol": "AAA", "status": "TRIGGERED",
+                "exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016", "status": "TRIGGERED",
                 "latest_bar": {"timestamp": "2026-12-28T09:35:00+05:30"},
                 "signal_check": {
                     "status": "TRIGGERED", "opening_range_high": 102,
@@ -309,7 +309,7 @@ class UpstoxScannerTests(unittest.TestCase):
             journal_path = str(pathlib.Path(folder) / "signals.jsonl")
             stdout = io.StringIO()
             with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \
-                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \
+                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016", "instrument_key": "NSE_EQ|INE123A01016"}]), \
                  patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \
                  patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \
                  patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \
@@ -334,7 +334,7 @@ class UpstoxScannerTests(unittest.TestCase):
             "strategy": "orb", "paper": True, "live_trading_enabled": False,
             "interval_minutes": 5, "errors": [{"symbol": "BBB", "error": "provider timeout"}],
             "results": [{
-                "exchange": "NSE", "symbol": "AAA", "status": "TRIGGERED",
+                "exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016", "status": "TRIGGERED",
                 "latest_bar": {"timestamp": "2026-12-28T09:35:00+05:30"},
                 "signal_check": {"status": "TRIGGERED", "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103}},
             }],
@@ -343,7 +343,7 @@ class UpstoxScannerTests(unittest.TestCase):
             journal_path = str(pathlib.Path(folder) / "signals.jsonl")
             stderr = io.StringIO()
             with patch.object(scanner.market, "selected_exchanges", return_value=("NSE",)), \
-                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA"}]), \
+                 patch.object(scanner, "load_registry", return_value=[{"exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016", "instrument_key": "NSE_EQ|INE123A01016"}]), \
                  patch.object(scanner, "load_config", return_value={"risk_limits": {}}), \
                  patch.object(scanner.paper_ledger, "load_ledger", return_value={"trades": []}), \
                  patch.object(scanner.paper_ledger, "check_daily_limits", return_value={"allowed": True, "reasons": []}), \
