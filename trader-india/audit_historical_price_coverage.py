@@ -295,7 +295,8 @@ def main(argv=None):
         dataset = json.loads(input_path.read_text(encoding="utf-8"))
         report = audit_price_coverage(universe, dataset, args.from_date, args.to_date)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        with destination.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
         print(json.dumps({
             "status": "success", "members": report["membership_records_overlapping_period"],
             "members_with_candles": report["members_with_any_observed_candles"],
