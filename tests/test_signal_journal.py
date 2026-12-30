@@ -23,7 +23,8 @@ class SignalJournalTests(unittest.TestCase):
                  "signal_check": {"status": "TRIGGERED", "opening_range_high": 102,
                                   "opening_range_low": 98,
                                   "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103}},
-                 "trade_plan": {"status": "PLAN_READY", "execution": "MANUAL_ONLY"}},
+                 "trade_plan": {"status": "PLAN_READY", "execution": "MANUAL_ONLY",
+                                 "exchange": "NSE", "symbol": "AAA", "isin": "INE123A01016"}},
                 {"exchange": "NSE", "symbol": "BBB", "isin": "INE456B01018", "status": "NO_BREAKOUT",
                  "latest_bar": {"timestamp": "2026-12-28T09:35:00+05:30"},
                  "signal_check": {"status": "NO_BREAKOUT", "opening_range_high": 202,
@@ -72,6 +73,22 @@ class SignalJournalTests(unittest.TestCase):
             records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual({record["isin"] for record in records},
                              {"INE123A01016", "INE456B01018"})
+
+    def test_rejects_ready_plan_with_mismatched_listing_identity(self):
+        cases = (
+            {"exchange": "BSE", "symbol": "AAA", "isin": "INE123A01016"},
+            {"exchange": "NSE", "symbol": "BBB", "isin": "INE123A01016"},
+            {"exchange": "NSE", "symbol": "AAA", "isin": "INE456B01018"},
+            {"exchange": "NSE", "symbol": "AAA"},
+        )
+        for identity in cases:
+            report = self.report()
+            report["results"][0]["trade_plan"] = dict(
+                status="PLAN_READY", execution="MANUAL_ONLY", **identity
+            )
+            with self.subTest(identity=identity), tempfile.TemporaryDirectory() as folder:
+                with self.assertRaisesRegex(journal.SignalJournalError, "identity"):
+                    journal.record_report(report, pathlib.Path(folder) / "signals.jsonl")
 
     def test_live_enabled_or_non_paper_report_rejected(self):
         report = self.report()
