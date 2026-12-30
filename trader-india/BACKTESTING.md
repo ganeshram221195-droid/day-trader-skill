@@ -188,6 +188,18 @@ its planned risk budget. Each trade reports `risk_budget_exceeded` and
 The portfolio replay processes eligible ORB signals in chronological signal-time order across the selected symbols. It permits only one open simulated position at a time: a later signal is skipped with `PORTFOLIO_POSITION_ALREADY_OPEN` when the preceding simulated trade has not yet exited. This conservative single-position assumption makes daily trade-count and realized daily-loss checks sequential rather than applying future trade outcomes to earlier signals. It is a simulation constraint, not a claim that the live market cannot produce overlapping signals.
 
 
+
+## Manual paper-ledger integrity
+
+The manual paper ledger serializes entry and close read-modify-write operations
+with an exclusive operating-system lock on a sidecar `.lock` file, then writes
+the updated JSON through an atomic replacement. This prevents concurrent local
+CLI processes from independently passing the same exposure or daily-risk gate
+and overwriting each other's ledger updates. Keep the ledger and its lock file
+on a local filesystem with working file-lock semantics; network filesystems
+may not provide equivalent guarantees. This remains a manual paper journal and
+does not coordinate with broker orders or external execution systems.
+
 ## Exchange calendar integration
 
 Upstox exposes the current-year Market Holidays endpoint and a date-specific
