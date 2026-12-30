@@ -10,9 +10,9 @@ outcomes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(outcomes)
 
 
-def bar(time, high, low, close, symbol="AAA"):
+def bar(time, high, low, close, symbol="AAA", isin="INE00AAA0101"):
     return {"timestamp": "2026-12-28T%s+05:30" % time, "exchange": "NSE",
-            "symbol": symbol, "open": close, "high": high, "low": low,
+            "symbol": symbol, "isin": isin, "open": close, "high": high, "low": low,
             "close": close, "volume": 100}
 
 
@@ -32,6 +32,7 @@ def complete_session_rows(last_time="15:25:00", omit=None):
 
 def signal(status="TRIGGERED", symbol="AAA"):
     return {"dedupe_key": "key-" + symbol, "exchange": "NSE", "symbol": symbol,
+            "isin": "INE00AAA0101" if symbol == "AAA" else "INE00BBB0101",
             "signal_status": status, "candle_timestamp": "2026-12-28T09:30:00+05:30",
             "opening_range_low": 98,
             "trigger": {"time": "2026-12-28T09:30:00+05:30", "close": 103}}
@@ -40,7 +41,7 @@ def signal(status="TRIGGERED", symbol="AAA"):
 class SignalOutcomeTests(unittest.TestCase):
     def test_target_is_evaluated_on_subsequent_candle(self):
         result = outcomes.evaluate_signal(signal(), [bar("09:35:00", 110, 102, 108)],
-                                          {"NSE:AAA": 0.05}, risk_reward=1)
+                                          {"NSE:INE00AAA0101": 0.05}, risk_reward=1)
         self.assertEqual(result["outcome_status"], "EVALUATED")
         self.assertEqual(result["exit_reason"], "TARGET")
         self.assertEqual(result["entry"], 103)
@@ -176,6 +177,37 @@ class SignalOutcomeTests(unittest.TestCase):
                                            {"NSE:AAA": 0.05}, risk_reward=1)
         self.assertEqual(result["summary"]["EVALUATED"], 1)
         self.assertEqual(result["summary"]["NOT_TRIGGERED"], 1)
+
+
+    def test_symbol_only_tick_size_is_not_accepted(self):
+        result = outcomes.evaluate_signal(signal(), [bar("09:35:00", 110, 102, 108)],
+                                          {"AAA": 0.05})
+        self.assertEqual(result["outcome_status"], "CONFIG_REQUIRED")
+        self.assertEqual(result["reason"], "MISSING_VERIFIED_TICK_SIZE")
+
+    def test_wrong_isin_candles_are_not_used_even_when_symbol_matches(self):
+        rows = [bar("09:35:00", 110, 97, 104, isin="INE00ZZZ0101")]
+        result = outcomes.evaluate_signal(signal(), rows, {"NSE:INE00AAA0101": 0.05})
+        self.assertEqual(result["outcome_status"], "NO_POST_SIGNAL_CANDLES")
+
+    def test_triggered_signal_without_isin_fails_closed(self):
+        item = signal()
+        item.pop("isin")
+        result = outcomes.evaluate_signal(item, [bar("09:35:00", 110, 102, 108)],
+                                          {"NSE:INE00AAA0101": 0.05})
+        self.assertEqual(result["outcome_status"], "CONFIG_REQUIRED")
+        self.assertEqual(result["reason"], "MISSING_OR_INVALID_STABLE_ISIN")
+
+    def test_dataset_loader_rejects_missing_isin(self):
+        import json
+        import tempfile
+        row = bar("09:35:00", 105, 102, 104)
+        row.pop("isin")
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "candles.json"
+            path.write_text(json.dumps([row]), encoding="utf-8")
+            with self.assertRaisesRegex(outcomes.OutcomeError, "valid Indian ISIN"):
+                outcomes.load_candle_dataset(path)
 
 
 if __name__ == "__main__":
