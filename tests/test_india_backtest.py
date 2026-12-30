@@ -409,6 +409,16 @@ class OrbBacktestTests(unittest.TestCase):
         with self.assertRaises(bt.BacktestError):
             self.run_bt(session(candle("09:35:00", 103, 108, 102, 107)), tick_size=0)
 
+    def test_tick_size_mapping_rejects_non_string_or_blank_keys(self):
+        for key in (123, "", "   "):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(bt.BacktestError, "mapping keys must be non-empty strings"):
+                    self.run_bt([], tick_size={key: 0.05})
+
+    def test_tick_size_mapping_rejects_case_normalization_collisions(self):
+        with self.assertRaisesRegex(bt.BacktestError, "duplicate normalized keys"):
+            self.run_bt([], tick_size={"NSE:AAA": 0.05, "nse:aaa": 0.1})
+
     def test_rejects_fractional_volume_without_truncating(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         bars[0]["volume"] = 1000.5
