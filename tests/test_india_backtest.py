@@ -221,6 +221,20 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(result["trades"], [])
         self.assertEqual(result["skipped"][0]["reason"], "NON_TRADING_WEEKEND")
 
+    def test_rejects_non_string_timestamp_instead_of_coercing_it(self):
+        bars = session(candle("09:35:00", 103, 108, 102, 107))
+        bars[0]["timestamp"] = 20261228091500
+        with self.assertRaisesRegex(bt.BacktestError, "ISO timestamp string"):
+            self.run_bt(bars)
+
+    def test_rejects_non_string_exchange_or_symbol_instead_of_coercing_it(self):
+        for field in ("exchange", "symbol"):
+            with self.subTest(field=field):
+                bars = session(candle("09:35:00", 103, 108, 102, 107))
+                bars[0][field] = 123
+                with self.assertRaisesRegex(bt.BacktestError, "string NSE/BSE exchange and symbol"):
+                    self.run_bt(bars)
+
     def test_duplicate_candle_timestamps_are_rejected(self):
         bars = session(candle("09:35:00", 103, 108, 102, 107))
         bars.append(dict(bars[-1]))
