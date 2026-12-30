@@ -126,6 +126,26 @@ class PaperLedgerTests(unittest.TestCase):
                 with self.assertRaises(ledger.PaperLedgerError):
                     ledger.load_ledger(self.path)
 
+    def test_persists_plan_isin_for_stable_monitoring_identity(self):
+        self.plan["isin"] = "INE123A01016"
+        trade = ledger.record_open_trade(
+            self.path, self.plan, 100, self.risk, "2026-12-28"
+        )
+        self.assertEqual(trade["isin"], "INE123A01016")
+        self.assertEqual(
+            ledger.load_ledger(self.path)["trades"][0]["isin"], "INE123A01016"
+        )
+
+    def test_rejects_malformed_plan_isin(self):
+        for invalid in (123, "INE123", "US1234567890", "INE123A0101 "):
+            with self.subTest(isin=invalid):
+                plan = dict(self.plan, isin=invalid)
+                with self.assertRaisesRegex(ledger.PaperLedgerError, "valid 12-character Indian"):
+                    ledger.record_open_trade(
+                        self.path, plan, 100, self.risk, "2026-12-28"
+                    )
+        self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
+
     def test_open_and_close_manual_paper_trade(self):
         trade = ledger.record_open_trade(self.path, self.plan, 100.5, self.risk, "2026-12-28")
         closed = ledger.close_paper_trade(self.path, trade["trade_id"], 110, 5)
