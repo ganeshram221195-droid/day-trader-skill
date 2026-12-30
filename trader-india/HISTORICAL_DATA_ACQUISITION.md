@@ -350,3 +350,8 @@ snapshot archive is populated. No 5-minute price history was acquired.
 ## Exchange calendar evidence register
 
 The initial NSE/BSE annual calendar source register is maintained in `historical-universe/evidence/exchange-calendar-source-register.csv`, with methodology and known gaps in `historical-universe/evidence/EXCHANGE_CALENDAR_SOURCE_REGISTER.md`. The reviewed official online records cover NSE Capital Market Equity 2024 and 2025, and BSE Equity 2025. These are research leads only: original bytes have not yet been preserved and hashed, later amendments and special sessions are not exhaustively reconciled, and no year is marked complete. Do not use these entries to unlock historical backtesting.
+
+
+## Expanded exchange calendar source research
+
+The historical NSE/BSE calendar register now includes NSE Capital Market annual circulars for 2022–2025, the 2023 NSE Muhurat special-session circular, and BSE annual/master-circular references for 2023–2025 where identified. A material BSE 2023 conflict is recorded: the annual notice reproduction lists Bakri Id on 28 June, while the 30 June Equity Segment Master Circular lists 29 June. This must be resolved from primary notice history; no date is selected. See `historical-universe/evidence/EXCHANGE_CALENDAR_SOURCE_REGISTER.md`. Original bytes and hashes, exhaustive amendments, and independent completeness review remain outstanding; calendar readiness stays false.
