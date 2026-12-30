@@ -106,6 +106,22 @@ class FetchMarketCalendarTests(unittest.TestCase):
         special = result["exchanges"]["NSE"]["special_sessions"][0]
         self.assertEqual((special["start_time"], special["end_time"]), ("14:20", "15:30"))
 
+    def test_rejects_duplicate_exchange_timing_rows(self):
+        rows = [{"date": "2026-11-08", "description": "Special",
+                 "holiday_type": "SPECIAL_TIMING", "closed_exchanges": [],
+                 "open_exchanges": []}]
+        timings = [
+            {"exchange": "NSE", "start_time": 1794127800000,
+             "end_time": 1794133200000},
+            {"exchange": "NSE", "start_time": 1794128400000,
+             "end_time": 1794133800000},
+        ]
+        with self.assertRaisesRegex(
+                exporter.upstox.UpstoxDataError, "duplicate exchange"):
+            exporter.build_calendar(
+                rows, timing_fetcher=lambda day: timings, year=2026
+            )
+
     def test_rejects_malformed_holiday_rows(self):
         invalid_dates = ("not-a-date", "20261225", 20261225, None,
                          datetime.date(2026, 12, 25))
