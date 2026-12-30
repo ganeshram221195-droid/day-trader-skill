@@ -21,6 +21,20 @@ class UpstoxScannerTests(unittest.TestCase):
         self.assertEqual(len(loaded), 2)
         self.assertIsNone(loaded[0]["tick_size"])
 
+    def test_registry_rejects_non_string_exchange_and_symbol(self):
+        cases = (
+            {"exchange": None, "symbol": "AAA"},
+            {"exchange": 1, "symbol": "AAA"},
+            {"exchange": "NSE", "symbol": 123},
+            {"exchange": "NSE", "symbol": "BAD SYMBOL"},
+        )
+        for identity in cases:
+            row = dict(identity, instrument_key="NSE_EQ|INE123A01016",
+                       instrument_key_verified=True)
+            with self.subTest(identity=identity):
+                with self.assertRaises(scanner.upstox.UpstoxDataError):
+                    scanner.load_registry_from_rows([row], ("NSE", "BSE"))
+
     def test_registry_tick_size_requires_explicit_verification(self):
         rows = [{
             "exchange": "NSE", "symbol": "AAA",
