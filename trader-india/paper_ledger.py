@@ -229,6 +229,20 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
     gate = check_daily_limits(ledger, risk_limits, day)
     if not gate["allowed"]:
         raise PaperLedgerError("; ".join(gate["reasons"]))
+    # Reserve the proposed trade's full planned loss before accepting it.
+    # Checking only the existing ledger would allow the new trade to push
+    # aggregate daily risk beyond the configured cap.
+    max_daily_loss = _number(
+        risk_limits["max_daily_loss_inr"], "Maximum daily loss"
+    )
+    projected_daily_loss = round(
+        gate["snapshot"]["daily_loss_inr"] + actual_planned_risk, 2
+    )
+    if projected_daily_loss > max_daily_loss:
+        raise PaperLedgerError(
+            "New trade would exceed maximum daily loss (%.2f + %.2f > %.2f)"
+            % (gate["snapshot"]["daily_loss_inr"], actual_planned_risk, max_daily_loss)
+        )
     trade = {
         "trade_id": str(uuid.uuid4()),
         "trade_date": _validated_trade_date(day),
