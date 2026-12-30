@@ -232,7 +232,9 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertEqual(report["data_quality"]["universe"]["mode"],
                          "VERIFIED_POINT_IN_TIME_MEMBERSHIP")
         self.assertTrue(report["data_quality"]["survivorship_bias_possible"])
-        self.assertFalse(report["data_quality"]["universe"]["index_reconstitution_bias_possible"])
+        # A structurally complete manifest is not independently verified
+        # source evidence, so historical reconstitution bias remains possible.
+        self.assertTrue(report["data_quality"]["universe"]["index_reconstitution_bias_possible"])
         self.assertTrue(report["data_quality"]["universe"]["price_history_survivorship_bias_possible"])
         self.assertTrue(report["data_quality"]["historical_universe_membership_reconstructed"])
 
