@@ -370,3 +370,6 @@ Calendar scope note: the 2021 NSE Muhurat special-session circular NSE/CMTR/5005
 
 
 Calendar research extended to 2018: NSE Capital Market Equity annual holiday Circular NSE/CMTR/36475 (Circular 71/2017, dated 12-Dec-2017) has been added to the source register. BSE 2018 coverage, later amendments and special-session timing evidence remain incomplete. See `historical-universe/evidence/exchange-calendar-source-register.csv`.
+
+
+Additional historical evidence: NSE 2018 annual Capital Market Circular NSE/CMTR/36475 and Muhurat schedule Circular NSE/CMTR/39216; BSE 2019 annual Notice 20181207-13 and additional 29-Apr-2019 Mumbai Lok Sabha election closure Notice 20190325-42. The BSE election notice explicitly partially modifies the annual notice for the Equity segment. Original notice bytes and SHA-256 preservation remain outstanding.
