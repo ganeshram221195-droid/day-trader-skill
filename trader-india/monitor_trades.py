@@ -65,6 +65,7 @@ def evaluate_trade(trade, candle):
         "trade_id": trade.get("trade_id"),
         "exchange": trade.get("exchange"),
         "symbol": trade.get("symbol"),
+        "isin": trade.get("isin"),
         "status": status,
         "candle_timestamp": stamp.isoformat(),
         "candle_low": low,
@@ -88,6 +89,7 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
     if not isinstance(registry, list):
         raise MonitorError("Instrument registry must be a JSON array")
     index = {}
+    by_isin = {}
     for row in registry:
         if not isinstance(row, dict):
             raise MonitorError("Instrument registry contains a malformed row")
@@ -103,10 +105,23 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
             key = upstox._instrument_key(row.get("instrument_key"), exchange)
         except upstox.UpstoxDataError as exc:
             raise MonitorError("Invalid verified instrument key for %s:%s: %s" % (exchange, symbol, exc))
+        isin = key.split("|", 1)[1].upper()
+        if len(isin) != 12 or not isin.startswith("IN") or not isin.isalnum():
+            raise MonitorError("Verified instrument key does not contain a valid Indian ISIN for %s:%s" % (exchange, symbol))
+        declared_isin = row.get("isin")
+        if declared_isin is not None and (
+                not isinstance(declared_isin, str)
+                or declared_isin.strip().upper() != isin):
+            raise MonitorError("Registry ISIN does not match verified instrument key for %s:%s" % (exchange, symbol))
         identity = (exchange, symbol)
         if identity in index:
             raise MonitorError("Duplicate instrument registry identity: %s:%s" % identity)
-        index[identity] = dict(row, instrument_key=key, exchange=exchange, symbol=symbol)
+        index[identity] = dict(row, instrument_key=key, exchange=exchange,
+                               symbol=symbol, isin=isin)
+        isin_identity = (exchange, isin)
+        if isin_identity in by_isin:
+            raise MonitorError("Duplicate instrument registry ISIN: %s:%s" % isin_identity)
+        by_isin[isin_identity] = index[identity]
     current_time = now or datetime.datetime.now(IST)
     if current_time.tzinfo is None or current_time.utcoffset() is None:
         raise MonitorError("Monitor current time must include a timezone")
@@ -116,7 +131,18 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
         if trade.get("status") != "OPEN":
             continue
         identity = (str(trade.get("exchange", "")).upper(), str(trade.get("symbol", "")).upper())
-        row = index.get(identity)
+        raw_isin = trade.get("isin")
+        if raw_isin is not None:
+            if (not isinstance(raw_isin, str) or len(raw_isin.strip()) != 12
+                    or not raw_isin.strip().upper().startswith("IN")
+                    or not raw_isin.strip().isalnum()):
+                errors.append({"trade_id": trade.get("trade_id"),
+                               "error": "Paper trade has an invalid ISIN identity"})
+                continue
+            row = by_isin.get((identity[0], raw_isin.strip().upper()))
+        else:
+            # Legacy paper-ledger rows without ISIN retain symbol-based lookup.
+            row = index.get(identity)
         if not row:
             errors.append({"trade_id": trade.get("trade_id"), "error": "No verified instrument mapping for %s:%s" % identity})
             continue
