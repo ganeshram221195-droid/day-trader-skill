@@ -61,8 +61,28 @@ def evaluate_trade(trade, candle):
 def monitor_open_trades(ledger, registry, interval=1, now=None):
     if interval not in (1, 2, 3, 5, 10, 15):
         raise MonitorError("Interval must be one of 1, 2, 3, 5, 10 or 15 minutes")
-    index = {(str(r.get("exchange", "")).upper(), str(r.get("symbol", "")).upper()): r
-             for r in registry}
+    if not isinstance(registry, list):
+        raise MonitorError("Instrument registry must be a JSON array")
+    index = {}
+    for row in registry:
+        if not isinstance(row, dict):
+            raise MonitorError("Instrument registry contains a malformed row")
+        exchange = str(row.get("exchange", "")).upper()
+        symbol = str(row.get("symbol", "")).strip().upper()
+        if not symbol:
+            raise MonitorError("Instrument registry row is missing its symbol")
+        if exchange not in ("NSE", "BSE"):
+            raise MonitorError("Instrument registry row has an unsupported exchange")
+        if row.get("instrument_key_verified") is not True:
+            raise MonitorError("Instrument key is not explicitly verified for %s:%s" % (exchange, symbol))
+        try:
+            key = upstox._instrument_key(row.get("instrument_key"), exchange)
+        except upstox.UpstoxDataError as exc:
+            raise MonitorError("Invalid verified instrument key for %s:%s: %s" % (exchange, symbol, exc))
+        identity = (exchange, symbol)
+        if identity in index:
+            raise MonitorError("Duplicate instrument registry identity: %s:%s" % identity)
+        index[identity] = dict(row, instrument_key=key, exchange=exchange, symbol=symbol)
     now_ist = (now or datetime.datetime.now(IST)).astimezone(IST)
     alerts, errors = [], []
     for trade in ledger.get("trades", []):
