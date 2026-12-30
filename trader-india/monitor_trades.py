@@ -66,8 +66,12 @@ def evaluate_trade(trade, candle):
 
 
 def monitor_open_trades(ledger, registry, interval=1, now=None):
-    if interval not in (1, 2, 3, 5, 10, 15):
+    if isinstance(interval, bool) or not isinstance(interval, int) or interval not in (1, 2, 3, 5, 10, 15):
         raise MonitorError("Interval must be one of 1, 2, 3, 5, 10 or 15 minutes")
+    if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
+        raise MonitorError("Paper ledger must contain a trades array")
+    if any(not isinstance(trade, dict) for trade in ledger["trades"]):
+        raise MonitorError("Paper ledger contains a malformed trade record")
     if not isinstance(registry, list):
         raise MonitorError("Instrument registry must be a JSON array")
     index = {}
@@ -90,7 +94,10 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
         if identity in index:
             raise MonitorError("Duplicate instrument registry identity: %s:%s" % identity)
         index[identity] = dict(row, instrument_key=key, exchange=exchange, symbol=symbol)
-    now_ist = (now or datetime.datetime.now(IST)).astimezone(IST)
+    current_time = now or datetime.datetime.now(IST)
+    if current_time.tzinfo is None or current_time.utcoffset() is None:
+        raise MonitorError("Monitor current time must include a timezone")
+    now_ist = current_time.astimezone(IST)
     alerts, errors = [], []
     for trade in ledger.get("trades", []):
         if trade.get("status") != "OPEN":
@@ -105,7 +112,7 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
             session_bars = []
             for bar in bars:
                 stamp = datetime.datetime.fromisoformat(bar["timestamp"])
-                if stamp.tzinfo is None:
+                if stamp.tzinfo is None or stamp.utcoffset() is None:
                     raise MonitorError("Candle timestamp must include a timezone")
                 local = stamp.astimezone(IST)
                 if local.date() == now_ist.date() and datetime.time(9, 15) <= local.time().replace(tzinfo=None) < datetime.time(15, 30):
@@ -134,7 +141,7 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
                 opened_at = datetime.datetime.fromisoformat(opened_at_raw)
             except (TypeError, ValueError):
                 raise MonitorError("Trade opened_at timestamp is invalid")
-            if opened_at.tzinfo is None:
+            if opened_at.tzinfo is None or opened_at.utcoffset() is None:
                 raise MonitorError("Trade opened_at timestamp must include a timezone")
             if opened_at.astimezone(IST).date() != now_ist.date():
                 raise MonitorError(
