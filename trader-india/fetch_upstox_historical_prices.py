@@ -29,6 +29,32 @@ class HistoricalFetchError(ValueError):
 def _sha256_bytes(value):
     return hashlib.sha256(value).hexdigest()
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key: %s" % key)
+        result[key] = value
+    return result
+
+
+def _validate_manifest_bytes(manifest, manifest_bytes):
+    try:
+        source_manifest = json.loads(
+            manifest_bytes.decode("utf-8"), object_pairs_hook=_unique_json_object
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise HistoricalFetchError("manifest_bytes must contain valid UTF-8 JSON without duplicate keys: %s" % exc)
+    if not isinstance(source_manifest, dict):
+        raise HistoricalFetchError("manifest_bytes must contain a JSON object")
+    supplied_manifest = dict(manifest) if isinstance(manifest, dict) else manifest
+    if isinstance(supplied_manifest, dict):
+        # manifest_file is runtime output metadata added by the CLI after reading
+        # the original file; it is not part of the hashed source document.
+        supplied_manifest.pop("manifest_file", None)
+    if source_manifest != supplied_manifest:
+        raise HistoricalFetchError("Manifest object must match the original manifest_bytes content")
+
 
 def _date(value, label):
     if not isinstance(value, str):
@@ -181,6 +207,7 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
 
     if not isinstance(manifest_bytes, bytes):
         raise HistoricalFetchError("manifest_bytes must contain the original manifest bytes")
+    _validate_manifest_bytes(manifest, manifest_bytes)
     instruments = _validate_manifest(manifest, exchange, start, end)
     fetcher = fetcher or upstox_data.fetch_historical_candles
     sleeper = sleeper or time.sleep
