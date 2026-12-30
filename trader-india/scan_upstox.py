@@ -112,7 +112,8 @@ def create_plan_for_signal(signal, row, settings):
         return None
     # Configured tick sizes are bound to stable security identity, not ticker.
     tick_key = "%s:%s" % (row["exchange"], row["isin"]) if row.get("isin") else None
-    tick_size = row.get("tick_size") or (
+    row_tick_size = row.get("tick_size")
+    tick_size = row_tick_size if row_tick_size is not None else (
         settings["instrument_tick_sizes"].get(tick_key) if tick_key else None
     )
     required = (
