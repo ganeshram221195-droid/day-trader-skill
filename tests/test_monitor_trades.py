@@ -142,9 +142,15 @@ class TradeMonitorTests(unittest.TestCase):
             "exchange": "NSE", "symbol": "AAA",
             "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
         }]
-        future = {"timestamp": "2026-12-28T10:04:00+05:30", "low": 98, "high": 105}
+        bars = [
+            {"timestamp": "2026-12-28T10:00:00+05:30", "low": 98, "high": 105},
+            {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
+            {"timestamp": "2026-12-28T10:02:00+05:30", "low": 98, "high": 105},
+            {"timestamp": "2026-12-28T10:03:00+05:30", "low": 98, "high": 105},
+            {"timestamp": "2026-12-28T10:04:00+05:30", "low": 98, "high": 105},
+        ]
         now = datetime.datetime.fromisoformat("2026-12-28T10:03:00+05:30")
-        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=[future]):
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
             report = monitor.monitor_open_trades(
                 {"trades": [self.trade]}, registry, interval=1, now=now
             )
