@@ -8,13 +8,13 @@ class TradePlanError(ValueError):
 
 
 def _number(value, label):
-    """Parse numeric inputs while rejecting booleans and non-finite values."""
-    if isinstance(value, bool):
-        raise TradePlanError("%s must be numeric, not boolean" % label)
+    """Accept JSON numbers only; reject booleans, strings and non-finite values."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TradePlanError("%s must be a JSON number" % label)
     try:
         number = float(value)
     except (TypeError, ValueError, OverflowError):
-        raise TradePlanError("%s must be numeric" % label)
+        raise TradePlanError("%s must be a finite JSON number" % label)
     if not math.isfinite(number):
         raise TradePlanError("%s must be finite" % label)
     return number
