@@ -194,6 +194,10 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertTrue(report["universe"]["membership_coverage_verified"])
         self.assertFalse(report["universe"]["price_history_coverage_verified"])
         self.assertTrue(report["session_calendar"]["schema_validated"])
+        self.assertEqual(report["signal_confirmation"],
+                         "CLOSE_ABOVE_OPENING_RANGE_AND_SESSION_VWAP")
+        self.assertEqual(report["opening_range_minutes"], 15)
+        self.assertEqual(report["ambiguity_policy"], "STOP_FIRST")
         self.assertFalse(report["session_calendar"]["source_authenticity_verified"])
         self.assertFalse(report["session_calendar"]["calendar_completeness_verified"])
 
