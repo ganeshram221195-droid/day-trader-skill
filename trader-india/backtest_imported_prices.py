@@ -95,7 +95,7 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
     if end <= start or not (start <= split < end):
         raise ImportedBacktestError("Date range must be valid and split_date must leave an out-of-sample period")
     try:
-        point_in_time_universe.validate_universe(
+        validated_universe = point_in_time_universe.validate_universe(
             universe, exchange=report["exchange"], start_date=start, end_date=end
         )
     except point_in_time_universe.UniverseError as exc:
@@ -237,7 +237,12 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         "universe": {
             "name": report["universe_name"],
             "membership_archive_validated": True,
-            "membership_coverage_verified": True,
+            "membership_coverage_claimed_verified": universe.get("coverage_verified") is True,
+            "membership_coverage_verified": False,
+            "source_manifest_structurally_complete": validated_universe[
+                "source_manifest_structurally_complete"
+            ],
+            "source_evidence_content_verified": False,
             "price_history_coverage_verified": False,
         },
         "price_adjustment_status": adjustment_status,
