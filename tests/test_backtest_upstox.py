@@ -284,7 +284,7 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
                     corporate_actions_doc={"schema_version": 1, "events": []}
                 )
 
-    def test_split_backtest_uses_verified_calendar_and_marks_metadata(self):
+    def test_split_backtest_does_not_overstate_calendar_verification(self):
         rows = [{"exchange": "NSE", "symbol": "AAA",
                  "instrument_key": "NSE_EQ|INE002A01018", "tick_size": 0.05}]
         bars = [
@@ -305,9 +305,12 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
                 datetime.date(2026, 1, 10), datetime.date(2026, 1, 5),
                 pause_seconds=0, session_calendar=calendar
             )
-        self.assertTrue(report["data_quality"]["exchange_holiday_calendar_verified"])
+        self.assertFalse(report["data_quality"]["exchange_holiday_calendar_verified"])
+        self.assertTrue(report["data_quality"]["calendar_schema_validated"])
+        self.assertFalse(report["data_quality"]["calendar_source_authority_verified"])
+        self.assertFalse(report["data_quality"]["calendar_completeness_verified"])
         self.assertEqual(report["data_quality"]["session_calendar_policy"],
-                         "UPSTOX_CALENDAR_EXCLUSIONS")
+                         "PROVIDED_CALENDAR_EXCLUSIONS_SOURCE_UNVERIFIED")
 
     def test_calendar_must_cover_full_backtest_year(self):
         calendar_doc = {
