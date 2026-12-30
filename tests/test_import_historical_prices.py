@@ -49,6 +49,17 @@ class HistoricalPriceImportTests(unittest.TestCase):
         result = self.run_import(self.write_csv([row], header))
         self.assertEqual(result["record_count"], 1)
 
+    def test_cli_refuses_to_overwrite_source_csv(self):
+        path = self.write_csv([ROW])
+        original = pathlib.Path(path).read_text(encoding="utf-8")
+        result = module.main([
+            "--input", path, "--provider", "Vendor", "--interval", "5",
+            "--adjustment-status", "UNKNOWN", "--rights-status", "UNKNOWN",
+            "--out", path,
+        ])
+        self.assertEqual(result, 1)
+        self.assertEqual(pathlib.Path(path).read_text(encoding="utf-8"), original)
+
     def test_rejects_naive_timestamp(self):
         row = list(ROW)
         row[0] = "2026-01-05T09:15:00"
