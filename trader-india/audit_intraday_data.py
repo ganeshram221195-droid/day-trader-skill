@@ -30,8 +30,9 @@ def _is_finite_number(value):
 def audit_report(dataset, interval_minutes, calendar_document=None):
     if not isinstance(dataset, dict) or not isinstance(dataset.get("candles"), list):
         raise DataAuditError("Input must be a collected dataset object with a candles array")
-    if isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int) or interval_minutes <= 0:
-        raise DataAuditError("interval_minutes must be a positive integer")
+    if (isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int)
+            or interval_minutes <= 0 or 375 % interval_minutes != 0):
+        raise DataAuditError("interval_minutes must be a positive integer divisor of the 375-minute regular session")
     provider = dataset.get("provider")
     if provider is not None and (not isinstance(provider, str) or not provider.strip()):
         raise DataAuditError("dataset provider must be a non-empty string when supplied")
