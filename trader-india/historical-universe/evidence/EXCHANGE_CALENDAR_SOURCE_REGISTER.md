@@ -35,3 +35,5 @@ Machine-readable register: `historical-universe/evidence/exchange-calendar-sourc
 ## Fail-closed status
 
 All records currently have `Downloaded_Bytes_Preserved=false` and `Completeness_Status=INCOMPLETE...`. Do not convert this register into a calendar JSON marked verified. The backtest calendar gate remains closed.
+
+Register maintenance note: the initial records are discovery-stage references only. CI validates repository behavior, not the authenticity or completeness of external exchange-calendar evidence.
