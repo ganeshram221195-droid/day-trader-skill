@@ -101,6 +101,40 @@ class CollectorTests(unittest.TestCase):
             collector.load_inputs(self.registry, self.config)
 
     @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_rejects_conflicting_provider_instrument_key(self, fetch):
+        fetch.return_value = [{
+            "timestamp": "2026-01-05T09:15:00+05:30",
+            "instrument_key": "NSE_EQ|INE999Z01000",
+            "open": 10, "high": 12, "low": 9, "close": 11, "volume": 5,
+        }]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(
+            rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+            pause_seconds=0
+        )
+        self.assertEqual(candles, [])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Provider instrument key mismatch", errors[0]["error"])
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_collect_rejects_conflicting_provider_isin(self, fetch):
+        data = json.loads(self.registry.read_text())
+        data[0]["isin"] = "INE000A01000"
+        self.registry.write_text(json.dumps(data))
+        fetch.return_value = [{
+            "timestamp": "2026-01-05T09:15:00+05:30", "isin": "INE999Z01000",
+            "open": 10, "high": 12, "low": 9, "close": 11, "volume": 5,
+        }]
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(
+            rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+            pause_seconds=0
+        )
+        self.assertEqual(candles, [])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Provider ISIN mismatch", errors[0]["error"])
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
     def test_collect_rejects_boolean_or_fractional_volume(self, fetch):
         base = {
             "timestamp": "2026-01-05T09:15:00+05:30", "exchange": "NSE",
