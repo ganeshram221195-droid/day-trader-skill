@@ -122,6 +122,24 @@ class FetchMarketCalendarTests(unittest.TestCase):
                 rows, timing_fetcher=lambda day: timings, year=2026
             )
 
+    def test_rejects_malformed_market_timing_exchange_rows(self):
+        rows = [{"date": "2026-11-08", "description": "Special",
+                 "holiday_type": "SPECIAL_TIMING", "closed_exchanges": [],
+                 "open_exchanges": []}]
+        invalid_timings = [
+            ["not-an-object"],
+            [{"exchange": "NASDAQ", "start_time": 1794127800000,
+              "end_time": 1794133200000}],
+            [{"start_time": 1794127800000, "end_time": 1794133200000}],
+        ]
+        for timings in invalid_timings:
+            with self.subTest(timings=timings):
+                with self.assertRaisesRegex(
+                        exporter.upstox.UpstoxDataError, "malformed exchange row"):
+                    exporter.build_calendar(
+                        rows, timing_fetcher=lambda day: timings, year=2026
+                    )
+
     def test_rejects_malformed_holiday_rows(self):
         invalid_dates = ("not-a-date", "20261225", 20261225, None,
                          datetime.date(2026, 12, 25))
