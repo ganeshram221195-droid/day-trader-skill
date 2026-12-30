@@ -223,6 +223,9 @@ the recorded manual entry through the latest returned candle. If the entry
 overlap candle is missing or any interval has a gap, it reports an error and
 does not issue an `IN_RANGE` result that could conceal an earlier stop/target
 touch. It rejects malformed numeric price fields rather than coercing strings.
+During regular market hours, the latest candle must not be timestamped in the
+future and must have ended no more than two minutes before the monitor check;
+otherwise monitoring reports stale data instead of an `IN_RANGE` result.
 
 The monitor does not close ledger trades and does not place, modify, or cancel
 orders. Verify the live quote and decide/manage any exit manually. It requires
