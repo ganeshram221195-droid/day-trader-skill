@@ -1,4 +1,5 @@
 import datetime
+import json
 import importlib.util
 import pathlib
 import sys
@@ -49,7 +50,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             }]
 
         result = module.fetch_dataset(
-            manifest(), b"manifest-source", "NSE", "2026-01-15", "2026-03-02",
+            manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-15", "2026-03-02",
             interval=5, token="secret-token", sleep_seconds=0.5,
             fetcher=fake_fetch, sleeper=sleeps.append,
         )
@@ -97,7 +98,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             }]
 
         result = module.fetch_dataset(
-            data, b"rename-manifest", "NSE", "2025-06-30", "2025-07-01",
+            data, json.dumps(data).encode("utf-8"), "NSE", "2025-06-30", "2025-07-01",
             interval=5, sleep_seconds=0, fetcher=fake_fetch,
         )
         self.assertEqual(
@@ -109,16 +110,44 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             ["2025-06-30", "2025-07-01"],
         )
 
+    def test_rejects_manifest_object_that_differs_from_hashed_source_bytes(self):
+        source_manifest = manifest()
+        source_bytes = json.dumps(source_manifest).encode("utf-8")
+        supplied_manifest = manifest()
+        supplied_manifest["instruments"][0]["symbol"] = "TAMPERED"
+        with self.assertRaisesRegex(module.HistoricalFetchError, "must match the original manifest_bytes"):
+            module.fetch_dataset(
+                supplied_manifest, source_bytes, "NSE", "2026-01-01", "2026-01-31",
+                fetcher=lambda *a, **k: [],
+            )
+
+    def test_rejects_invalid_or_non_object_manifest_source_bytes(self):
+        for raw in (b"not-json", b"[]", b"\\xff"):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(module.HistoricalFetchError, "manifest_bytes"):
+                    module.fetch_dataset(
+                        manifest(), raw, "NSE", "2026-01-01", "2026-01-31",
+                        fetcher=lambda *a, **k: [],
+                    )
+
+    def test_rejects_duplicate_keys_in_manifest_source_bytes(self):
+        raw = b'{"schema_version":1,"schema_version":1,"exchange":"NSE","instruments":[]}'
+        with self.assertRaisesRegex(module.HistoricalFetchError, "duplicate keys"):
+            module.fetch_dataset(
+                manifest(), raw, "NSE", "2026-01-01", "2026-01-31",
+                fetcher=lambda *a, **k: [],
+            )
+
     def test_refuses_before_january_2022(self):
         with self.assertRaisesRegex(module.HistoricalFetchError, "January 2022"):
-            module.fetch_dataset(manifest(), b"x", "NSE", "2021-12-01", "2022-01-31",
+            module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2021-12-01", "2022-01-31",
                                  fetcher=lambda *a, **k: [])
 
     def test_refuses_unverified_manifest_identity(self):
         data = manifest()
         data["instruments"][0]["verified"] = False
         with self.assertRaisesRegex(module.HistoricalFetchError, "not explicitly verified"):
-            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(data, json.dumps(data).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
     def test_rejects_malformed_manifest_source_urls(self):
@@ -139,7 +168,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
                 with self.assertRaisesRegex(
                         module.HistoricalFetchError, "valid HTTPS identity evidence URL"):
                     module.fetch_dataset(
-                        data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                        data, json.dumps(data).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                         fetcher=lambda *a, **k: [],
                     )
 
@@ -147,14 +176,14 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
         data = manifest()
         data["exchange"] = "BSE"
         with self.assertRaisesRegex(module.HistoricalFetchError, "must match"):
-            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(data, json.dumps(data).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
     def test_refuses_invalid_instrument_key(self):
         data = manifest()
         data["instruments"][0]["instrument_key"] = "BSE_EQ|INE000A01011"
         with self.assertRaisesRegex(module.HistoricalFetchError, "Instrument key"):
-            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(data, json.dumps(data).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
     def test_refuses_overlapping_symbol_identity_periods(self):
@@ -164,7 +193,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
         second["instrument_key"] = "NSE_EQ|INE999Z01011"
         data["instruments"].append(second)
         with self.assertRaisesRegex(module.HistoricalFetchError, "Overlapping effective-dated"):
-            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(data, json.dumps(data).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
     def test_refuses_duplicate_candle_within_provider_response(self):
@@ -176,7 +205,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
         def duplicate_fetch(key, exchange, start, end, interval, token):
             return [dict(row), dict(row)]
         with self.assertRaisesRegex(module.HistoricalFetchError, "Duplicate candle"):
-            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=duplicate_fetch, sleep_seconds=0,
                                  sleeper=lambda _: None)
 
@@ -195,7 +224,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(module.HistoricalFetchError, "Duplicate candle"):
             module.fetch_dataset(
-                manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                 fetcher=lambda *a, **k: rows, sleep_seconds=0,
             )
 
@@ -207,17 +236,17 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
                 "volume": 500,
             }]
         with self.assertRaisesRegex(module.HistoricalFetchError, "outside requested chunk"):
-            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=bad_fetch)
 
     def test_refuses_empty_provider_response(self):
         with self.assertRaisesRegex(module.HistoricalFetchError, "no candles"):
-            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
     def test_refuses_unsupported_interval(self):
         with self.assertRaisesRegex(module.HistoricalFetchError, "Supported Upstox"):
-            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  interval=30, fetcher=lambda *a, **k: [])
 
 
@@ -226,7 +255,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
         data = manifest()
         data["instruments"][0]["instrument_key"] = "NSE_EQ|INE999Z01011"
         with self.assertRaisesRegex(module.HistoricalFetchError, "suffix must match its ISIN"):
-            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(data, json.dumps(data).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
 
@@ -234,7 +263,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
         data = manifest()
         data["schema_version"] = True
         with self.assertRaisesRegex(module.HistoricalFetchError, "schema_version 1"):
-            module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(data, json.dumps(data).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [])
 
     def test_rejects_non_string_manifest_identity_fields(self):
@@ -244,24 +273,24 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             data["instruments"][0][field] = value
             with self.subTest(field=field):
                 with self.assertRaisesRegex(module.HistoricalFetchError, "identity fields must be strings"):
-                    module.fetch_dataset(data, b"x", "NSE", "2026-01-01", "2026-01-31",
+                    module.fetch_dataset(data, json.dumps(data).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                          fetcher=lambda *a, **k: [])
 
     def test_rejects_boolean_interval_and_non_finite_delay(self):
         with self.assertRaisesRegex(module.HistoricalFetchError, "Supported Upstox"):
-            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  interval=True, fetcher=lambda *a, **k: [])
         for delay in (float("nan"), float("inf"), True):
             with self.subTest(delay=delay):
                 with self.assertRaisesRegex(module.HistoricalFetchError, "sleep_seconds"):
-                    module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                    module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                          sleep_seconds=delay, fetcher=lambda *a, **k: [])
 
     def test_rejects_malformed_provider_response_shape(self):
         for response in (None, {}, [None], "not-a-list"):
             with self.subTest(response=response):
                 with self.assertRaisesRegex(module.HistoricalFetchError, "list of candle objects"):
-                    module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                    module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                          fetcher=lambda *a, **k: response, sleep_seconds=0)
 
     def test_rejects_malformed_ohlcv_from_custom_fetcher(self):
@@ -281,7 +310,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             with self.subTest(field=field, value=value):
                 with self.assertRaises(module.HistoricalFetchError):
                     module.fetch_dataset(
-                        manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+                        manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                         fetcher=lambda *a, **k: [row], sleep_seconds=0,
                     )
 
@@ -293,7 +322,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
              "open": 100, "high": 101, "low": 99, "close": 100, "volume": 500},
         ]
         result = module.fetch_dataset(
-            manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+            manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
             fetcher=lambda *a, **k: rows, sleep_seconds=0,
         )
         self.assertEqual(
@@ -303,7 +332,7 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
 
     def test_rejects_non_string_provider_timestamp(self):
         with self.assertRaisesRegex(module.HistoricalFetchError, "timestamp must be a string"):
-            module.fetch_dataset(manifest(), b"x", "NSE", "2026-01-01", "2026-01-31",
+            module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [{"timestamp": 123}], sleep_seconds=0)
 
 if __name__ == "__main__":
