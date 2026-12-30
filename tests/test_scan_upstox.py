@@ -78,6 +78,7 @@ class UpstoxScannerTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "PLAN_READY")
         self.assertEqual(result["execution"], "MANUAL_ONLY")
+        self.assertEqual(result["isin"], "INE123A01016")
         self.assertLessEqual(result["max_planned_loss_inr"], 125)
 
     def test_symbol_keyed_tick_size_does_not_apply_without_stable_isin(self):
