@@ -25,7 +25,7 @@ class UpstoxScannerTests(unittest.TestCase):
         rows = [{
             "exchange": "NSE", "symbol": "AAA",
             "instrument_key": "NSE_EQ|INE123A01016",
-            "instrument_key_verified": True, "tick_size": 0.05, "tick_size_verified": True,
+            "instrument_key_verified": True, "tick_size": 0.05,
         }]
         loaded = scanner.load_registry_from_rows(rows, ("NSE",))
         self.assertIsNone(loaded[0]["tick_size"])
