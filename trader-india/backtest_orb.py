@@ -229,7 +229,10 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         if any(isinstance(value, bool) or not isinstance(value, (int, float))
                for value in raw_prices):
             raise BacktestError("Candle OHLC values must be JSON numbers")
-        values = [float(value) for value in raw_prices]
+        try:
+            values = [float(value) for value in raw_prices]
+        except (OverflowError, TypeError, ValueError):
+            raise BacktestError("Candle OHLC values must be finite JSON numbers")
         volume = raw.get("volume", 0)
         if (not all(math.isfinite(value) and value > 0 for value in values)
                 or isinstance(volume, bool) or not isinstance(volume, int) or volume < 0):
