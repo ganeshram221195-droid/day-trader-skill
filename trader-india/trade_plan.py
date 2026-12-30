@@ -39,6 +39,8 @@ def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
     down to tick size. Quantity is capped by all-in planned loss and capital.
     Cost inputs are estimates supplied by the operator, not broker quotes.
     """
+    if tick_size is None:
+        raise TradePlanError("tick_size must be explicitly supplied from a verified instrument mapping")
     if not isinstance(signal, dict) or signal.get("status") != "TRIGGERED":
         raise TradePlanError("signal must have status TRIGGERED")
     trigger = signal.get("trigger")
@@ -55,8 +57,6 @@ def build_orb_trade_plan(signal, *, capital_inr, max_loss_per_trade_inr,
         slippage = _number(slippage_per_share_inr, "Slippage")
     except (KeyError, TypeError, ValueError):
         raise TradePlanError("required prices and risk settings must be numeric")
-    if tick_size is None:
-        raise TradePlanError("tick_size must be explicitly supplied from a verified instrument mapping")
     if min(entry_raw, range_low, capital, risk_budget, rr, tick) <= 0:
         raise TradePlanError("prices, capital, risk budget, R:R and tick size must be positive")
     if fixed_cost < 0 or slippage < 0:
