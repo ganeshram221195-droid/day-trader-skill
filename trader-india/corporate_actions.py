@@ -215,7 +215,7 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
                     raise CorporateActionError(
                         "Corporate-action factor produces invalid adjusted volume"
                     )
-                adjusted_volume = int(round(adjusted_volume_value))
+                adjusted_volume = adjusted_volume_value
             rounded_prices = {
                 field: round(value, 10)
                 for field, value in adjusted_prices.items()
