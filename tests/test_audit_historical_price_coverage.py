@@ -256,7 +256,11 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
                 (root / name).write_bytes(data)
             digest = lambda name: hashlib.sha256(files[name]).hexdigest()
             doc = universe()
+            doc["coverage_from"] = "2026-01-31"
             doc["coverage_to"] = "2026-01-31"
+            for member in doc["memberships"]:
+                member["effective_from"] = "2026-01-31"
+                member["effective_to"] = "2026-01-31"
             doc["source_manifest"] = {
                 "snapshots": [{
                     "snapshot_date": "2026-01-31", "file": "snapshot.json",
@@ -273,7 +277,7 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
             doc["coverage_method"] = (
                 "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS"
             )
-            result = audit.audit_price_coverage(doc, {"candles": [candle()]}, evidence_root=root)
+            result = audit.audit_price_coverage(doc, {"candles": [candle(day="2026-01-31")]}, evidence_root=root)
             self.assertEqual(result["source_evidence_byte_integrity_status"], "VERIFIED")
             self.assertTrue(result["source_evidence_byte_integrity_verified"])
             self.assertEqual(result["source_evidence_files_checked"], 3)
