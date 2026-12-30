@@ -36,12 +36,20 @@ def load_registry_from_rows(rows, exchanges):
     for row in rows:
         if not isinstance(row, dict):
             raise upstox.UpstoxDataError("Instrument registry contains a malformed row")
-        exchange = str(row.get("exchange") or "").upper()
+        raw_exchange = row.get("exchange")
+        raw_symbol = row.get("symbol")
+        if not isinstance(raw_exchange, str):
+            raise upstox.UpstoxDataError("Instrument registry exchange must be a string")
+        exchange = raw_exchange.strip().upper()
+        if exchange not in ("NSE", "BSE"):
+            raise upstox.UpstoxDataError("Unsupported instrument registry exchange: %s" % exchange)
+        if not isinstance(raw_symbol, str):
+            raise upstox.UpstoxDataError("%s registry symbol must be a string" % exchange)
+        symbol = raw_symbol.strip().upper()
+        if not symbol or any(character.isspace() for character in symbol):
+            raise upstox.UpstoxDataError("%s registry row has an invalid symbol" % exchange)
         if exchange not in exchanges:
             continue
-        symbol = str(row.get("symbol") or "").strip().upper()
-        if not symbol:
-            raise upstox.UpstoxDataError("%s registry row is missing its symbol" % exchange)
         if row.get("instrument_key_verified") is not True or not row.get("instrument_key"):
             raise upstox.UpstoxDataError("Unverified or missing instrument key for %s:%s" % (exchange, symbol))
         key = upstox._instrument_key(row["instrument_key"], exchange)
