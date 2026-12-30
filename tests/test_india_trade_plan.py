@@ -8,6 +8,12 @@ plan = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plan)
 
 
+def build_plan(*args, **kwargs):
+    # Unit-test fixture: an explicit tick, never an implicit production default.
+    kwargs.setdefault("tick_size", 0.05)
+    return build_plan(*args, **kwargs)
+
+
 def signal():
     return {
         "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
@@ -18,7 +24,7 @@ def signal():
 
 class IndiaTradePlanTests(unittest.TestCase):
     def test_builds_plan_and_sizes_by_risk(self):
-        result = plan.build_orb_trade_plan(signal(), capital_inr=25000,
+        result = build_plan(signal(), capital_inr=25000,
                                            max_loss_per_trade_inr=125)
         self.assertEqual(result["status"], "PLAN_READY")
         self.assertEqual(result["entry"], 103.5)
@@ -30,16 +36,22 @@ class IndiaTradePlanTests(unittest.TestCase):
         self.assertEqual(result["execution"], "MANUAL_ONLY")
 
     def test_costs_and_slippage_reduce_position_size(self):
-        result = plan.build_orb_trade_plan(
+        result = build_plan(
             signal(), capital_inr=25000, max_loss_per_trade_inr=125,
             estimated_round_trip_cost_inr=5, slippage_per_share_inr=0.10)
         self.assertEqual(result["quantity"], 25)
         self.assertEqual(result["estimated_round_trip_cost_inr"], 10.0)
         self.assertEqual(result["max_planned_loss_inr"], 122.5)
 
+    def test_requires_explicit_tick_size(self):
+        with self.assertRaisesRegex(plan.TradePlanError, "explicitly supplied"):
+            plan.build_orb_trade_plan(
+                signal(), capital_inr=25000, max_loss_per_trade_inr=125
+            )
+
     def test_rejects_negative_cost_estimate(self):
         with self.assertRaises(plan.TradePlanError):
-            plan.build_orb_trade_plan(signal(), capital_inr=25000,
+            build_plan(signal(), capital_inr=25000,
                                       max_loss_per_trade_inr=125,
                                       estimated_round_trip_cost_inr=-1)
 
@@ -47,17 +59,17 @@ class IndiaTradePlanTests(unittest.TestCase):
         item = signal()
         item["status"] = "NO_BREAKOUT"
         with self.assertRaises(plan.TradePlanError):
-            plan.build_orb_trade_plan(item, capital_inr=25000, max_loss_per_trade_inr=125)
+            build_plan(item, capital_inr=25000, max_loss_per_trade_inr=125)
 
     def test_rejects_insufficient_capital_for_one_share(self):
         item = signal()
         item["trigger"]["close"] = 30000
-        result = plan.build_orb_trade_plan(item, capital_inr=25000,
+        result = build_plan(item, capital_inr=25000,
                                            max_loss_per_trade_inr=125)
         self.assertEqual(result["status"], "REJECTED")
 
     def test_respects_position_value_cap(self):
-        result = plan.build_orb_trade_plan(signal(), capital_inr=25000,
+        result = build_plan(signal(), capital_inr=25000,
                                            max_loss_per_trade_inr=1000,
                                            max_position_value_inr=1000)
         self.assertLessEqual(result["capital_required_inr"], 1000)
@@ -80,7 +92,7 @@ class IndiaTradePlanTests(unittest.TestCase):
             kwargs.update(override)
             with self.subTest(override=override):
                 with self.assertRaises(plan.TradePlanError):
-                    plan.build_orb_trade_plan(signal(), **kwargs)
+                    build_plan(signal(), **kwargs)
 
     def test_rejects_boolean_market_prices(self):
         for field in ("close",):
@@ -88,19 +100,19 @@ class IndiaTradePlanTests(unittest.TestCase):
             item["trigger"][field] = True
             with self.subTest(field=field):
                 with self.assertRaises(plan.TradePlanError):
-                    plan.build_orb_trade_plan(
+                    build_plan(
                         item, capital_inr=25000, max_loss_per_trade_inr=125
                     )
         item = signal()
         item["opening_range_low"] = True
         with self.assertRaises(plan.TradePlanError):
-            plan.build_orb_trade_plan(
+            build_plan(
                 item, capital_inr=25000, max_loss_per_trade_inr=125
             )
 
     def test_rejects_invalid_risk_settings(self):
         with self.assertRaises(plan.TradePlanError):
-            plan.build_orb_trade_plan(signal(), capital_inr=25000,
+            build_plan(signal(), capital_inr=25000,
                                       max_loss_per_trade_inr=0)
 
 
