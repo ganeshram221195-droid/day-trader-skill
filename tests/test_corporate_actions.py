@@ -77,6 +77,15 @@ class CorporateActionTests(unittest.TestCase):
         self.assertEqual(metadata["event_count"], 0)
         self.assertEqual(metadata["adjusted_candle_count"], 0)
         self.assertEqual(metadata["adjusted_event_ids"], [])
+        self.assertEqual(metadata["status"], "NO_APPLICABLE_SPLIT_BONUS_EVENTS")
+
+    def test_empty_event_document_is_not_reported_as_adjusted(self):
+        _, metadata = ca.apply_split_bonus_adjustments(
+            [candle("2026-05-29")], {"schema_version": 1, "events": []},
+            "UNADJUSTED_VERIFIED"
+        )
+        self.assertEqual(metadata["status"], "NO_APPLICABLE_SPLIT_BONUS_EVENTS")
+        self.assertEqual(metadata["adjusted_candle_count"], 0)
 
     def test_adjustment_refuses_unknown_or_already_adjusted_provider_data(self):
         for status in ("UNKNOWN", "SPLIT_BONUS_ADJUSTED"):
