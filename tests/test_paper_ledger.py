@@ -2,6 +2,7 @@ import contextlib
 import concurrent.futures
 import importlib.util
 import io
+import multiprocessing
 import json
 import pathlib
 import tempfile
@@ -11,6 +12,15 @@ ROOT = pathlib.Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location("paper_ledger", ROOT / "trader-india" / "paper_ledger.py")
 ledger = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ledger)
+
+
+def _multiprocess_open_worker(path, plan, risk, start_event, result_queue):
+    start_event.wait(10)
+    try:
+        ledger.record_open_trade(path, plan, 100, risk, "2026-12-28")
+        result_queue.put("opened")
+    except ledger.PaperLedgerError:
+        result_queue.put("blocked")
 
 
 class PaperLedgerTests(unittest.TestCase):
@@ -157,6 +167,40 @@ class PaperLedgerTests(unittest.TestCase):
             ledger.daily_snapshot(ledger.load_ledger(self.path), "2026-12-28")["trades_opened"],
             1,
         )
+
+    def test_separate_processes_serialize_concurrent_open_attempts(self):
+        risk = dict(self.risk, max_trades_per_day=1)
+        ctx = multiprocessing.get_context("spawn")
+        start_event = ctx.Event()
+        result_queue = ctx.Queue()
+        workers = [
+            ctx.Process(
+                target=_multiprocess_open_worker,
+                args=(self.path, self.plan, risk, start_event, result_queue),
+            )
+            for _ in range(2)
+        ]
+        for worker in workers:
+            worker.start()
+        start_event.set()
+        for worker in workers:
+            worker.join(20)
+        try:
+            self.assertTrue(all(not worker.is_alive() for worker in workers))
+            self.assertEqual([worker.exitcode for worker in workers], [0, 0])
+            results = [result_queue.get(timeout=5) for _ in workers]
+        finally:
+            for worker in workers:
+                if worker.is_alive():
+                    worker.terminate()
+                    worker.join()
+            result_queue.close()
+        self.assertEqual(results.count("opened"), 1)
+        self.assertEqual(results.count("blocked"), 1)
+        snapshot = ledger.daily_snapshot(
+            ledger.load_ledger(self.path), "2026-12-28"
+        )
+        self.assertEqual(snapshot["trades_opened"], 1)
 
     def test_blocks_after_daily_trade_limit(self):
         for _ in range(2):
