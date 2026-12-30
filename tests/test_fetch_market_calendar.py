@@ -78,7 +78,8 @@ class FetchMarketCalendarTests(unittest.TestCase):
                     rows, timing_fetcher=lambda day: timing_rows, year=2026
                 )
                 special = result["exchanges"]["NSE"]["special_sessions"][0]
-                self.assertIn("timing incomplete or unverified", special["description"])
+                self.assertIn("timing unverified", special["description"])
+                self.assertIn("incomplete", special["description"])
                 self.assertTrue(
                     special["start_time"] is None or special["end_time"] is None
                 )
