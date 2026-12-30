@@ -68,6 +68,18 @@ class TradeMonitorTests(unittest.TestCase):
                 with self.assertRaises(monitor.MonitorError):
                     monitor.evaluate_trade(trade, candle)
 
+    def test_rejects_numeric_string_trade_and_candle_prices(self):
+        cases = (
+            (dict(self.trade, stop_loss="95"), self.candle()),
+            (dict(self.trade, target="110"), self.candle()),
+            (self.trade, self.candle(low="98")),
+            (self.trade, self.candle(high="105")),
+        )
+        for trade, candle in cases:
+            with self.subTest(trade=trade, candle=candle):
+                with self.assertRaises(monitor.MonitorError):
+                    monitor.evaluate_trade(trade, candle)
+
     def test_monitor_rejects_duplicate_candle_timestamps(self):
         registry = [{
             "exchange": "NSE", "symbol": "AAA",
