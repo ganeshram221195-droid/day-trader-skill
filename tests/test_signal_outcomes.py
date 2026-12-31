@@ -273,7 +273,9 @@ class SignalOutcomeTests(unittest.TestCase):
     def test_dataset_loader_rejects_oversized_ohlc_and_volume(self):
         import json
         import tempfile
-        cases = (("open", 10 ** 10000), ("volume", 10 ** 10000))
+        # Keep the JSON integer below Python's decimal-digit parsing limit while
+        # still far beyond the range representable as a finite float.
+        cases = (("open", 10 ** 4000), ("volume", 10 ** 4000))
         for field, value in cases:
             row = bar("09:35:00", 105, 102, 104)
             row[field] = value
