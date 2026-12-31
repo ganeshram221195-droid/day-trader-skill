@@ -363,6 +363,45 @@ class CollectorTests(unittest.TestCase):
             )
 
 
+
+    def test_collector_report_is_accepted_by_historical_identity_validator(self):
+        validator_path = MODULE_PATH.with_name("validate_historical_price_identity.py")
+        validator_spec = importlib.util.spec_from_file_location(
+            "collector_identity_validator", validator_path
+        )
+        validator = importlib.util.module_from_spec(validator_spec)
+        validator_spec.loader.exec_module(validator)
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candle = {
+            "timestamp": "2026-01-05T09:15:00+05:30",
+            "exchange": "NSE", "symbol": "AAA", "isin": "INE000A01000",
+            "instrument_key": "NSE_EQ|INE000A01000",
+            "open": 10.0, "high": 12.0, "low": 9.0, "close": 11.0,
+            "volume": 100,
+        }
+        dataset = collector.build_report(
+            rows, [candle], datetime.date(2026, 1, 1),
+            datetime.date(2026, 1, 31), 5
+        )
+        universe = {
+            "schema_version": 1, "universe_name": "Collector integration test",
+            "exchange": "NSE", "coverage_from": "2026-01-01",
+            "coverage_to": "2026-01-31", "coverage_verified": True,
+            "coverage_source": "https://example.com/universe",
+            "memberships": [{
+                "exchange": "NSE", "symbol": "AAA", "isin": "INE000A01000",
+                "instrument_key": "NSE_EQ|INE000A01000",
+                "instrument_key_verified": True, "effective_from": "2026-01-01",
+                "effective_to": "2026-01-31", "verified": True,
+                "source": "https://example.com/membership",
+            }],
+        }
+        report, validated = validator.validate_price_dataset(universe, dataset)
+        self.assertTrue(report["identity_validation_passed"])
+        self.assertIsNotNone(validated)
+        self.assertEqual(validated["record_count"], 1)
+
+
     def test_cli_refuses_to_overwrite_registry_or_config(self):
         registry_before = self.registry.read_text(encoding="utf-8")
         config_before = self.config.read_text(encoding="utf-8")
