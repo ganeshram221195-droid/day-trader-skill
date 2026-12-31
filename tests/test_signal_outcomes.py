@@ -379,5 +379,16 @@ class SignalOutcomeTests(unittest.TestCase):
         self.assertEqual(result["reason"], "SIGNAL_CANDLE_OUTSIDE_SESSION_INTERVAL_GRID")
 
 
+    def test_tick_rounding_rejects_numeric_overflow(self):
+        for rounder in (outcomes._floor_tick, outcomes._ceil_tick):
+            with self.subTest(rounder=rounder.__name__):
+                with self.assertRaisesRegex(outcomes.OutcomeError, "configured tick size"):
+                    rounder(1e308, 1e-308)
+
+    def test_positive_number_error_message_is_unambiguous(self):
+        with self.assertRaisesRegex(outcomes.OutcomeError, "finite and positive"):
+            outcomes._number(0, "Tick size", positive=True)
+
+
 if __name__ == "__main__":
     unittest.main()
