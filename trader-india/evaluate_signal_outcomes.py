@@ -15,20 +15,21 @@ class OutcomeError(ValueError):
 
 
 def _stamp(value, label):
+    if not isinstance(value, str):
+        raise OutcomeError("%s must be an ISO timestamp string" % label)
     try:
-        stamp = datetime.datetime.fromisoformat(str(value))
-    except (TypeError, ValueError):
+        stamp = datetime.datetime.fromisoformat(value)
+    except ValueError:
         raise OutcomeError("%s must be an ISO timestamp" % label)
-    if stamp.tzinfo is None:
+    if stamp.tzinfo is None or stamp.utcoffset() is None:
         raise OutcomeError("%s must include a timezone" % label)
     return stamp.astimezone(IST)
 
 
 def _number(value, label, positive=False):
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        raise OutcomeError("%s must be numeric" % label)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise OutcomeError("%s must be a JSON number" % label)
+    number = float(value)
     if not math.isfinite(number) or (number <= 0 if positive else False):
         raise OutcomeError("%s must be %sfinite%s" % (
             label, "positive and " if positive else "", " and positive" if positive else ""))
@@ -65,9 +66,12 @@ def load_candle_dataset(path):
         if not isinstance(raw, dict):
             raise OutcomeError("Candle %s must be an object" % index)
         stamp = _stamp(raw.get("timestamp"), "Candle timestamp")
-        exchange = str(raw.get("exchange") or "").upper()
-        symbol = str(raw.get("symbol") or "").upper()
-        isin = str(raw.get("isin") or "").strip().upper()
+        raw_exchange, raw_symbol, raw_isin = raw.get("exchange"), raw.get("symbol"), raw.get("isin")
+        if not all(isinstance(value, str) for value in (raw_exchange, raw_symbol, raw_isin)):
+            raise OutcomeError("Every candle requires string exchange, symbol and ISIN fields")
+        exchange = raw_exchange.upper()
+        symbol = raw_symbol.upper()
+        isin = raw_isin.strip().upper()
         if exchange not in ("NSE", "BSE") or not symbol:
             raise OutcomeError("Every candle requires NSE/BSE exchange and symbol")
         if len(isin) != 12 or not isin.startswith("IN") or not isin.isalnum():
@@ -77,13 +81,18 @@ def load_candle_dataset(path):
             raise OutcomeError("Duplicate candle timestamp for %s:%s: %s" % (
                 exchange, isin, stamp.isoformat()))
         seen_candles.add(identity)
-        try:
-            o, h, low, close = [float(raw[key]) for key in ("open", "high", "low", "close")]
-            volume = int(raw.get("volume", 0))
-        except (KeyError, TypeError, ValueError, OverflowError):
+        raw_prices = [raw.get(key) for key in ("open", "high", "low", "close")]
+        volume = raw.get("volume", 0)
+        if (any(isinstance(value, bool) or not isinstance(value, (int, float))
+                for value in raw_prices)
+                or isinstance(volume, bool) or not isinstance(volume, (int, float))):
             raise OutcomeError("Candle %s requires numeric OHLCV values" % index)
+        o, h, low, close = [float(value) for value in raw_prices]
+        volume_number = float(volume)
         if (not all(math.isfinite(x) and x > 0 for x in (o, h, low, close))
-                or h < max(o, low, close) or low > min(o, h, close) or volume < 0):
+                or not math.isfinite(volume_number) or volume_number < 0
+                or not volume_number.is_integer()
+                or h < max(o, low, close) or low > min(o, h, close)):
             raise OutcomeError("Candle %s has invalid OHLCV values" % index)
         parsed.append({"timestamp": stamp, "exchange": exchange, "symbol": symbol,
                        "isin": isin, "open": o, "high": h, "low": low, "close": close})
