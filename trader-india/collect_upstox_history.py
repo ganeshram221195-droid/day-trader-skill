@@ -254,6 +254,8 @@ def write_report_atomic(destination, report):
 
 def build_report(rows, candles, start, end, interval):
     return {
+        "schema_version": 1,
+        "dataset_type": "HISTORICAL_CASH_EQUITY_OHLCV",
         "provider": "Upstox historical candles",
         "exchange": rows[0]["exchange"],
         "interval_minutes": interval,
