@@ -135,14 +135,23 @@ def _parse_candles(data, exchange, instrument_key):
             if stamp.tzinfo is None or stamp.utcoffset() is None:
                 raise ValueError("timestamp has no timezone")
             values = [float(value) for value in raw_prices]
-            volume_number = float(raw_volume)
         except (TypeError, ValueError, OverflowError):
             raise UpstoxDataError("Upstox returned invalid candle values")
-        if (any(not math.isfinite(value) or value <= 0 for value in values)
-                or not math.isfinite(volume_number) or volume_number < 0
-                or not volume_number.is_integer()):
+        if any(not math.isfinite(value) or value <= 0 for value in values):
             raise UpstoxDataError("Upstox returned non-finite/non-positive OHLC or invalid volume")
-        volume = int(volume_number)
+        if isinstance(raw_volume, int):
+            if raw_volume < 0:
+                raise UpstoxDataError("Upstox returned non-finite/non-positive OHLC or invalid volume")
+            volume = raw_volume
+        else:
+            try:
+                volume_number = float(raw_volume)
+            except (TypeError, ValueError, OverflowError):
+                raise UpstoxDataError("Upstox returned invalid candle values")
+            if (not math.isfinite(volume_number) or volume_number < 0
+                    or not volume_number.is_integer()):
+                raise UpstoxDataError("Upstox returned non-finite/non-positive OHLC or invalid volume")
+            volume = int(volume_number)
         open_price, high, low, close = values
         if high < max(open_price, close, low) or low > min(open_price, close, high):
             raise UpstoxDataError("Upstox returned inconsistent OHLC values")
