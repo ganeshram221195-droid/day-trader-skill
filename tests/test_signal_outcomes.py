@@ -205,7 +205,7 @@ class SignalOutcomeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "candles.json"
             path.write_text(json.dumps([row]), encoding="utf-8")
-            with self.assertRaisesRegex(outcomes.OutcomeError, "string exchange, symbol and ISIN"):
+            with self.assertRaisesRegex(outcomes.OutcomeError, "string exchange and symbol fields"):
                 outcomes.load_candle_dataset(path)
 
     def test_dataset_loader_preserves_interval_metadata(self):
