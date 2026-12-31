@@ -35,18 +35,30 @@ def _number(value, label, positive=False):
         number = float(value)
     except (OverflowError, ValueError):
         raise OutcomeError("%s must be a finite JSON number" % label)
-    if not math.isfinite(number) or (number <= 0 if positive else False):
-        raise OutcomeError("%s must be %sfinite%s" % (
-            label, "positive and " if positive else "", " and positive" if positive else ""))
+    if not math.isfinite(number) or (positive and number <= 0):
+        raise OutcomeError("%s must be finite%s" % (
+            label, " and positive" if positive else ""))
     return number
 
 
 def _floor_tick(value, tick):
-    return round(math.floor((value + 1e-12) / tick) * tick, 10)
+    try:
+        result = round(math.floor((value + 1e-12) / tick) * tick, 10)
+    except (OverflowError, ValueError):
+        raise OutcomeError("Price cannot be represented at the configured tick size")
+    if not math.isfinite(result):
+        raise OutcomeError("Price cannot be represented at the configured tick size")
+    return result
 
 
 def _ceil_tick(value, tick):
-    return round(math.ceil((value - 1e-12) / tick) * tick, 10)
+    try:
+        result = round(math.ceil((value - 1e-12) / tick) * tick, 10)
+    except (OverflowError, ValueError):
+        raise OutcomeError("Price cannot be represented at the configured tick size")
+    if not math.isfinite(result):
+        raise OutcomeError("Price cannot be represented at the configured tick size")
+    return result
 
 
 def _load_json(path, label):
