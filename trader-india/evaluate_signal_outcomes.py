@@ -29,7 +29,10 @@ def _stamp(value, label):
 def _number(value, label, positive=False):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise OutcomeError("%s must be a JSON number" % label)
-    number = float(value)
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        raise OutcomeError("%s must be a finite JSON number" % label)
     if not math.isfinite(number) or (number <= 0 if positive else False):
         raise OutcomeError("%s must be %sfinite%s" % (
             label, "positive and " if positive else "", " and positive" if positive else ""))
@@ -87,8 +90,11 @@ def load_candle_dataset(path):
                 for value in raw_prices)
                 or isinstance(volume, bool) or not isinstance(volume, (int, float))):
             raise OutcomeError("Candle %s requires numeric OHLCV values" % index)
-        o, h, low, close = [float(value) for value in raw_prices]
-        volume_number = float(volume)
+        try:
+            o, h, low, close = [float(value) for value in raw_prices]
+            volume_number = float(volume)
+        except (OverflowError, ValueError):
+            raise OutcomeError("Candle %s has non-finite or oversized OHLCV values" % index)
         if (not all(math.isfinite(x) and x > 0 for x in (o, h, low, close))
                 or not math.isfinite(volume_number) or volume_number < 0
                 or not volume_number.is_integer()
