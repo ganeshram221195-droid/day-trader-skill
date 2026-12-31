@@ -332,5 +332,52 @@ class SignalOutcomeTests(unittest.TestCase):
             self.assertEqual(journal.read_text(encoding="utf-8"), '{"preserve": true}\\n')
 
 
+    def test_dataset_loader_rejects_candles_outside_regular_session(self):
+        import json
+        import tempfile
+        for stamp in ("09:14:00", "15:30:00", "15:35:00"):
+            row = bar(stamp, 105, 102, 104)
+            with tempfile.TemporaryDirectory() as directory:
+                path = pathlib.Path(directory) / "candles.json"
+                path.write_text(json.dumps({"interval_minutes": 5, "candles": [row]}),
+                                encoding="utf-8")
+                with self.subTest(timestamp=stamp):
+                    with self.assertRaisesRegex(outcomes.OutcomeError, "regular-session interval grid"):
+                        outcomes.load_candle_dataset(path)
+
+    def test_dataset_loader_rejects_off_grid_or_seconds_timestamps(self):
+        import json
+        import tempfile
+        for stamp in ("09:16:00", "09:35:30"):
+            row = bar(stamp, 105, 102, 104)
+            with tempfile.TemporaryDirectory() as directory:
+                path = pathlib.Path(directory) / "candles.json"
+                path.write_text(json.dumps({"interval_minutes": 5, "candles": [row]}),
+                                encoding="utf-8")
+                with self.subTest(timestamp=stamp):
+                    with self.assertRaisesRegex(outcomes.OutcomeError, "regular-session interval grid"):
+                        outcomes.load_candle_dataset(path)
+
+    def test_dataset_loader_rejects_interval_that_does_not_divide_session(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "candles.json"
+            path.write_text(json.dumps({"interval_minutes": 7, "candles": []}),
+                            encoding="utf-8")
+            with self.assertRaisesRegex(outcomes.OutcomeError, "divisor of the 375-minute"):
+                outcomes.load_candle_dataset(path)
+
+    def test_signal_timestamp_must_match_dataset_interval_grid(self):
+        item = signal()
+        item["candle_timestamp"] = "2026-12-28T09:32:00+05:30"
+        result = outcomes.evaluate_signal(
+            item, [bar("09:35:00", 110, 102, 108)],
+            {"NSE:INE00AAA0101": 0.05}, interval_minutes=5
+        )
+        self.assertEqual(result["outcome_status"], "INVALID_SIGNAL_TIMESTAMP")
+        self.assertEqual(result["reason"], "SIGNAL_CANDLE_OUTSIDE_SESSION_INTERVAL_GRID")
+
+
 if __name__ == "__main__":
     unittest.main()
