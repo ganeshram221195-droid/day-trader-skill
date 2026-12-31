@@ -361,5 +361,22 @@ class CollectorTests(unittest.TestCase):
             )
 
 
+    def test_cli_refuses_to_overwrite_registry_or_config(self):
+        registry_before = self.registry.read_text(encoding="utf-8")
+        config_before = self.config.read_text(encoding="utf-8")
+        args = [
+            "--registry", str(self.registry), "--config", str(self.config),
+            "--from-date", "2026-01-01", "--to-date", "2026-01-02",
+            "--pause-seconds", "0",
+        ]
+        with mock.patch.object(collector, "collect", return_value=([], [])):
+            with mock.patch("sys.stderr"):
+                self.assertEqual(collector.main(args + ["--out", str(self.registry)]), 1)
+                self.assertEqual(collector.main(args + ["--out", str(self.config)]), 1)
+        self.assertEqual(self.registry.read_text(encoding="utf-8"), registry_before)
+        self.assertEqual(self.config.read_text(encoding="utf-8"), config_before)
+
+
+
 if __name__ == "__main__":
     unittest.main()
