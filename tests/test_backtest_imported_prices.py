@@ -207,6 +207,39 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertFalse(report["session_calendar"]["calendar_completeness_verified"])
 
 
+    def test_reports_candidate_sessions_without_observed_candles(self):
+        report = self.run_it()
+        coverage = report["session_coverage_diagnostic"]
+        self.assertEqual(coverage["candidate_sessions"], 22)
+        self.assertEqual(coverage["sessions_with_observed_candles"], 2)
+        self.assertEqual(coverage["sessions_without_observed_candles"], 20)
+        self.assertEqual(coverage["status"], "OBSERVED_SESSION_GAPS")
+        self.assertFalse(coverage["calendar_completeness_verified"])
+        self.assertFalse(coverage["price_history_completeness_verified"])
+        self.assertEqual(coverage["missing_session_examples"][0]["date"], "2026-01-01")
+
+    def test_session_coverage_diagnostic_excludes_listed_holidays_and_special_sessions(self):
+        data = copy.deepcopy(self.dataset)
+        data["candles"] = [copy.deepcopy(data["candles"][0])]
+        data["candles"][0]["timestamp"] = "2026-01-05T09:15:00+05:30"
+        calendar = copy.deepcopy(self.calendar)
+        calendar["exchanges"]["NSE"]["closed_dates"] = ["2026-01-06"]
+        calendar["exchanges"]["NSE"]["special_sessions"] = [
+            {"date": "2026-01-07", "description": "Special session",
+             "start_time": "14:20", "end_time": "15:30"}
+        ]
+        report = self.run_it(dataset=data, calendar_doc=calendar)
+        coverage = report["session_coverage_diagnostic"]
+        self.assertEqual(coverage["candidate_sessions"], 20)
+        self.assertEqual(coverage["sessions_with_observed_candles"], 1)
+        self.assertEqual(coverage["sessions_without_observed_candles"], 19)
+        self.assertNotIn("2026-01-06", [
+            row["date"] for row in coverage["missing_session_examples"]
+        ])
+        self.assertNotIn("2026-01-07", [
+            row["date"] for row in coverage["missing_session_examples"]
+        ])
+
     def test_replays_real_orb_trades_across_development_and_holdout(self):
         data = copy.deepcopy(self.dataset)
         data["candles"] = []
