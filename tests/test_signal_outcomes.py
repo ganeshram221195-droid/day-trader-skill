@@ -160,6 +160,54 @@ class SignalOutcomeTests(unittest.TestCase):
                                         "Duplicate candle timestamp"):
                 outcomes.load_candle_dataset(path)
 
+    def test_dataset_loader_rejects_non_string_timestamps(self):
+        import json
+        import tempfile
+        for timestamp in (123, None, True):
+            row = dict(bar("09:35:00", 105, 102, 104), timestamp=timestamp)
+            with tempfile.TemporaryDirectory() as directory:
+                path = pathlib.Path(directory) / "candles.json"
+                path.write_text(json.dumps([row]), encoding="utf-8")
+                with self.subTest(timestamp=timestamp):
+                    with self.assertRaisesRegex(outcomes.OutcomeError, "timestamp string"):
+                        outcomes.load_candle_dataset(path)
+
+    def test_dataset_loader_rejects_boolean_or_string_ohlc(self):
+        import json
+        import tempfile
+        for field, value in (("open", True), ("high", "105"), ("close", None)):
+            row = bar("09:35:00", 105, 102, 104)
+            row[field] = value
+            with tempfile.TemporaryDirectory() as directory:
+                path = pathlib.Path(directory) / "candles.json"
+                path.write_text(json.dumps([row]), encoding="utf-8")
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(outcomes.OutcomeError, "numeric OHLCV"):
+                        outcomes.load_candle_dataset(path)
+
+    def test_dataset_loader_rejects_fractional_or_boolean_volume(self):
+        import json
+        import tempfile
+        for volume in (1.5, True, "100"):
+            row = bar("09:35:00", 105, 102, 104)
+            row["volume"] = volume
+            with tempfile.TemporaryDirectory() as directory:
+                path = pathlib.Path(directory) / "candles.json"
+                path.write_text(json.dumps([row]), encoding="utf-8")
+                with self.subTest(volume=volume):
+                    with self.assertRaises(outcomes.OutcomeError):
+                        outcomes.load_candle_dataset(path)
+
+    def test_dataset_loader_rejects_non_string_listing_identity(self):
+        import json
+        import tempfile
+        row = dict(bar("09:35:00", 105, 102, 104), symbol=123)
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "candles.json"
+            path.write_text(json.dumps([row]), encoding="utf-8")
+            with self.assertRaisesRegex(outcomes.OutcomeError, "string exchange, symbol and ISIN"):
+                outcomes.load_candle_dataset(path)
+
     def test_dataset_loader_preserves_interval_metadata(self):
         import json
         import tempfile
