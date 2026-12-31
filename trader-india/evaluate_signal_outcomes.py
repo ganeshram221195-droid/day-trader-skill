@@ -4,8 +4,10 @@ import argparse
 import datetime
 import json
 import math
+import os
 import pathlib
 import sys
+import tempfile
 
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
@@ -264,6 +266,31 @@ def evaluate_journal(journal, candles, tick_sizes, risk_reward=2.0, interval_min
             "warning": "Hypothetical candle-based outcomes, not executable fills. No fees, slippage, liquidity or intrabar path are inferred."}
 
 
+
+def _write_json_atomic(path, payload):
+    """Write a complete JSON report atomically in the destination directory."""
+    target = pathlib.Path(path)
+    serialized = json.dumps(payload, indent=2, allow_nan=False) + "\\n"
+    temporary_path = None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_path = tempfile.mkstemp(
+            prefix=".%s." % target.name, suffix=".tmp", dir=str(target.parent)
+        )
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as handle:
+            handle.write(serialized)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, target)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            try:
+                os.unlink(temporary_path)
+            except FileNotFoundError:
+                pass
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Evaluate saved ORB signals using subsequent candles")
     parser.add_argument("--journal", default="trader-india/signal_journal.jsonl")
@@ -275,7 +302,13 @@ def main(argv=None):
     try:
         if not math.isfinite(args.risk_reward) or args.risk_reward <= 0:
             raise OutcomeError("risk-reward must be positive and finite")
+        target = pathlib.Path(args.out)
+        protected_inputs = (args.journal, args.candles, args.config)
+        if target.resolve() in {pathlib.Path(item).resolve() for item in protected_inputs}:
+            raise OutcomeError("Output path must not overwrite an input file")
         config = _load_json(args.config, "config")
+        if not isinstance(config, dict):
+            raise OutcomeError("Config must be a JSON object")
         if config.get("paper") is not True or config.get("live_trading_enabled") is not False:
             raise OutcomeError("Outcome evaluation requires paper=true and live_trading_enabled=false")
         tick_sizes = config.get("instrument_tick_sizes", {})
