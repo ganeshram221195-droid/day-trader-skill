@@ -222,6 +222,8 @@ class CollectorTests(unittest.TestCase):
         rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
         report = collector.build_report(rows, [], datetime.date(2026, 1, 1), datetime.date(2026, 1, 2), 5)
         self.assertIn("candles", report)
+        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(report["dataset_type"], "HISTORICAL_CASH_EQUITY_OHLCV")
         self.assertEqual(report["date_range"], {"from": "2026-01-01", "to": "2026-01-02"})
         self.assertEqual(len(report["requested_instruments"]), 1)
         self.assertEqual(report["requested_instruments"][0]["symbol"], rows[0]["symbol"])
