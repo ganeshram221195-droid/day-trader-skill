@@ -95,8 +95,11 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
             or not isinstance(end, datetime.date) or isinstance(end, datetime.datetime)
             or end < start):
         raise upstox.UpstoxDataError("Collection dates must be valid ordered date values")
-    if isinstance(interval, bool) or not isinstance(interval, int) or interval not in (1, 2, 3, 5, 10, 15):
-        raise upstox.UpstoxDataError("Interval must be one of 1, 2, 3, 5, 10 or 15 minutes")
+    if (isinstance(interval, bool) or not isinstance(interval, int)
+            or interval not in (1, 2, 3, 5, 10, 15) or 375 % interval != 0):
+        raise upstox.UpstoxDataError(
+            "Interval must divide the 375-minute regular session and be one of 1, 2, 3, 5, 10 or 15 minutes"
+        )
     if (isinstance(pause_seconds, bool) or not isinstance(pause_seconds, (int, float))
             or not math.isfinite(pause_seconds) or pause_seconds < 0):
         raise upstox.UpstoxDataError("Pause seconds must be a finite non-negative number")
@@ -158,9 +161,24 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                         raise upstox.UpstoxDataError("Invalid candle timestamp for %s" % row["symbol"])
                     if stamp.tzinfo is None or stamp.utcoffset() is None:
                         raise upstox.UpstoxDataError("Naive candle timestamp for %s" % row["symbol"])
-                    local_day = stamp.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=30))).date()
+                    local_stamp = stamp.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+                    local_day = local_stamp.date()
                     if local_day < chunk_start or local_day > chunk_end:
                         raise upstox.UpstoxDataError("Candle timestamp outside requested date chunk for %s" % row["symbol"])
+                    session_start = datetime.datetime.combine(
+                        local_day, datetime.time(9, 15), local_stamp.tzinfo
+                    )
+                    session_end = datetime.datetime.combine(
+                        local_day, datetime.time(15, 30), local_stamp.tzinfo
+                    )
+                    offset_seconds = (local_stamp - session_start).total_seconds()
+                    if (local_stamp < session_start or local_stamp >= session_end
+                            or local_stamp.second != 0 or local_stamp.microsecond != 0
+                            or offset_seconds % (interval * 60) != 0):
+                        raise upstox.UpstoxDataError(
+                            "Candle timestamp outside the regular-session interval grid for %s"
+                            % row["symbol"]
+                        )
                     raw_values = [item[k] for k in ("open", "high", "low", "close")]
                     if any(isinstance(value, bool) or not isinstance(value, (int, float))
                            for value in raw_values):
