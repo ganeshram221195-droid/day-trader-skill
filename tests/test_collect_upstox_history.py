@@ -330,5 +330,36 @@ class CollectorTests(unittest.TestCase):
                     )
 
 
+    def test_load_inputs_rejects_duplicate_exchange_isin_under_different_symbols(self):
+        data = json.loads(self.registry.read_text())
+        data[1]["isin"] = "INE000A01000"
+        data[1]["instrument_key"] = "NSE_EQ|INE000A01000"
+        self.registry.write_text(json.dumps(data))
+        with self.assertRaisesRegex(
+                collector.upstox.UpstoxDataError, "Duplicate registry exchange and ISIN"):
+            collector.load_inputs(self.registry, self.config)
+
+    def test_collect_rejects_duplicate_stable_isin_even_with_different_symbols(self):
+        rows, _ = collector.load_inputs(self.registry, self.config)
+        duplicate = dict(rows[0], symbol="RENAMED")
+        with self.assertRaisesRegex(
+                collector.upstox.UpstoxDataError, "Duplicate collector exchange and ISIN"):
+            collector.collect(
+                rows + [duplicate], datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 2), pause_seconds=0
+            )
+
+    def test_collect_requires_verified_stable_isin(self):
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        missing = dict(rows[0])
+        missing.pop("isin")
+        with self.assertRaisesRegex(
+                collector.upstox.UpstoxDataError, "string exchange, symbol, instrument_key and ISIN"):
+            collector.collect(
+                [missing], datetime.date(2026, 1, 1),
+                datetime.date(2026, 1, 2), pause_seconds=0
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
