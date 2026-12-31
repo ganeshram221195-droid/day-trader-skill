@@ -45,7 +45,7 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
         raise upstox.UpstoxDataError("Collection requires paper=true and live_trading_enabled=false")
     if not isinstance(registry, list):
         raise upstox.UpstoxDataError("Instrument registry must be a JSON array")
-    rows, seen = [], set()
+    rows, seen, seen_isins = [], set(), set()
     exchange_rows = []
     for row in registry:
         if not isinstance(row, dict):
@@ -82,6 +82,12 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
             raise upstox.UpstoxDataError("Registry ISIN must be a 12-character Indian ISIN")
         if isin != key_isin:
             raise upstox.UpstoxDataError("Registry ISIN does not match verified instrument key")
+        isin_identity = (exchange, isin)
+        if isin_identity in seen_isins:
+            raise upstox.UpstoxDataError(
+                "Duplicate registry exchange and ISIN: %s:%s" % isin_identity
+            )
+        seen_isins.add(isin_identity)
         rows.append({"exchange": exchange, "symbol": symbol, "instrument_key": key, "isin": isin})
     if limit is not None:
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
@@ -108,18 +114,28 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
     identities = set()
     for row in rows:
         if (not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row[key].strip()
-                for key in ("exchange", "symbol", "instrument_key"))):
-            raise upstox.UpstoxDataError("Every collector instrument must have string exchange, symbol and instrument_key")
+                for key in ("exchange", "symbol", "instrument_key", "isin"))):
+            raise upstox.UpstoxDataError(
+                "Every collector instrument must have string exchange, symbol, instrument_key and ISIN"
+            )
         normalized_exchange = row["exchange"].strip().upper()
         normalized_symbol = row["symbol"].strip().upper()
+        normalized_isin = row["isin"].strip().upper()
         normalized_key = upstox._instrument_key(row["instrument_key"], normalized_exchange)
         if normalized_exchange not in ("NSE", "BSE"):
             raise upstox.UpstoxDataError("Collector instrument exchange must be NSE or BSE")
-        identity = (normalized_exchange, normalized_symbol)
+        if (len(normalized_isin) != 12 or not normalized_isin.startswith("IN")
+                or not normalized_isin.isalnum()
+                or normalized_key.split("|", 1)[1].strip().upper() != normalized_isin):
+            raise upstox.UpstoxDataError(
+                "Collector instrument ISIN must be valid and match its verified instrument key"
+            )
+        identity = (normalized_exchange, normalized_isin)
         if identity in identities:
-            raise upstox.UpstoxDataError("Duplicate collector instrument identity: %s:%s" % identity)
+            raise upstox.UpstoxDataError("Duplicate collector exchange and ISIN: %s:%s" % identity)
         identities.add(identity)
-        if row["exchange"] != normalized_exchange or row["symbol"] != normalized_symbol or row["instrument_key"] != normalized_key:
+        if (row["exchange"] != normalized_exchange or row["symbol"] != normalized_symbol
+                or row["isin"] != normalized_isin or row["instrument_key"] != normalized_key):
             raise upstox.UpstoxDataError("Collector instrument identity fields must be canonical")
     candles, errors, seen = [], [], set()
     for row in rows:
