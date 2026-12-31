@@ -128,6 +128,16 @@ class UpstoxDataTests(unittest.TestCase):
                         "NSE", "NSE_EQ|INE002A01018"
                     )
 
+
+    def test_large_integer_volume_is_preserved_without_float_rounding(self):
+        exact_volume = 2 ** 53 + 1
+        rows = upstox._parse_candles(
+            {"candles": [["2026-12-24T09:15:00+05:30", 100, 102, 99, 101, exact_volume]]},
+            "NSE", "NSE_EQ|INE002A01018"
+        )
+        self.assertEqual(rows[0]["volume"], exact_volume)
+
+
     def test_string_ohlc_is_rejected_instead_of_coerced(self):
         with self.assertRaisesRegex(upstox.UpstoxDataError, "JSON numbers"):
             upstox._parse_candles(
