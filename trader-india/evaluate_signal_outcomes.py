@@ -61,8 +61,8 @@ def load_candle_dataset(path):
     rows = payload.get("candles") if isinstance(payload, dict) else payload
     interval = payload.get("interval_minutes") if isinstance(payload, dict) else None
     if interval is not None:
-        if isinstance(interval, bool) or not isinstance(interval, int) or interval not in (1, 2, 3, 5, 10, 15):
-            raise OutcomeError("Dataset interval_minutes must be one of 1, 2, 3, 5, 10 or 15")
+        if isinstance(interval, bool) or not isinstance(interval, int) or interval <= 0 or 375 % interval != 0:
+            raise OutcomeError("Dataset interval_minutes must be a positive divisor of the 375-minute regular session")
     if not isinstance(rows, list):
         raise OutcomeError("Candle dataset must be a JSON array or an object with a candles array")
     parsed = []
@@ -71,6 +71,13 @@ def load_candle_dataset(path):
         if not isinstance(raw, dict):
             raise OutcomeError("Candle %s must be an object" % index)
         stamp = _stamp(raw.get("timestamp"), "Candle timestamp")
+        session_start = datetime.datetime.combine(stamp.date(), datetime.time(9, 15), IST)
+        session_end = datetime.datetime.combine(stamp.date(), datetime.time(15, 30), IST)
+        offset_seconds = (stamp - session_start).total_seconds()
+        if (stamp < session_start or stamp >= session_end
+                or stamp.second != 0 or stamp.microsecond != 0
+                or (interval is not None and offset_seconds % (interval * 60) != 0)):
+            raise OutcomeError("Candle %s timestamp is outside the regular-session interval grid" % index)
         raw_exchange, raw_symbol, raw_isin = raw.get("exchange"), raw.get("symbol"), raw.get("isin")
         if not isinstance(raw_exchange, str) or not isinstance(raw_symbol, str):
             raise OutcomeError("Every candle requires string exchange and symbol fields")
@@ -146,6 +153,17 @@ def evaluate_signal(signal, candles, tick_sizes, risk_reward=2.0, interval_minut
         return dict(base, outcome_status="CONFIG_REQUIRED", reason="MISSING_OR_INVALID_STABLE_ISIN")
     base["isin"] = isin
     signal_time = _stamp(signal.get("candle_timestamp"), "Signal candle timestamp")
+    session_start = datetime.datetime.combine(signal_time.date(), datetime.time(9, 15), IST)
+    session_end = datetime.datetime.combine(signal_time.date(), datetime.time(15, 30), IST)
+    if (signal_time < session_start or signal_time >= session_end
+            or signal_time.second != 0 or signal_time.microsecond != 0
+            or (interval_minutes is not None
+                and (isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int)
+                     or interval_minutes <= 0 or 375 % interval_minutes != 0
+                     or (signal_time - session_start).total_seconds()
+                     % (interval_minutes * 60) != 0))):
+        return dict(base, outcome_status="INVALID_SIGNAL_TIMESTAMP",
+                    reason="SIGNAL_CANDLE_OUTSIDE_SESSION_INTERVAL_GRID")
     trigger = signal.get("trigger") or {}
     if not isinstance(trigger, dict):
         raise OutcomeError("Triggered signal requires a trigger object")
