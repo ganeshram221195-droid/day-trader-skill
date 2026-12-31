@@ -51,6 +51,71 @@ def _positive(value, label):
     return number
 
 
+def _session_coverage_diagnostic(validated_universe, validated_calendar, candles,
+                                exchange, start, end):
+    """Count observed bars against weekday dates not excluded by the supplied calendar.
+
+    These are candidate sessions only: the supplied calendar is not independently
+    authenticated or completeness-certified, so this diagnostic never certifies
+    price-history completeness or treats a gap as proof of provider omission.
+    """
+    observed = {
+        (row.get("exchange"), row.get("isin"),
+         datetime.datetime.fromisoformat(row["timestamp"]).astimezone(backtest.IST).date())
+        for row in candles
+    }
+    calendar_exchange = validated_calendar["exchanges"][exchange]
+    closed = calendar_exchange["closed_dates"]
+    special = calendar_exchange["special_sessions"]
+    members = []
+    total_expected = total_observed = 0
+    missing_examples = []
+    for member in validated_universe["memberships"]:
+        first = max(member["effective_from"], start)
+        last = min(member["effective_to"], end)
+        if first > last:
+            continue
+        expected_dates = []
+        day = first
+        while day <= last:
+            date_text = day.isoformat()
+            if day.weekday() < 5 and date_text not in closed and date_text not in special:
+                expected_dates.append(day)
+            day += datetime.timedelta(days=1)
+        observed_dates = [day for day in expected_dates
+                          if (exchange, member["isin"], day) in observed]
+        missing_dates = [day for day in expected_dates
+                         if (exchange, member["isin"], day) not in observed]
+        total_expected += len(expected_dates)
+        total_observed += len(observed_dates)
+        for missing_day in missing_dates:
+            if len(missing_examples) < 100:
+                missing_examples.append({
+                    "exchange": exchange, "symbol": member["symbol"],
+                    "isin": member["isin"], "date": missing_day.isoformat(),
+                })
+        members.append({
+            "exchange": exchange, "symbol": member["symbol"], "isin": member["isin"],
+            "candidate_session_count": len(expected_dates),
+            "observed_session_count": len(observed_dates),
+            "sessions_without_observed_candles": len(missing_dates),
+        })
+    missing_total = total_expected - total_observed
+    return {
+        "basis": "WEEKDAYS_MINUS_DATES_LISTED_CLOSED_OR_SPECIAL_IN_SUPPLIED_CALENDAR",
+        "candidate_sessions": total_expected,
+        "sessions_with_observed_candles": total_observed,
+        "sessions_without_observed_candles": missing_total,
+        "missing_session_examples_truncated": missing_total > len(missing_examples),
+        "missing_session_examples": missing_examples,
+        "calendar_completeness_verified": False,
+        "price_history_completeness_verified": False,
+        "status": "OBSERVED_SESSION_GAPS" if missing_total else "NO_GAPS_AGAINST_CANDIDATE_SESSIONS",
+        "members": members,
+        "warning": "Candidate sessions are derived from weekdays and the supplied calendar only. Missing observations may reflect holidays, suspensions, halts, listing history, no trades, or provider omissions. This diagnostic does not establish exchange-session or price-history completeness.",
+    }
+
+
 def run_imported_backtest(dataset, universe, config, calendar_doc,
                           from_date, to_date, split_date,
                           corporate_actions_doc=None):
@@ -216,6 +281,9 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
             "out_of_sample": replay(holdout, multiplier)["metrics"],
             "cost_multiplier": multiplier,
         }
+    session_coverage = _session_coverage_diagnostic(
+        validated_universe, validated_calendar, bars, exchange, start, end
+    )
     return {
         "schema_version": 1,
         "strategy": "ORB",
@@ -249,6 +317,7 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         },
         "price_adjustment_status": adjustment_status,
         "corporate_actions": adjustment_metadata,
+        "session_coverage_diagnostic": session_coverage,
         "session_calendar": {"year": validated_calendar["year"], "schema_validated": True,
                              "provider_label": calendar_doc.get("provider", "UNSPECIFIED"),
                              "source_authenticity_verified": False,
