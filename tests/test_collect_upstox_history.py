@@ -239,9 +239,9 @@ class CollectorTests(unittest.TestCase):
     @mock.patch.object(collector.upstox, "fetch_historical_candles")
     def test_collect_sorts_by_absolute_time_across_offsets(self, fetch):
         fetch.return_value = [
-            {"timestamp": "2026-01-05T09:20:00+05:30", "open": 10, "high": 12,
+            {"timestamp": "2026-01-05T09:25:00+05:30", "open": 10, "high": 12,
              "low": 9, "close": 11, "volume": 5},
-            {"timestamp": "2026-01-05T03:48:00+00:00", "open": 10, "high": 12,
+            {"timestamp": "2026-01-05T03:50:00+00:00", "open": 10, "high": 12,
              "low": 9, "close": 11, "volume": 6},
             {"timestamp": "2026-01-05T09:15:00+05:30", "open": 10, "high": 12,
              "low": 9, "close": 11, "volume": 7},
@@ -282,6 +282,52 @@ class CollectorTests(unittest.TestCase):
                 bad, datetime.date(2026, 1, 1), datetime.date(2026, 1, 2),
                 pause_seconds=0
             )
+
+
+    def test_collect_rejects_candles_outside_regular_session(self):
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        for stamp in ("09:14:00", "15:30:00", "15:35:00"):
+            with self.subTest(timestamp=stamp):
+                fetch = mock.Mock(return_value=[{
+                    "timestamp": "2026-01-05T%s+05:30" % stamp,
+                    "open": 10, "high": 12, "low": 9, "close": 11, "volume": 5,
+                }])
+                with mock.patch.object(collector.upstox, "fetch_historical_candles", fetch):
+                    candles, errors = collector.collect(
+                        rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+                        pause_seconds=0
+                    )
+                self.assertEqual(candles, [])
+                self.assertEqual(len(errors), 1)
+                self.assertIn("regular-session interval grid", errors[0]["error"])
+
+    def test_collect_rejects_off_grid_and_seconds_timestamps(self):
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        for stamp in ("09:16:00", "09:20:30"):
+            with self.subTest(timestamp=stamp):
+                fetch = mock.Mock(return_value=[{
+                    "timestamp": "2026-01-05T%s+05:30" % stamp,
+                    "open": 10, "high": 12, "low": 9, "close": 11, "volume": 5,
+                }])
+                with mock.patch.object(collector.upstox, "fetch_historical_candles", fetch):
+                    candles, errors = collector.collect(
+                        rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+                        pause_seconds=0
+                    )
+                self.assertEqual(candles, [])
+                self.assertEqual(len(errors), 1)
+                self.assertIn("regular-session interval grid", errors[0]["error"])
+
+    def test_collect_rejects_interval_not_dividing_regular_session(self):
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        for interval in (2, 7, 10):
+            with self.subTest(interval=interval):
+                with self.assertRaisesRegex(
+                        collector.upstox.UpstoxDataError, "divide the 375-minute"):
+                    collector.collect(
+                        rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+                        interval=interval, pause_seconds=0
+                    )
 
 
 if __name__ == "__main__":
