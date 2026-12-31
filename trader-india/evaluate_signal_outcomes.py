@@ -67,11 +67,11 @@ def load_candle_dataset(path):
             raise OutcomeError("Candle %s must be an object" % index)
         stamp = _stamp(raw.get("timestamp"), "Candle timestamp")
         raw_exchange, raw_symbol, raw_isin = raw.get("exchange"), raw.get("symbol"), raw.get("isin")
-        if not all(isinstance(value, str) for value in (raw_exchange, raw_symbol, raw_isin)):
-            raise OutcomeError("Every candle requires string exchange, symbol and ISIN fields")
+        if not isinstance(raw_exchange, str) or not isinstance(raw_symbol, str):
+            raise OutcomeError("Every candle requires string exchange and symbol fields")
         exchange = raw_exchange.upper()
         symbol = raw_symbol.upper()
-        isin = raw_isin.strip().upper()
+        isin = raw_isin.strip().upper() if isinstance(raw_isin, str) else ""
         if exchange not in ("NSE", "BSE") or not symbol:
             raise OutcomeError("Every candle requires NSE/BSE exchange and symbol")
         if len(isin) != 12 or not isin.startswith("IN") or not isin.isalnum():
