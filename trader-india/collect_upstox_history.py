@@ -145,6 +145,11 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                     row["instrument_key"], row["exchange"],
                     chunk_start.isoformat(), chunk_end.isoformat(), interval
                 )
+                if not fetched:
+                    raise upstox.UpstoxDataError(
+                        "Provider returned no candles for %s in requested date chunk %s to %s"
+                        % (row["symbol"], chunk_start.isoformat(), chunk_end.isoformat())
+                    )
                 for candle in fetched:
                     item = dict(candle)
                     # Never overwrite a conflicting provider identity silently.
