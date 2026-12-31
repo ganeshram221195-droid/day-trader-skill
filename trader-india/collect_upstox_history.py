@@ -209,7 +209,7 @@ def collect(rows, start, end, interval=5, pause_seconds=0.25):
                             values[2] > min(values[0], values[1], values[3])):
                         raise upstox.UpstoxDataError("Invalid OHLCV values for %s" % row["symbol"])
                     item["timestamp"] = stamp.isoformat()
-                    identity = (row["exchange"], row["symbol"],
+                    identity = (row["exchange"], row["isin"],
                                 stamp.astimezone(datetime.timezone.utc).isoformat())
                     if identity in seen:
                         raise upstox.UpstoxDataError(
@@ -302,6 +302,15 @@ def main(argv=None):
         start, end = datetime.date.fromisoformat(args.from_date), datetime.date.fromisoformat(args.to_date)
         if end < start or args.pause_seconds < 0:
             raise upstox.UpstoxDataError("Invalid date range or pause")
+        destination = pathlib.Path(args.out)
+        protected_paths = {
+            pathlib.Path(args.registry).resolve(),
+            pathlib.Path(args.config).resolve(),
+        }
+        if destination.resolve() in protected_paths:
+            raise upstox.UpstoxDataError(
+                "Output path must not overwrite the instrument registry or configuration"
+            )
         rows, _ = load_inputs(args.registry, args.config, args.exchange, args.limit)
         candles, errors = collect(rows, start, end, args.interval, args.pause_seconds)
         if errors:
@@ -309,7 +318,6 @@ def main(argv=None):
                 "Collection incomplete (%s failed symbol/month requests); refusing to save partial data" % len(errors)
             )
         report = build_report(rows, candles, start, end, args.interval)
-        destination = pathlib.Path(args.out)
         destination.parent.mkdir(parents=True, exist_ok=True)
         write_report_atomic(destination, report)
         print(json.dumps({"status": "success", "symbols": len(rows),
