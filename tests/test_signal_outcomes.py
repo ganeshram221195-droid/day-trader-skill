@@ -266,5 +266,24 @@ class SignalOutcomeTests(unittest.TestCase):
                 outcomes.load_candle_dataset(path)
 
 
+    def test_number_rejects_integer_too_large_for_float_conversion(self):
+        with self.assertRaisesRegex(outcomes.OutcomeError, "finite JSON number"):
+            outcomes._number(10 ** 10000, "Oversized number")
+
+    def test_dataset_loader_rejects_oversized_ohlc_and_volume(self):
+        import json
+        import tempfile
+        cases = (("open", 10 ** 10000), ("volume", 10 ** 10000))
+        for field, value in cases:
+            row = bar("09:35:00", 105, 102, 104)
+            row[field] = value
+            with tempfile.TemporaryDirectory() as directory:
+                path = pathlib.Path(directory) / "candles.json"
+                path.write_text(json.dumps([row]), encoding="utf-8")
+                with self.subTest(field=field):
+                    with self.assertRaisesRegex(outcomes.OutcomeError, "oversized OHLCV"):
+                        outcomes.load_candle_dataset(path)
+
+
 if __name__ == "__main__":
     unittest.main()
