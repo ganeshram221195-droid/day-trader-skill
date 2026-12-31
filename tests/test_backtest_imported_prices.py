@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import pathlib
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).parents[1]
@@ -206,6 +207,35 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertFalse(report["session_calendar"]["source_authenticity_verified"])
         self.assertFalse(report["session_calendar"]["calendar_completeness_verified"])
 
+
+    def test_output_path_must_not_overwrite_any_input_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "dataset.json"
+            source.write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(
+                    module.ImportedBacktestError, "distinct from every input file"):
+                module._validate_output_path(source, (source, root / "universe.json"))
+            # Resolve symlink aliases too, so an alternate path cannot overwrite an input.
+            alias = root / "dataset-alias.json"
+            try:
+                alias.symlink_to(source)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks are unavailable on this runner")
+            with self.assertRaisesRegex(
+                    module.ImportedBacktestError, "distinct from every input file"):
+                module._validate_output_path(alias, (source,))
+
+    def test_output_path_allows_a_distinct_report_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "dataset.json"
+            destination = root / "report.json"
+            source.write_text("{}", encoding="utf-8")
+            self.assertEqual(
+                module._validate_output_path(destination, (source,)),
+                destination.resolve(),
+            )
 
     def test_reports_candidate_sessions_without_observed_candles(self):
         report = self.run_it()
