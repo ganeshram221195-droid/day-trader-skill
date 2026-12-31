@@ -333,6 +333,20 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
     }
 
 
+def _validate_output_path(output_path, input_paths):
+    """Reject report destinations that resolve to any source input file."""
+    destination = pathlib.Path(output_path).resolve()
+    for input_path in input_paths:
+        if input_path is None:
+            continue
+        source = pathlib.Path(input_path).resolve()
+        if destination == source:
+            raise ImportedBacktestError(
+                "Output report path must be distinct from every input file"
+            )
+    return destination
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Offline ORB replay from identity-validated imported historical prices")
     parser.add_argument("--dataset", required=True, help="Identity-validated historical price JSON")
@@ -346,6 +360,10 @@ def main(argv=None):
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     try:
+        output = _validate_output_path(
+            args.out,
+            (args.dataset, args.universe, args.config, args.calendar, args.corporate_actions),
+        )
         dataset = _read_json(args.dataset, "dataset")
         universe = _read_json(args.universe, "universe")
         config = _read_json(args.config, "config")
@@ -355,7 +373,6 @@ def main(argv=None):
             dataset, universe, config, calendar_doc,
             args.from_date, args.to_date, args.split_date, action_doc
         )
-        output = pathlib.Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         print(json.dumps({"status": "success", "development_trades": report["development"]["metrics"]["trade_count"],
