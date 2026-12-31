@@ -201,6 +201,33 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
 
 
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles", return_value=[])
+    def test_collect_rejects_empty_provider_result_for_requested_month(self, fetch):
+        rows, _ = collector.load_inputs(self.registry, self.config, limit=1)
+        candles, errors = collector.collect(
+            rows, datetime.date(2026, 1, 1), datetime.date(2026, 1, 31),
+            pause_seconds=0
+        )
+        self.assertEqual(candles, [])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Provider returned no candles", errors[0]["error"])
+        self.assertEqual(fetch.call_count, 1)
+
+    @mock.patch.object(collector.upstox, "fetch_historical_candles", return_value=[])
+    def test_cli_refuses_to_write_empty_historical_dataset(self, fetch):
+        destination = self.root / "empty-prices.json"
+        args = [
+            "--registry", str(self.registry), "--config", str(self.config),
+            "--from-date", "2026-01-01", "--to-date", "2026-01-31",
+            "--limit", "1", "--pause-seconds", "0", "--out", str(destination),
+        ]
+        with mock.patch("sys.stderr"):
+            self.assertEqual(collector.main(args), 1)
+        self.assertFalse(destination.exists())
+        self.assertEqual(fetch.call_count, 1)
+
+
     def test_atomic_writer_replaces_destination_with_complete_json(self):
         destination = self.root / "prices.json"
         destination.write_text("old incomplete contents", encoding="utf-8")
