@@ -270,14 +270,14 @@ def evaluate_journal(journal, candles, tick_sizes, risk_reward=2.0, interval_min
 def _write_json_atomic(path, payload):
     """Write a complete JSON report atomically in the destination directory."""
     target = pathlib.Path(path)
-    serialized = json.dumps(payload, indent=2, allow_nan=False) + "\\n"
+    serialized = json.dumps(payload, indent=2, allow_nan=False) + "\n"
     temporary_path = None
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary_path = tempfile.mkstemp(
             prefix=".%s." % target.name, suffix=".tmp", dir=str(target.parent)
         )
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as handle:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(serialized)
             handle.flush()
             os.fsync(handle.fileno())
@@ -317,9 +317,7 @@ def main(argv=None):
         candles, interval_minutes = load_candle_dataset(args.candles)
         result = evaluate_journal(load_journal(args.journal), candles,
                                   tick_sizes, args.risk_reward, interval_minutes)
-        target = pathlib.Path(args.out)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        _write_json_atomic(target, result)
         print(json.dumps({"out": str(target), "summary": result["summary"]}, indent=2))
         return 0
     except (OSError, ValueError, OutcomeError) as exc:
