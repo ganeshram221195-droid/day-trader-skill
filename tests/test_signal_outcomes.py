@@ -287,5 +287,50 @@ class SignalOutcomeTests(unittest.TestCase):
                         outcomes.load_candle_dataset(path)
 
 
+    def test_atomic_report_write_replaces_complete_json(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory) / "reports" / "outcomes.json"
+            target.parent.mkdir()
+            target.write_text('{"old": true}\\n', encoding="utf-8")
+            outcomes._write_json_atomic(target, {"new": [1, 2, 3]})
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")),
+                             {"new": [1, 2, 3]})
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_atomic_report_serialization_failure_preserves_existing_file(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory) / "outcomes.json"
+            target.write_text("previous report\\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                outcomes._write_json_atomic(target, {"invalid": float("nan")})
+            self.assertEqual(target.read_text(encoding="utf-8"), "previous report\\n")
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_cli_refuses_to_overwrite_an_input_file(self):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            journal = pathlib.Path(directory) / "journal.jsonl"
+            candles = pathlib.Path(directory) / "candles.json"
+            config = pathlib.Path(directory) / "config.json"
+            journal.write_text('{"preserve": true}\\n', encoding="utf-8")
+            candles.write_text("[]\\n", encoding="utf-8")
+            config.write_text('{"paper": true, "live_trading_enabled": false}\\n',
+                              encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = outcomes.main([
+                    "--journal", str(journal), "--candles", str(candles),
+                    "--config", str(config), "--out", str(journal),
+                ])
+            self.assertEqual(code, 1)
+            self.assertIn("must not overwrite an input file", stderr.getvalue())
+            self.assertEqual(journal.read_text(encoding="utf-8"), '{"preserve": true}\\n')
+
+
 if __name__ == "__main__":
     unittest.main()
