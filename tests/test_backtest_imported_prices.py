@@ -219,9 +219,9 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertEqual(coverage["missing_session_examples"][0]["date"], "2026-01-01")
 
     def test_session_coverage_diagnostic_excludes_listed_holidays_and_special_sessions(self):
+        # Keep both development and out-of-sample candles: the backtest
+        # intentionally fails closed when either partition is empty.
         data = copy.deepcopy(self.dataset)
-        data["candles"] = [copy.deepcopy(data["candles"][0])]
-        data["candles"][0]["timestamp"] = "2026-01-05T09:15:00+05:30"
         calendar = copy.deepcopy(self.calendar)
         calendar["exchanges"]["NSE"]["closed_dates"] = ["2026-01-06"]
         calendar["exchanges"]["NSE"]["special_sessions"] = [
@@ -231,8 +231,8 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         report = self.run_it(dataset=data, calendar_doc=calendar)
         coverage = report["session_coverage_diagnostic"]
         self.assertEqual(coverage["candidate_sessions"], 20)
-        self.assertEqual(coverage["sessions_with_observed_candles"], 1)
-        self.assertEqual(coverage["sessions_without_observed_candles"], 19)
+        self.assertEqual(coverage["sessions_with_observed_candles"], 2)
+        self.assertEqual(coverage["sessions_without_observed_candles"], 18)
         self.assertNotIn("2026-01-06", [
             row["date"] for row in coverage["missing_session_examples"]
         ])
