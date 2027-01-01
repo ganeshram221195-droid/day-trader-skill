@@ -321,6 +321,10 @@ def main(argv=None):
             raise upstox.UpstoxDataError(
                 "Output path must not overwrite the instrument registry or configuration"
             )
+        if destination.exists() or destination.is_symlink():
+            raise upstox.UpstoxDataError(
+                "Output path already exists; choose a new path to preserve prior datasets"
+            )
         rows, _ = load_inputs(args.registry, args.config, args.exchange, args.limit)
         candles, errors = collect(rows, start, end, args.interval, args.pause_seconds)
         if errors:
