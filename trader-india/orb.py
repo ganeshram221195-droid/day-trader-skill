@@ -14,7 +14,10 @@ IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 def _finite_price(value, label):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise OrbError("%s must be numeric" % label)
-    number = float(value)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise OrbError("%s must be a finite positive number" % label)
     if not math.isfinite(number) or number <= 0:
         raise OrbError("%s must be a finite positive number" % label)
     return number
