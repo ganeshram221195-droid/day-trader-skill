@@ -174,14 +174,23 @@ def daily_snapshot(ledger, day=None):
         if not math.isfinite(value) or value < 0:
             raise PaperLedgerError("Open trade planned risk must be non-negative and finite")
         risk_values.append(value)
-    realized_pnl = round(sum(realized_values), 2)
-    open_planned_risk = round(sum(risk_values), 2)
-    realized_loss = max(0.0, -realized_pnl)
+    try:
+        realized_total = sum(realized_values)
+        open_risk_total = sum(risk_values)
+        realized_pnl = round(realized_total, 2)
+        open_planned_risk = round(open_risk_total, 2)
+        realized_loss = max(0.0, -realized_pnl)
+        daily_loss = round(realized_loss + open_planned_risk, 2)
+    except (OverflowError, ValueError):
+        raise PaperLedgerError("Daily paper-ledger totals exceed the supported numeric range")
+    if not all(math.isfinite(value) for value in (
+            realized_pnl, open_planned_risk, realized_loss, daily_loss)):
+        raise PaperLedgerError("Daily paper-ledger totals must remain finite")
     return {
         "trade_date": day, "trades_opened": len(trades), "open_trades": len(open_trades),
         "realized_pnl_inr": realized_pnl, "realized_loss_inr": round(realized_loss, 2),
         "open_planned_risk_inr": open_planned_risk,
-        "daily_loss_inr": round(realized_loss + open_planned_risk, 2),
+        "daily_loss_inr": daily_loss,
     }
 
 
@@ -275,7 +284,13 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
             raise PaperLedgerError(
                 "Actual entry fill is at or above the planned target; regenerate the trade plan"
             )
-        actual_planned_risk = round((entry - stop_loss) * qty + estimated_costs, 2)
+        try:
+            actual_planned_risk = round((entry - stop_loss) * qty + estimated_costs, 2)
+            actual_position_value = entry * qty
+        except (OverflowError, ValueError):
+            raise PaperLedgerError("Actual entry risk or position value exceeds the supported numeric range")
+        if not math.isfinite(actual_planned_risk) or not math.isfinite(actual_position_value):
+            raise PaperLedgerError("Actual entry risk and position value must remain finite")
         if actual_planned_risk > max_trade_risk:
             raise PaperLedgerError(
                 "Actual entry fill raises estimated risk to %.2f, above the %.2f per-trade limit"
@@ -289,7 +304,7 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
                 raise PaperLedgerError("Maximum position value must be numeric")
             if not math.isfinite(position_cap) or position_cap <= 0:
                 raise PaperLedgerError("Maximum position value must be positive and finite")
-            if entry * qty > position_cap:
+            if actual_position_value > position_cap:
                 raise PaperLedgerError("Actual entry value exceeds maximum position value")
         ledger = load_ledger(path)
         portfolio_cap = risk_limits.get("max_portfolio_exposure_inr")
@@ -315,9 +330,17 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
                 if (not math.isfinite(existing_entry) or not math.isfinite(existing_quantity)
                         or existing_entry <= 0 or existing_quantity <= 0 or not existing_quantity.is_integer()):
                     raise PaperLedgerError("Open trade exposure details must be valid positive values")
-                open_exposure += existing_entry * int(existing_quantity)
-            proposed_exposure = entry * qty
-            if open_exposure + proposed_exposure > portfolio_cap:
+                existing_value = existing_entry * int(existing_quantity)
+                if not math.isfinite(existing_value):
+                    raise PaperLedgerError("Open trade exposure exceeds the supported numeric range")
+                open_exposure += existing_value
+                if not math.isfinite(open_exposure):
+                    raise PaperLedgerError("Open portfolio exposure exceeds the supported numeric range")
+            proposed_exposure = actual_position_value
+            total_exposure = open_exposure + proposed_exposure
+            if not math.isfinite(total_exposure):
+                raise PaperLedgerError("Proposed portfolio exposure exceeds the supported numeric range")
+            if total_exposure > portfolio_cap:
                 raise PaperLedgerError(
                     "New entry would exceed maximum portfolio exposure (%.2f + %.2f > %.2f)"
                     % (open_exposure, proposed_exposure, portfolio_cap)
@@ -383,10 +406,17 @@ def close_paper_trade(path, trade_id, exit_fill, estimated_costs_inr=None):
         if exit_price <= 0 or costs < 0 or actual_entry <= 0 or raw_quantity <= 0 or not raw_quantity.is_integer():
             raise PaperLedgerError("Exit fill and stored trade details must be valid positive values")
         quantity = int(raw_quantity)
+        try:
+            realized_pnl = round((exit_price - actual_entry) * quantity - costs, 2)
+            rounded_costs = round(costs, 2)
+        except (OverflowError, ValueError):
+            raise PaperLedgerError("Realized P&L exceeds the supported numeric range")
+        if not math.isfinite(realized_pnl) or not math.isfinite(rounded_costs):
+            raise PaperLedgerError("Realized P&L and costs must remain finite")
         trade["actual_exit"] = exit_price
-        trade["estimated_costs_inr"] = round(costs, 2)
+        trade["estimated_costs_inr"] = rounded_costs
         trade["cost_source"] = cost_source
-        trade["realized_pnl_inr"] = round((exit_price - actual_entry) * quantity - costs, 2)
+        trade["realized_pnl_inr"] = realized_pnl
         trade["status"] = "CLOSED"
         trade["closed_at"] = datetime.datetime.now(IST).isoformat()
         save_ledger(path, ledger)
