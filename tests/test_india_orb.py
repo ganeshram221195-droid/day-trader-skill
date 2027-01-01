@@ -165,5 +165,18 @@ class IndiaOrbTests(unittest.TestCase):
             )
 
 
+    def test_oversized_integer_price_fails_closed(self):
+        bars = [
+            bar(9, 15, 101, 99, 100),
+            bar(9, 20, 102, 99, 101),
+            bar(9, 25, 103, 100, 102),
+        ]
+        bars[0]["high"] = 10 ** 400
+        with self.assertRaisesRegex(orb.OrbError, "finite positive number"):
+            orb.evaluate_orb(
+                bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST)
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
