@@ -204,6 +204,15 @@ class FetchMarketCalendarTests(unittest.TestCase):
                 with self.assertRaises(exporter.upstox.UpstoxDataError):
                     exporter.build_calendar([row], year=2026)
 
+    def test_rejects_falsey_non_list_exchange_collections(self):
+        for field in ("closed_exchanges", "open_exchanges"):
+            for invalid_value in (None, "", 0, False):
+                with self.subTest(field=field, value=invalid_value):
+                    row = {"date": "2026-12-25", field: invalid_value}
+                    with self.assertRaisesRegex(
+                            exporter.upstox.UpstoxDataError, "exchange lists are malformed"):
+                        exporter.build_calendar([row], year=2026)
+
     def test_rejects_malformed_or_duplicate_open_exchange_rows(self):
         invalid = [
             {"date": "2026-11-08", "open_exchanges": ["NSE"]},

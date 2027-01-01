@@ -66,8 +66,8 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
                 "Holiday calendar contains a duplicate date: %s" % day.isoformat()
             )
         seen_dates.add(day.isoformat())
-        closed = item.get("closed_exchanges") or []
-        opened = item.get("open_exchanges") or []
+        closed = item.get("closed_exchanges", [])
+        opened = item.get("open_exchanges", [])
         if not isinstance(closed, list) or not isinstance(opened, list):
             raise upstox.UpstoxDataError("Holiday exchange lists are malformed")
         if any(not isinstance(exchange, str) or exchange not in ("NSE", "BSE")
