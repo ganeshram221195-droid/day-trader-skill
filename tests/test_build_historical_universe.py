@@ -261,5 +261,22 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(builder.ArchiveBuildError, "requires Index_Name"):
             self.build()
 
+    def test_cli_refuses_existing_output_before_building_archive(self):
+        output = self.root / "archive.json"
+        output.write_text("preserve-me", encoding="utf-8")
+        with self.assertRaises(SystemExit) as raised:
+            builder.main(["--snapshots-dir", str(self.snapshots), "--changes-csv", str(self.changes),
+                          "--expected-members", "0", "--out", str(output)])
+        self.assertEqual(raised.exception.code, 1)
+        self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
+
+    def test_cli_rejects_output_path_equal_to_change_input(self):
+        self.write_snapshot("2025-01", [A])
+        self.write_events([])
+        with self.assertRaises(SystemExit) as raised:
+            builder.main(["--snapshots-dir", str(self.snapshots), "--changes-csv", str(self.changes),
+                          "--expected-members", "0", "--out", str(self.changes)])
+        self.assertEqual(raised.exception.code, 1)
+
 if __name__ == "__main__":
     unittest.main()
