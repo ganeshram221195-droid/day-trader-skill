@@ -370,12 +370,21 @@ def main(argv=None):
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     try:
+        output = pathlib.Path(args.out)
+        input_paths = [pathlib.Path(args.changes_csv)]
+        if args.instrument_map:
+            input_paths.append(pathlib.Path(args.instrument_map))
+        if any(output.resolve() == source.resolve() for source in input_paths):
+            raise ArchiveBuildError("output path must differ from all input paths")
+        if output.exists() or output.is_symlink():
+            raise ArchiveBuildError("output path already exists; refusing to overwrite historical universe")
         archive = build_archive(args.snapshots_dir, args.changes_csv, args.universe_name,
                                 args.exchange, load_instrument_map(args.instrument_map),
                                 None if args.expected_members == 0 else args.expected_members)
-        output = pathlib.Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(archive, indent=2) + "\n", encoding="utf-8")
+        # Historical membership archives are evidence artifacts; never replace one.
+        with output.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(archive, indent=2) + "\n")
         print("Built %s: %d monthly snapshots, %d membership intervals, %d verified change events" %
               (output, len(archive["source_manifest"]["snapshots"]),
                len(archive["memberships"]), len(archive["change_events"])))
