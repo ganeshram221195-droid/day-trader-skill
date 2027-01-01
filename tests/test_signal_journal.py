@@ -169,6 +169,15 @@ class SignalJournalTests(unittest.TestCase):
             self.assertTrue(all(isinstance(json.loads(line), dict) for line in lines))
 
 
+    def test_non_finite_signal_values_are_rejected_without_creating_journal(self):
+        report = self.report()
+        report["results"][0]["signal_check"]["opening_range_high"] = float("nan")
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "signals.jsonl"
+            with self.assertRaisesRegex(journal.SignalJournalError, "Cannot serialize"):
+                journal.record_report(report, path)
+            self.assertFalse(path.exists())
+
     def test_partial_append_failure_rolls_back_to_previous_valid_journal(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "signals.jsonl"
