@@ -95,6 +95,28 @@ class IntradayAuditTests(unittest.TestCase):
         result = audit.audit_report(dataset, 5, calendar_document)
         self.assertEqual([item["date"] for item in result["sessions"]], ["2026-01-06"])
 
+    def test_rejects_candles_outside_requested_date_range_metadata(self):
+        dataset = {
+            "date_range": {"from": "2026-01-05", "to": "2026-01-05"},
+            "requested_instruments": [{"exchange": "NSE", "symbol": "AAA", "isin": "INE000A01001"}],
+            "candles": [candle("09:15:00")],
+        }
+        dataset["candles"][0]["timestamp"] = "2026-01-06T09:15:00+05:30"
+        dataset["candles"][0]["isin"] = "INE000A01001"
+        with self.assertRaisesRegex(audit.DataAuditError, "outside dataset date_range"):
+            audit.audit_report(dataset, 5)
+
+    def test_rejects_candles_for_unrequested_instrument(self):
+        dataset = {
+            "date_range": {"from": "2026-01-05", "to": "2026-01-05"},
+            "requested_instruments": [{"exchange": "NSE", "symbol": "AAA", "isin": "INE000A01001"}],
+            "candles": [candle("09:15:00")],
+        }
+        dataset["candles"][0]["symbol"] = "ZZZ"
+        dataset["candles"][0]["isin"] = "INE000Z01001"
+        with self.assertRaisesRegex(audit.DataAuditError, "absent from requested_instruments"):
+            audit.audit_report(dataset, 5)
+
     def test_rejects_malformed_requested_instrument_metadata(self):
         dataset = {
             "date_range": {"from": "2026-01-05", "to": "2026-01-05"},
