@@ -157,6 +157,40 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(builder.ArchiveBuildError, "must stay within the source directory"):
             self.build()
 
+
+    def test_rejects_malformed_snapshot_source_urls(self):
+        for source in ("https://", "https:///missing-host",
+                       "https:// bad.example/path", "https://bad.example/has space",
+                       "https://user:password@example.com/report",
+                       "https://example.com:invalid/report"):
+            with self.subTest(source=source):
+                self.write_snapshot("2025-01", [A])
+                path = self.snapshots / "2025-01.csv"
+                path.write_text(path.read_text().replace(URL, source), encoding="utf-8")
+                self.write_events([])
+                with self.assertRaisesRegex(builder.ArchiveBuildError, "valid HTTPS URL"):
+                    self.build()
+                path.unlink()
+                self.changes.unlink(missing_ok=True)
+
+    def test_rejects_malformed_change_event_source_urls(self):
+        for source in ("https://", "https:///missing-host",
+                       "https:// bad.example/path", "https://bad.example/has space",
+                       "https://user:password@example.com/notice",
+                       "https://example.com:invalid/notice"):
+            with self.subTest(source=source):
+                self.write_snapshot("2025-01", [A])
+                self.write_snapshot("2025-02", [A, B])
+                self.write_events([("2025-02-10", "ADD", B[0], "", B[1])])
+                self.changes.write_text(
+                    self.changes.read_text(encoding="utf-8").replace(URL, source),
+                    encoding="utf-8")
+                with self.assertRaisesRegex(builder.ArchiveBuildError, "valid HTTPS URL"):
+                    self.build()
+                for path in self.snapshots.glob("*.csv"):
+                    path.unlink()
+                self.changes.unlink(missing_ok=True)
+
     def test_rejects_change_without_source_url(self):
         self.write_snapshot("2025-01", [A])
         self.write_snapshot("2025-02", [A, B])
