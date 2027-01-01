@@ -326,7 +326,10 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
             })
     return {
         "provider": "upstox",
-        "exchange_selection": ",".join(sorted({row["exchange"] for row in rows})),
+        "exchange_selection": ",".join(sorted({
+            row["exchange"] for row in rows
+            if isinstance(row, dict) and isinstance(row.get("exchange"), str)
+        })),
         "interval_minutes": interval,
         "strategy": strategy,
         "paper": True,
