@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Optional Telegram notifications with local deduplication; no trading actions."""
+import contextlib
 import datetime
 import json
 import math
 import os
 import pathlib
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,25 +33,93 @@ def format_alert(alert):
     )
 
 
-def _load_state(path):
+@contextlib.contextmanager
+def _state_lock(path):
+    """Lock alert-state read/send/write transactions across processes."""
+    target = pathlib.Path(path).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = str(target) + ".lock"
     try:
-        state = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        handle = os.fdopen(fd, "r+b")
+    except OSError as exc:
+        raise AlertError("Cannot lock alert state: %s" % exc)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            if os.fstat(handle.fileno()).st_size == 0:
+                handle.write(b"\\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    except OSError as exc:
+        raise AlertError("Cannot lock alert state: %s" % exc)
+    finally:
+        handle.close()
+
+
+def _load_state(path):
+    target = pathlib.Path(path)
+    if target.is_symlink():
+        raise AlertError("Refusing to read alert state through a symlink")
+    try:
+        state = json.loads(target.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {"version": 1, "sent": []}
     except (OSError, ValueError) as exc:
         raise AlertError("Cannot read alert state: %s" % exc)
-    if not isinstance(state, dict) or not isinstance(state.get("sent"), list):
-        raise AlertError("Alert state must contain a sent array")
+    if (not isinstance(state, dict) or state.get("version") != 1
+            or not isinstance(state.get("sent"), list)
+            or any(not isinstance(item, str) or not item for item in state["sent"])
+            or len(state["sent"]) != len(set(state["sent"]))):
+        raise AlertError("Alert state has an invalid version or sent array")
     return state
 
 
 def _save_state(path, state):
     target = pathlib.Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        raise AlertError("Refusing to replace alert state through a symlink")
+    temporary = None
     try:
-        target.write_text(json.dumps(state, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    except (OSError, ValueError) as exc:
+        payload = json.dumps(state, indent=2, allow_nan=False) + "\\n"
+        fd, temporary = tempfile.mkstemp(prefix=target.name + ".", suffix=".tmp",
+                                         dir=str(target.parent))
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+        temporary = None
+        if os.name != "nt":
+            try:
+                directory_fd = os.open(str(target.parent), os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
+    except (OSError, TypeError, ValueError) as exc:
         raise AlertError("Cannot persist alert state: %s" % exc)
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
 
 
 def send_telegram(message, token=None, chat_id=None, timeout=15):
@@ -74,44 +144,44 @@ def send_telegram(message, token=None, chat_id=None, timeout=15):
 
 def dispatch_telegram(report, state_path, token=None, chat_id=None, sender=None):
     """Send actionable alerts once per trade/status/candle; persist only confirmed sends."""
-    state = _load_state(state_path)
-    sent = set(str(item) for item in state["sent"])
-    sender = sender or send_telegram
-    delivered, skipped = [], []
-    for alert in report.get("alerts", []):
-        if alert.get("status") == "IN_RANGE" or not alert.get("action_required"):
-            continue
-        key = "|".join(str(alert.get(field, "")) for field in
-                       ("trade_id", "status", "candle_timestamp"))
-        if key in sent:
-            skipped.append(key)
-            continue
-        sender(format_alert(alert), token=token, chat_id=chat_id)
-        sent.add(key)
-        state["sent"].append(key)
-        _save_state(state_path, state)
-        delivered.append(key)
-    return {"delivered": delivered, "skipped": skipped}
+    with _state_lock(state_path):
+        state = _load_state(state_path)
+        sent = set(str(item) for item in state["sent"])
+        sender = sender or send_telegram
+        delivered, skipped = [], []
+        for alert in report.get("alerts", []):
+            if alert.get("status") == "IN_RANGE" or not alert.get("action_required"):
+                continue
+            key = "|".join(str(alert.get(field, "")) for field in
+                           ("trade_id", "status", "candle_timestamp"))
+            if key in sent:
+                skipped.append(key)
+                continue
+            sender(format_alert(alert), token=token, chat_id=chat_id)
+            sent.add(key)
+            state["sent"].append(key)
+            _save_state(state_path, state)
+            delivered.append(key)
+        return {"delivered": delivered, "skipped": skipped}
 
 
-def main(argv=None):
-    import argparse
-    parser = argparse.ArgumentParser(description="Send deduplicated Telegram notifications for monitor JSON")
-    parser.add_argument("--report", required=True)
-    parser.add_argument("--state", default="trader-india/alert_state.json")
-    args = parser.parse_args(argv)
-    try:
-        report = json.loads(pathlib.Path(args.report).read_text(encoding="utf-8"))
-        result = dispatch_telegram(report, args.state)
-        print(json.dumps(result, indent=2))
-        return 0
-    except (OSError, ValueError, AlertError) as exc:
-        parser.exit(1, "alerts.py: %s\n" % exc)
+    def main(argv=None):
+        import argparse
+        parser = argparse.ArgumentParser(description="Send deduplicated Telegram notifications for monitor JSON")
+        parser.add_argument("--report", required=True)
+        parser.add_argument("--state", default="trader-india/alert_state.json")
+        args = parser.parse_args(argv)
+        try:
+            report = json.loads(pathlib.Path(args.report).read_text(encoding="utf-8"))
+            result = dispatch_telegram(report, args.state)
+            print(json.dumps(result, indent=2))
+            return 0
+        except (OSError, ValueError, AlertError) as exc:
+            parser.exit(1, "alerts.py: %s\n" % exc)
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
+    if __name__ == "__main__":
+        raise SystemExit(main())
 
 def format_signal_alert(result):
     """Format one validated ORB paper-trade plan without inventing strategy evidence."""
@@ -171,42 +241,44 @@ def format_signal_alert(result):
 
 def dispatch_scan_telegram(report, state_path, token=None, chat_id=None, sender=None):
     """Notify once for each fully validated PLAN_READY ORB signal in a complete paper scan."""
-    if not isinstance(report, dict):
-        raise AlertError("Scanner report must be an object")
-    if report.get("paper") is not True or report.get("live_trading_enabled") is not False:
-        raise AlertError("Telegram signal alerts require paper=true and live_trading_enabled=false")
-    if str(report.get("strategy", "")).lower() != "orb":
-        raise AlertError("Telegram signal alerts require an ORB scan")
-    if report.get("errors"):
-        raise AlertError("Scan contains data errors; refusing notifications from a partial scan")
-    results = report.get("results")
-    if not isinstance(results, list):
-        raise AlertError("Scanner report must contain a results array")
-    state = _load_state(state_path)
-    if any(not isinstance(item, str) for item in state["sent"]):
-        raise AlertError("Alert state sent entries must be strings")
-    sent = set(state["sent"])
-    sender = sender or send_telegram
-    delivered, skipped = [], []
-    for result in results:
-        if not isinstance(result, dict):
-            raise AlertError("Scanner report contains a malformed result")
-        plan = result.get("trade_plan") or {}
-        if plan.get("status") != "PLAN_READY":
-            continue
-        message = format_signal_alert(result)
-        signal = result.get("signal_check") or {}
-        stamp = plan.get("signal_time") or (signal.get("trigger") or {}).get("time")
-        key = "|".join(str(value) for value in (
-            "ORB", result.get("exchange"), result.get("symbol"), stamp,
-            plan.get("entry"), plan.get("stop_loss"), plan.get("target"), plan.get("quantity")
-        ))
-        if key in sent:
-            skipped.append(key)
-            continue
-        sender(message, token=token, chat_id=chat_id)
-        sent.add(key)
-        state["sent"].append(key)
-        _save_state(state_path, state)
-        delivered.append(key)
-    return {"delivered": delivered, "skipped": skipped}
+    with _state_lock(state_path):
+        if not isinstance(report, dict):
+            raise AlertError("Scanner report must be an object")
+        if report.get("paper") is not True or report.get("live_trading_enabled") is not False:
+            raise AlertError("Telegram signal alerts require paper=true and live_trading_enabled=false")
+        if str(report.get("strategy", "")).lower() != "orb":
+            raise AlertError("Telegram signal alerts require an ORB scan")
+        if report.get("errors"):
+            raise AlertError("Scan contains data errors; refusing notifications from a partial scan")
+        results = report.get("results")
+        if not isinstance(results, list):
+            raise AlertError("Scanner report must contain a results array")
+        state = _load_state(state_path)
+        if any(not isinstance(item, str) for item in state["sent"]):
+            raise AlertError("Alert state sent entries must be strings")
+        sent = set(state["sent"])
+        sender = sender or send_telegram
+        delivered, skipped = [], []
+        for result in results:
+            if not isinstance(result, dict):
+                raise AlertError("Scanner report contains a malformed result")
+            plan = result.get("trade_plan") or {}
+            if plan.get("status") != "PLAN_READY":
+                continue
+            message = format_signal_alert(result)
+            signal = result.get("signal_check") or {}
+            stamp = plan.get("signal_time") or (signal.get("trigger") or {}).get("time")
+            key = "|".join(str(value) for value in (
+                "ORB", result.get("exchange"), result.get("symbol"), stamp,
+                plan.get("entry"), plan.get("stop_loss"), plan.get("target"), plan.get("quantity")
+            ))
+            if key in sent:
+                skipped.append(key)
+                continue
+            sender(message, token=token, chat_id=chat_id)
+            sent.add(key)
+            state["sent"].append(key)
+            _save_state(state_path, state)
+            delivered.append(key)
+        return {"delivered": delivered, "skipped": skipped}
+
