@@ -53,6 +53,15 @@ class TradeMonitorTests(unittest.TestCase):
         with self.assertRaisesRegex(monitor.MonitorError, "current time must include a timezone"):
             monitor.monitor_open_trades({"trades": []}, [], now=datetime.datetime(2026, 12, 28, 10, 0))
 
+    def test_rejects_non_datetime_monitor_clock(self):
+        for value in ("2026-12-28T10:00:00+05:30", 0, []):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(
+                        monitor.MonitorError, "timezone-aware datetime"):
+                    monitor.monitor_open_trades(
+                        {"trades": []}, [], now=value
+                    )
+
     def test_reports_in_range(self):
         result = monitor.evaluate_trade(self.trade, self.candle())
         self.assertEqual(result["status"], "IN_RANGE")
