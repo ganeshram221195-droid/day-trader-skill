@@ -140,6 +140,22 @@ class IndiaTradePlanTests(unittest.TestCase):
                 item, capital_inr=25000, max_loss_per_trade_inr=125
             )
 
+    def test_rejects_arithmetic_overflow_in_trade_plan(self):
+        cases = (
+            {"risk_reward": 1e308},
+            {"slippage_per_share_inr": 1e308},
+            {"tick_size": 1e-308},
+        )
+        for override in cases:
+            kwargs = {
+                "capital_inr": 25000,
+                "max_loss_per_trade_inr": 125,
+            }
+            kwargs.update(override)
+            with self.subTest(override=override):
+                with self.assertRaises(plan.TradePlanError):
+                    build_plan(signal(), **kwargs)
+
     def test_rejects_invalid_risk_settings(self):
         with self.assertRaises(plan.TradePlanError):
             build_plan(signal(), capital_inr=25000,
