@@ -230,7 +230,7 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
                 raise MonitorError(
                     "Market data is stale; latest candle ended more than 2 minutes ago"
                 )
-            if now_ist >= market_close and latest_bar_end != market_close:
+            if now_ist >= market_close and latest_bar_end < market_close:
                 raise MonitorError(
                     "Completed-session market data is incomplete; latest candle does not end at 15:30"
                 )
