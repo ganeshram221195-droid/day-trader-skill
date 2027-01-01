@@ -219,6 +219,71 @@ class UpstoxScannerTests(unittest.TestCase):
 
 
 
+    def test_historical_scan_never_creates_actionable_trade_plan(self):
+        import datetime
+        rows = [{
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+            "tick_size": 0.05, "tick_size_verified": True,
+        }]
+        signal = {
+            "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
+            "opening_range_low": 99.0,
+            "trigger": {"time": "2026-12-28T09:35:00+05:30", "close": 103.5},
+        }
+        settings = {
+            "capital_inr": 25000, "max_loss_per_trade_inr": 250,
+            "max_position_value_inr": 25000, "risk_reward": 2.0,
+            "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.05,
+            "instrument_tick_sizes": {"NSE:INE123A01016": 0.05},
+        }
+        with patch.object(scanner.upstox, "fetch_historical_candles", return_value=[]), \
+             patch.object(scanner.orb, "evaluate_orb", return_value=signal):
+            report = scanner.run_scan(
+                rows, interval=5, strategy="orb",
+                from_date="2026-12-28", to_date="2026-12-28",
+                now=datetime.datetime(2026, 12, 28, 10, 0,
+                                      tzinfo=datetime.timezone(
+                                          datetime.timedelta(hours=5, minutes=30))),
+                plan_settings=settings,
+            )
+        self.assertEqual(report["results"][0]["trade_plan"]["status"],
+                         "REVALIDATION_REQUIRED")
+        self.assertIn("Historical scans are research-only",
+                      report["results"][0]["trade_plan"]["reason"])
+
+    def test_closed_session_never_creates_actionable_trade_plan(self):
+        import datetime
+        ist = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+        rows = [{
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+            "tick_size": 0.05, "tick_size_verified": True,
+        }]
+        signal = {
+            "status": "TRIGGERED", "exchange": "NSE", "symbol": "AAA",
+            "opening_range_low": 99.0,
+            "trigger": {"time": "2026-12-28T15:25:00+05:30", "close": 103.5},
+        }
+        bars = [{"timestamp": "2026-12-28T15:25:00+05:30"}]
+        settings = {
+            "capital_inr": 25000, "max_loss_per_trade_inr": 250,
+            "max_position_value_inr": 25000, "risk_reward": 2.0,
+            "estimated_round_trip_cost_inr": 5.0, "slippage_per_share_inr": 0.05,
+            "instrument_tick_sizes": {"NSE:INE123A01016": 0.05},
+        }
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=bars), \
+             patch.object(scanner.orb, "evaluate_orb", return_value=signal):
+            report = scanner.run_scan(
+                rows, interval=5, strategy="orb",
+                now=datetime.datetime(2026, 12, 28, 15, 35, tzinfo=ist),
+                plan_settings=settings,
+            )
+        self.assertEqual(report["results"][0]["trade_plan"]["status"],
+                         "REVALIDATION_REQUIRED")
+        self.assertIn("regular market session is closed",
+                      report["results"][0]["trade_plan"]["reason"])
+
     def test_old_breakout_does_not_create_a_fresh_trade_plan(self):
         rows = [{
             "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
