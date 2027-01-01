@@ -101,6 +101,19 @@ class PaperAnalyticsTests(unittest.TestCase):
                         "status": "OPEN", "planned_risk_inr": value,
                     }]})
 
+    def test_rejects_unsupported_ledger_schema_version(self):
+        for version in (0, 2, True, "1"):
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(analytics.AnalyticsError, "Unsupported paper ledger schema version"):
+                    analytics.build_report({"version": version, "trades": []})
+
+    def test_rejects_negative_open_trade_risk(self):
+        with self.assertRaisesRegex(analytics.AnalyticsError, "negative planned_risk_inr"):
+            analytics.build_report({"trades": [{
+                "trade_id": "negative-risk", "trade_date": "2026-12-01",
+                "status": "OPEN", "planned_risk_inr": -1,
+            }]})
+
     def test_open_trade_risk_must_be_finite(self):
         with self.assertRaisesRegex(analytics.AnalyticsError, "planned_risk_inr"):
             analytics.build_report({"trades": [
