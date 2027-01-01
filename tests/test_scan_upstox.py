@@ -81,6 +81,28 @@ class UpstoxScannerTests(unittest.TestCase):
         with self.assertRaises(scanner.upstox.UpstoxDataError):
             scanner.run_scan([], interval=1, strategy="orb")
 
+    def test_run_scan_rejects_malformed_top_level_arguments(self):
+        cases = (
+            (None, 5, "data", None),
+            ([], True, "data", None),
+            ([], 4, "data", None),
+            ([], 5, "unknown", None),
+            ([], 5, "data", 0),
+            ([], 5, "data", -1),
+            ([], 5, "data", True),
+        )
+        for rows, interval, strategy, limit in cases:
+            with self.subTest(rows=rows, interval=interval, strategy=strategy, limit=limit):
+                with self.assertRaises(scanner.upstox.UpstoxDataError):
+                    scanner.run_scan(rows, interval=interval, strategy=strategy, limit=limit)
+
+    def test_run_scan_reports_malformed_registry_rows_without_aborting(self):
+        report = scanner.run_scan([None, {"exchange": "NSE"}])
+        self.assertEqual(report["results"], [])
+        self.assertEqual(len(report["errors"]), 2)
+        self.assertEqual(report["errors"][0]["row"], 0)
+        self.assertEqual(report["errors"][1]["exchange"], "NSE")
+
 
     def test_triggered_signal_builds_manual_trade_plan(self):
         signal = {
