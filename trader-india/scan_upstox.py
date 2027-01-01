@@ -332,6 +332,17 @@ def main(argv=None):
     parser.add_argument("--notification-state", default=str(HERE / "alert_state.json"), help="Private local Telegram notification deduplication state")
     args = parser.parse_args(argv)
     try:
+        if args.out:
+            target = pathlib.Path(args.out)
+            protected = [pathlib.Path(args.registry), pathlib.Path(args.config)]
+            if args.journal:
+                protected.append(pathlib.Path(args.journal))
+            if args.telegram_alerts:
+                protected.append(pathlib.Path(args.notification_state))
+            if any(target.resolve() == source.resolve() for source in protected):
+                raise upstox.UpstoxDataError("Output path must differ from registry, config, journal and notification-state inputs")
+            if target.exists() or target.is_symlink():
+                raise upstox.UpstoxDataError("Output path already exists; refusing to overwrite scan report")
         if args.journal and args.limit is not None:
             raise upstox.UpstoxDataError(
                 "--journal requires a complete-universe scan; remove --limit"
@@ -373,7 +384,8 @@ def main(argv=None):
                 report["telegram_notification_error"] = str(exc)
         rendered = json.dumps(report, indent=2)
         if args.out:
-            with open(args.out, "w", encoding="utf-8") as handle:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8") as handle:
                 handle.write(rendered + "\n")
         print(rendered)
         return 0 if report["results"] and not report["errors"] else 1
