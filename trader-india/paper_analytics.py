@@ -152,7 +152,15 @@ def main(argv=None):
         report = build_report(ledger_module.load_ledger(args.ledger))
         rendered = json.dumps(report, indent=2)
         if args.out:
-            pathlib.Path(args.out).write_text(rendered + "\n", encoding="utf-8")
+            target = pathlib.Path(args.out)
+            source = pathlib.Path(args.ledger)
+            if target.resolve() == source.resolve():
+                raise AnalyticsError("Output path must differ from ledger input")
+            if target.exists() or target.is_symlink():
+                raise AnalyticsError("Output path already exists; refusing to overwrite analytics report")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8") as handle:
+                handle.write(rendered + "\n")
         print(rendered)
         return 0
     except (ledger_module.PaperLedgerError, AnalyticsError, OSError) as exc:
