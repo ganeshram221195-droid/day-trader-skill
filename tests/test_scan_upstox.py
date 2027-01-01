@@ -628,5 +628,17 @@ class UpstoxScannerTests(unittest.TestCase):
             load_registry.assert_not_called()
             self.assertEqual(registry.read_text(encoding="utf-8"), "[]")
 
+    def test_cli_rejects_deferred_telegram_options(self):
+        import contextlib
+        import io
+        for option in ("--telegram-alerts", "--notification-state"):
+            with self.subTest(option=option):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    with self.assertRaises(SystemExit) as raised:
+                        scanner.main([option])
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn("unrecognized arguments", stderr.getvalue())
+
 if __name__ == "__main__":
     unittest.main()

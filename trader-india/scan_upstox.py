@@ -417,18 +417,14 @@ def main(argv=None):
     parser.add_argument("--limit", type=int)
     parser.add_argument("--out")
     parser.add_argument("--journal", help="Optionally append successful ORB scan observations to a local JSONL journal")
-    parser.add_argument("--telegram-alerts", action="store_true", help="Send Telegram alerts for validated PLAN_READY ORB paper signals")
-    parser.add_argument("--notification-state", default=str(HERE / "alert_state.json"), help="Private local Telegram notification deduplication state")
-    args = parser.parse_args(argv)
+      args = parser.parse_args(argv)
     try:
         if args.out:
             target = pathlib.Path(args.out)
             protected = [pathlib.Path(args.registry), pathlib.Path(args.config)]
             if args.journal:
                 protected.append(pathlib.Path(args.journal))
-            if args.telegram_alerts:
-                protected.append(pathlib.Path(args.notification_state))
-            if any(target.resolve() == source.resolve() for source in protected):
+             if any(target.resolve() == source.resolve() for source in protected):
                 raise upstox.UpstoxDataError("Output path must differ from registry, config, journal and notification-state inputs")
             if target.exists() or target.is_symlink():
                 raise upstox.UpstoxDataError("Output path already exists; refusing to overwrite scan report")
@@ -438,11 +434,7 @@ def main(argv=None):
             )
         if args.journal and args.strategy != "orb":
             raise upstox.UpstoxDataError("--journal can only be used with --strategy orb")
-        if args.telegram_alerts and args.strategy != "orb":
-            raise upstox.UpstoxDataError("--telegram-alerts can only be used with --strategy orb")
-        if args.telegram_alerts and args.limit is not None:
-            raise upstox.UpstoxDataError("--telegram-alerts requires a complete-universe scan; remove --limit")
-        exchanges = market.selected_exchanges(args.exchange)
+         exchanges = market.selected_exchanges(args.exchange)
         rows = load_registry(args.registry, exchanges)
         config = load_config(args.config)
         settings = build_plan_settings(config)
@@ -464,18 +456,7 @@ def main(argv=None):
             journal_result = journal_scan_report(report, args.journal)
         if journal_result is not None:
             report["signal_journal"] = journal_result
-        if args.telegram_alerts:
-            alert_spec = importlib.util.spec_from_file_location("india_alerts", HERE / "alerts.py")
-            telegram_alerts = importlib.util.module_from_spec(alert_spec)
-            alert_spec.loader.exec_module(telegram_alerts)
-            try:
-                report["telegram_notifications"] = telegram_alerts.dispatch_scan_telegram(
-                    report, args.notification_state
-                )
-            except telegram_alerts.AlertError as exc:
-                # Notification failure must not alter the scan or trading decision.
-                report["telegram_notification_error"] = str(exc)
-        rendered = json.dumps(report, indent=2)
+         rendered = json.dumps(report, indent=2)
         if args.out:
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("x", encoding="utf-8") as handle:
