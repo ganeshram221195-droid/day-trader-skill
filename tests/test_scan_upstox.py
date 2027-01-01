@@ -81,6 +81,20 @@ class UpstoxScannerTests(unittest.TestCase):
         with self.assertRaises(scanner.upstox.UpstoxDataError):
             scanner.run_scan([], interval=1, strategy="orb")
 
+    def test_run_scan_rejects_malformed_daily_risk_gate_before_fetching(self):
+        cases = (
+            [],
+            {"allowed": 1, "reasons": []},
+            {"allowed": True, "reasons": ["unexpected blocker"]},
+            {"allowed": False, "reasons": []},
+            {"allowed": False, "reasons": [""]},
+            {"allowed": False, "reasons": [None]},
+        )
+        for gate in cases:
+            with self.subTest(gate=gate):
+                with self.assertRaises(scanner.upstox.UpstoxDataError):
+                    scanner.run_scan([], daily_risk_gate=gate)
+
     def test_run_scan_rejects_malformed_top_level_arguments(self):
         cases = (
             (None, 5, "data", None),
