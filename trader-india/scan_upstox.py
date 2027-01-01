@@ -122,8 +122,16 @@ def build_plan_settings(config):
         if (len(parts) != 2 or parts[0] not in ("NSE", "BSE")
                 or len(parts[1]) != 12 or not parts[1].startswith("IN")):
             raise upstox.UpstoxDataError("Invalid tick-size mapping key: %s" % key)
-        if (isinstance(value, bool) or not isinstance(value, (int, float))
-                or not math.isfinite(value) or value <= 0):
+        try:
+            valid_tick_size = (
+                not isinstance(value, bool)
+                and isinstance(value, (int, float))
+                and math.isfinite(value)
+                and value > 0
+            )
+        except (OverflowError, TypeError, ValueError):
+            valid_tick_size = False
+        if not valid_tick_size:
             raise upstox.UpstoxDataError("Tick size for %s must be a finite positive number" % key)
     return {
         "capital_inr": config.get("capital_inr"),
