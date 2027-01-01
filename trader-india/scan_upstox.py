@@ -201,14 +201,27 @@ def create_plan_for_signal(signal, row, settings):
 
 def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
              limit=None, now=None, plan_settings=None, daily_risk_gate=None):
+    if not isinstance(rows, (list, tuple)):
+        raise upstox.UpstoxDataError("Scanner rows must be a list or tuple")
+    if (isinstance(interval, bool) or not isinstance(interval, int)
+            or interval not in (1, 2, 3, 5, 10, 15)):
+        raise upstox.UpstoxDataError("Scanner interval must be a supported positive integer")
+    if strategy not in ("data", "orb"):
+        raise upstox.UpstoxDataError("Scanner strategy must be data or orb")
+    if limit is not None and (
+            isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0):
+        raise upstox.UpstoxDataError("Scanner limit must be a positive integer")
     if strategy == "orb" and interval != 5:
         raise upstox.UpstoxDataError("India ORB requires 5-minute candles")
     if bool(from_date) != bool(to_date):
         raise upstox.UpstoxDataError("Provide both --from-date and --to-date for historical scans")
-    if limit:
+    if limit is not None:
         rows = rows[:limit]
     results, errors = [], []
-    for row in rows:
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            errors.append({"row": index, "error": "Instrument registry row must be a JSON object"})
+            continue
         try:
             if from_date:
                 bars = upstox.fetch_historical_candles(
@@ -304,8 +317,13 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
                         if plan.get("status") == "PLAN_READY" and daily_risk_gate and not daily_risk_gate.get("allowed", False):
                             result["trade_plan"] = {"status": "RISK_LIMIT_BLOCKED", "reason": "; ".join(daily_risk_gate.get("reasons", []))}
             results.append(result)
-        except (upstox.UpstoxDataError, orb.OrbError, trade_plan.TradePlanError) as exc:
-            errors.append({"exchange": row["exchange"], "symbol": row["symbol"], "error": str(exc)})
+        except (upstox.UpstoxDataError, orb.OrbError, trade_plan.TradePlanError,
+                KeyError, TypeError, ValueError) as exc:
+            errors.append({
+                "exchange": row.get("exchange") if isinstance(row.get("exchange"), str) else None,
+                "symbol": row.get("symbol") if isinstance(row.get("symbol"), str) else None,
+                "error": str(exc),
+            })
     return {
         "provider": "upstox",
         "exchange_selection": ",".join(sorted({row["exchange"] for row in rows})),
