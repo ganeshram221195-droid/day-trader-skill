@@ -108,8 +108,14 @@ def main(argv=None):
         ledger = ledger_module.load_ledger(args.ledger)
         rendered = render_dashboard(ledger)
         target = pathlib.Path(args.out)
+        source = pathlib.Path(args.ledger)
+        if target.resolve() == source.resolve():
+            raise ValueError("Output path must differ from ledger input")
+        if target.exists() or target.is_symlink():
+            raise FileExistsError("Output path already exists; refusing to overwrite paper journal")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(rendered + "\n", encoding="utf-8")
+        with target.open("x", encoding="utf-8") as handle:
+            handle.write(rendered + "\n")
         print("Created local paper journal: %s" % target)
         print("Closed trades: %s | Open trades: %s" % (
             analytics.build_report(ledger)["summary"]["closed_trade_count"],
