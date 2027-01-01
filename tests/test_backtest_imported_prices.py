@@ -237,6 +237,30 @@ class ImportedPriceBacktestTests(unittest.TestCase):
                 destination.resolve(),
             )
 
+    def test_cli_refuses_to_overwrite_existing_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            inputs = []
+            for name in ("dataset", "universe", "config", "calendar"):
+                path = root / (name + ".json")
+                path.write_text("{}", encoding="utf-8")
+                inputs.append(path)
+            output = root / "existing-report.json"
+            output.write_text("preserve this earlier report\\n", encoding="utf-8")
+            argv = [
+                "--dataset", str(inputs[0]), "--universe", str(inputs[1]),
+                "--config", str(inputs[2]), "--calendar", str(inputs[3]),
+                "--from-date", "2026-01-01", "--to-date", "2026-01-31",
+                "--split-date", "2026-01-15", "--out", str(output),
+            ]
+            from unittest.mock import patch
+            with patch.object(module, "run_imported_backtest", return_value={}) as replay:
+                self.assertEqual(module.main(argv), 1)
+                replay.assert_called_once()
+            self.assertEqual(
+                output.read_text(encoding="utf-8"), "preserve this earlier report\\n"
+            )
+
     def test_reports_candidate_sessions_without_observed_candles(self):
         report = self.run_it()
         coverage = report["session_coverage_diagnostic"]
