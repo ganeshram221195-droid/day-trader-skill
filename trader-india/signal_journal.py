@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Append deduplicated ORB scanner observations to a local JSONL journal."""
 import argparse
+import contextlib
 import datetime
 import importlib.util
 import json
+import os
 import pathlib
 import sys
 from zoneinfo import ZoneInfo
@@ -14,6 +16,37 @@ IST = ZoneInfo("Asia/Kolkata")
 
 class SignalJournalError(ValueError):
     pass
+
+
+@contextlib.contextmanager
+def _journal_lock(path):
+    """Serialize journal read/dedupe/append operations across processes."""
+    target = pathlib.Path(path).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = str(target) + ".lock"
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    handle = os.fdopen(fd, "r+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            if os.fstat(handle.fileno()).st_size == 0:
+                handle.write(b"\\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    finally:
+        handle.close()
 
 
 def _read_existing(path):
@@ -119,31 +152,48 @@ def record_report(report, path):
     results = report.get("results")
     if not isinstance(results, list):
         raise SignalJournalError("Scanner report must contain a results array")
-    existing, keys = _read_existing(path)
-    additions = []
-    duplicates_skipped = 0
-    observations_skipped = 0
-    for result in results:
-        if not isinstance(result, dict):
-            raise SignalJournalError("Scanner report contains a malformed result")
-        observation = _observation(result, report)
-        if observation is None:
-            observations_skipped += 1
-            continue
-        if observation["dedupe_key"] in keys:
-            duplicates_skipped += 1
-            continue
-        keys.add(observation["dedupe_key"])
-        additions.append(observation)
-    if additions:
-        target = pathlib.Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            with target.open("a", encoding="utf-8") as handle:
-                for item in additions:
-                    handle.write(json.dumps(item, separators=(",", ":"), allow_nan=False) + "\n")
-        except (OSError, ValueError) as exc:
-            raise SignalJournalError("Cannot append signal journal: %s" % exc)
+    target = pathlib.Path(path)
+    with _journal_lock(target):
+        if target.is_symlink():
+            raise SignalJournalError("Refusing to append to a symlink used as the signal journal")
+        existing, keys = _read_existing(target)
+        additions = []
+        duplicates_skipped = 0
+        observations_skipped = 0
+        for result in results:
+            if not isinstance(result, dict):
+                raise SignalJournalError("Scanner report contains a malformed result")
+            observation = _observation(result, report)
+            if observation is None:
+                observations_skipped += 1
+                continue
+            if observation["dedupe_key"] in keys:
+                duplicates_skipped += 1
+                continue
+            keys.add(observation["dedupe_key"])
+            additions.append(observation)
+        if additions:
+            payload = "".join(
+                json.dumps(item, separators=(",", ":"), allow_nan=False) + "\\n"
+                for item in additions
+            ).encode("utf-8")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+            if hasattr(os, "O_BINARY"):
+                flags |= os.O_BINARY
+            try:
+                fd = os.open(str(target), flags, 0o600)
+                try:
+                    view = memoryview(payload)
+                    while view:
+                        written = os.write(fd, view)
+                        if written <= 0:
+                            raise OSError("Signal journal append made no progress")
+                        view = view[written:]
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+            except (OSError, ValueError) as exc:
+                raise SignalJournalError("Cannot append signal journal: %s" % exc)
     return {"path": str(path), "existing_records": len(existing),
             "new_records": len(additions), "duplicates_skipped": duplicates_skipped,
             "observations_skipped": observations_skipped}
