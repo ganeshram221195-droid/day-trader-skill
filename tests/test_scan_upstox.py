@@ -544,6 +544,7 @@ class UpstoxScannerTests(unittest.TestCase):
             {"NSE:INE123A01016": True},
             {"NSE:INE123A01016": float("nan")},
             {"NSE:INE123A01016": float("inf")},
+            {"NSE:INE123A01016": 10 ** 10000},
             {"OTHER:INE123A01016": 0.05},
         )
         for mapping in cases:
