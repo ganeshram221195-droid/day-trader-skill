@@ -91,16 +91,23 @@ def load_holidays(config, exchange="NSE"):
     exchange = normalize_exchange(exchange)
     if exchange == "BOTH":
         raise MarketConfigError("Load holidays for NSE or BSE individually")
+    if not isinstance(config, dict):
+        raise MarketConfigError("Holiday configuration must be a JSON object")
     key = exchange.lower() + "_holidays"
     raw = config.get(key, [])
     if not isinstance(raw, list):
         raise MarketConfigError("%s must be a list of YYYY-MM-DD strings" % key)
     holidays = set()
     for item in raw:
+        if not isinstance(item, str):
+            raise MarketConfigError("Invalid %s holiday date: %r" % (exchange, item))
         try:
-            holidays.add(datetime.date.fromisoformat(str(item)).isoformat())
+            parsed = datetime.date.fromisoformat(item)
         except ValueError:
             raise MarketConfigError("Invalid %s holiday date: %r" % (exchange, item))
+        if parsed.isoformat() != item:
+            raise MarketConfigError("Invalid %s holiday date: %r; expected YYYY-MM-DD" % (exchange, item))
+        holidays.add(item)
     return holidays
 
 
