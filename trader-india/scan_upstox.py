@@ -323,6 +323,8 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
 
 def journal_scan_report(report, journal_path):
     """Append a complete, successful ORB report to the local signal journal."""
+    if not isinstance(report, dict):
+        raise upstox.UpstoxDataError("Scanner report must be a JSON object")
     if str(report.get("strategy", "")).lower() != "orb":
         raise upstox.UpstoxDataError("--journal can only be used with --strategy orb")
     if report.get("errors"):
