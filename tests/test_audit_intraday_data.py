@@ -1,5 +1,9 @@
+import contextlib
 import importlib.util
+import io
+import json
 import pathlib
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).parents[1]
@@ -219,6 +223,31 @@ class IntradayAuditTests(unittest.TestCase):
             {"INE000A01001", "INE000B01001"},
         )
         self.assertTrue(all(item["observed_intervals"] == 1 for item in result["sessions"]))
+
+
+    def test_cli_refuses_to_overwrite_existing_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / "input.json"
+            output = root / "report.json"
+            source.write_text(json.dumps({"candles": []}), encoding="utf-8")
+            output.write_text("preserve-me", encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = audit.main(["--input", str(source), "--out", str(output)])
+            self.assertEqual(status, 1)
+            self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
+
+    def test_cli_rejects_output_that_aliases_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = pathlib.Path(directory) / "input.json"
+            original = json.dumps({"candles": []})
+            source.write_text(original, encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = audit.main(["--input", str(source), "--out", str(source)])
+            self.assertEqual(status, 1)
+            self.assertEqual(source.read_text(encoding="utf-8"), original)
 
 
 if __name__ == "__main__":
