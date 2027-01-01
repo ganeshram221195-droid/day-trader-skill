@@ -73,12 +73,14 @@ def load_inputs(registry_path, config_path, exchange="NSE", limit=None):
         tick_value = row.get("tick_size")
         if tick_value is None:
             tick_value = tick_sizes.get("%s:%s" % identity)
+        if isinstance(tick_value, bool) or not isinstance(tick_value, (int, float)):
+            raise upstox.UpstoxDataError(
+                "Missing verified rupee tick size for %s:%s; tick size must be a JSON number" % identity
+            )
         try:
             tick = float(tick_value)
-        except (TypeError, ValueError):
-            raise upstox.UpstoxDataError(
-                "Missing verified rupee tick size for %s:%s; configure instrument_tick_sizes" % identity
-            )
+        except (OverflowError, TypeError, ValueError):
+            raise upstox.UpstoxDataError("Tick size must be finite and positive for %s:%s" % identity)
         if not __import__("math").isfinite(tick) or tick <= 0:
             raise upstox.UpstoxDataError("Tick size must be finite and positive for %s:%s" % identity)
         selected.append({"exchange": exchange, "symbol": symbol, "isin": row.get("isin"), "instrument_key": key, "tick_size": tick})
@@ -221,7 +223,7 @@ def run_split_backtest(rows, config, from_date, to_date, split_date, interval=5,
             }
         except point_in_time_universe.UniverseError as exc:
             raise upstox.UpstoxDataError(str(exc))
-    action_config = config.get("corporate_actions_adjustment") or {}
+    action_config = config.get("corporate_actions_adjustment", {})
     if not isinstance(action_config, dict):
         raise upstox.UpstoxDataError("corporate_actions_adjustment must be a JSON object")
     adjustment_enabled = action_config.get("enabled", False)

@@ -92,6 +92,29 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(runner.upstox.UpstoxDataError, "Unverified or missing instrument key"):
                 runner.load_inputs(registry, config)
 
+    def test_load_inputs_rejects_boolean_and_string_tick_sizes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = self.write_json(folder, "config.json", self.config())
+            for value in (True, "0.05"):
+                with self.subTest(source="registry", value=value):
+                    registry = self.write_json(folder, "registry.json", [
+                        self.registry_row(tick_size=value)
+                    ])
+                    with self.assertRaisesRegex(
+                            runner.upstox.UpstoxDataError, "tick size must be a JSON number"):
+                        runner.load_inputs(registry, config)
+            for value in (False, "0.05"):
+                with self.subTest(source="config", value=value):
+                    registry = self.write_json(folder, "registry.json", [
+                        self.registry_row(tick_size=None)
+                    ])
+                    config_path = self.write_json(folder, "config.json", self.config(
+                        instrument_tick_sizes={"NSE:AAA": value}
+                    ))
+                    with self.assertRaisesRegex(
+                            runner.upstox.UpstoxDataError, "tick size must be a JSON number"):
+                        runner.load_inputs(registry, config_path)
+
     def test_load_inputs_rejects_malformed_tick_size_mapping(self):
         with tempfile.TemporaryDirectory() as folder:
             registry = self.write_json(folder, "registry.json", [self.registry_row()])
@@ -237,6 +260,21 @@ class UpstoxBacktestRunnerTests(unittest.TestCase):
         self.assertTrue(report["data_quality"]["universe"]["index_reconstitution_bias_possible"])
         self.assertTrue(report["data_quality"]["universe"]["price_history_survivorship_bias_possible"])
         self.assertTrue(report["data_quality"]["historical_universe_membership_reconstructed"])
+
+    def test_split_backtest_rejects_falsey_non_object_corporate_action_config(self):
+        rows = [{"exchange": "NSE", "symbol": "AAA",
+                 "instrument_key": "NSE_EQ|INE002A01018", "tick_size": 0.05}]
+        for value in ([], "", False, 0):
+            with self.subTest(value=value):
+                with mock.patch.object(runner, "fetch_period", return_value=([], [])):
+                    with self.assertRaisesRegex(
+                            runner.upstox.UpstoxDataError,
+                            "corporate_actions_adjustment must be a JSON object"):
+                        runner.run_split_backtest(
+                            rows, self.config(corporate_actions_adjustment=value),
+                            datetime.date(2026, 1, 1), datetime.date(2026, 1, 10),
+                            datetime.date(2026, 1, 5), pause_seconds=0
+                        )
 
     def test_corporate_action_adjustment_is_opt_in_and_reported(self):
         rows = [{"exchange": "NSE", "symbol": "AAA", "isin": "INE002A01018", "instrument_key": "NSE_EQ|INE002A01018",
