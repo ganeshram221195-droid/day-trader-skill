@@ -265,7 +265,7 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
                 "snapshots": [{
                     "snapshot_date": "2026-01-31", "file": "snapshot.json",
                     "sha256": digest("snapshot.json"),
-                    "source_urls": ["https://example.com/index"],
+                    "source_urls": ["https://example.com/a", "https://example.com/b"],
                     "evidence_files": {"source.html": digest("source.html")},
                     "member_count": 2,
                 }],
