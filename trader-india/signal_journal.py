@@ -187,10 +187,13 @@ def record_report(report, path):
             keys.add(observation["dedupe_key"])
             additions.append(observation)
         if additions:
-            payload = "".join(
-                json.dumps(item, separators=(",", ":"), allow_nan=False) + "\n"
-                for item in additions
-            ).encode("utf-8")
+            try:
+                payload = "".join(
+                    json.dumps(item, separators=(",", ":"), allow_nan=False) + "\n"
+                    for item in additions
+                ).encode("utf-8")
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise SignalJournalError("Cannot serialize signal journal observations: %s" % exc)
             flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
             if hasattr(os, "O_BINARY"):
                 flags |= os.O_BINARY
