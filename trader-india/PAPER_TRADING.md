@@ -235,31 +235,18 @@ The monitor does not close ledger trades and does not place, modify, or cancel
 orders. Verify the live quote and decide/manage any exit manually. It requires
 `UPSTOX_ANALYTICS_TOKEN` in the environment and a generated verified registry.
 
-## Optional Telegram alerts
+## Telegram notifications (deferred)
 
-The monitor prints JSON only. To receive a Telegram message for stop/target
-alerts, first create a Telegram bot with BotFather, start a private chat with
-that bot, and obtain the chat ID. Keep both values private and set them only
-in your local environment:
+Telegram notification delivery is intentionally deferred until the core India
+market-data, strategy, backtesting and paper-ledger workflows have completed
+their validation. Do not configure Telegram credentials or rely on
+`alerts.py` / `--telegram-alerts` as part of the current workflow.
 
-    export TELEGRAM_BOT_TOKEN="your_bot_token"
-    export TELEGRAM_CHAT_ID="your_chat_id"
-
-Run the monitor and save its report, then dispatch notifications:
-
-    python trader-india/monitor_trades.py --interval 1 --out monitor-report.json
-    python trader-india/alerts.py --report monitor-report.json
-
-The dispatcher sends only actionable stop/target/ambiguous alerts, not
-`IN_RANGE` updates. It deduplicates by trade ID, status and candle timestamp,
-so a new candle can produce a fresh alert. Confirmed deliveries are recorded
-in the local `trader-india/alert_state.json` file. A failed delivery is not
-marked as sent, allowing a retry. Keep this state file private and backed up.
-
-Telegram is an optional third-party delivery channel: message contents include
-symbol, trade ID, stop, target and candle range. Do not enable it if you do not
-want those details sent to Telegram. Notifications are informational only;
-verify the live quote and make any trade decision manually. No orders are sent.
+The legacy notification dispatcher remains in the repository for later
+reassessment, but continuous monitoring through `watch_trades.py` does not
+dispatch Telegram messages. Its result explicitly reports that notification
+delivery is skipped. This keeps the current validation path independent of
+third-party messaging availability and credentials.
 
 ## Run continuous market-hours monitoring
 
@@ -274,13 +261,12 @@ non-trading day. Use `--once` to run a single cycle (useful for a manual
 check or scheduler). The minimum polling interval is 15 seconds; 60 seconds
 is the default to limit REST API load.
 
-Telegram credentials remain optional until an actionable alert is generated.
-If Telegram delivery fails or credentials are absent, the watcher reports the
-notification error and continues polling; because failed deliveries are not
-marked as sent, the next cycle can retry. Keep the terminal/process running
-during the session. This is not a guaranteed real-time feed: REST candles can
-be delayed, incomplete, unavailable or rate-limited. Verify the live quote and
-make all trade decisions and exits manually. No order endpoints are used.
+The watcher performs read-only monitoring and reports price-level alerts and
+data errors. Telegram delivery is disabled during core validation; there is
+no notification retry loop. This is not a guaranteed real-time feed: REST
+candles can be delayed, incomplete, unavailable or rate-limited. Verify the
+live quote and make all trade decisions and exits manually. No order
+endpoints are used.
 
 
 ## Collect private historical candles from Upstox
