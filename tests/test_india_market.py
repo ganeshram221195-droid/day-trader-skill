@@ -41,6 +41,19 @@ class IndiaMarketTests(unittest.TestCase):
         self.assertTrue(market.is_regular_session_time(opened, 'BSE'))
         self.assertFalse(market.is_regular_session_time(closed, 'NSE'))
 
+    def test_holiday_configuration_requires_strict_iso_date_strings(self):
+        for config in (
+            None,
+            [],
+            {"nse_holidays": [20260105]},
+            {"nse_holidays": ["20260105"]},
+            {"nse_holidays": ["2026-1-5"]},
+            {"nse_holidays": ["2026-W02-1"]},
+        ):
+            with self.subTest(config=config):
+                with self.assertRaises(market.MarketConfigError):
+                    market.load_holidays(config, "NSE")
+
     def test_weekend_and_exchange_holidays(self):
         monday = datetime.date(2026, 1, 5)
         saturday = datetime.date(2026, 1, 3)
