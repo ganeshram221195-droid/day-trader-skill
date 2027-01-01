@@ -94,8 +94,16 @@ def _observation(result, report):
     exchange = raw_exchange.strip().upper()
     symbol = raw_symbol.strip().upper()
     isin = raw_isin.strip().upper()
-    latest = result.get("latest_bar") or {}
-    trigger = signal.get("trigger") or {}
+    latest = result.get("latest_bar")
+    trigger = signal.get("trigger")
+    if latest is None:
+        latest = {}
+    if trigger is None:
+        trigger = {}
+    if not isinstance(latest, dict):
+        raise SignalJournalError("Scanner latest_bar must be an object or null")
+    if not isinstance(trigger, dict):
+        raise SignalJournalError("Scanner signal trigger must be an object or null")
     observed_bar_time = trigger.get("time") or latest.get("timestamp")
     if not observed_bar_time:
         return None
