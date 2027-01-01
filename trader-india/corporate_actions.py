@@ -181,10 +181,10 @@ def apply_split_bonus_adjustments(bars, document, source_price_adjustment_status
         existing_adjustments = item.get("corporate_action_adjustments", [])
         if (not isinstance(existing_adjustments, list)
                 or any(not isinstance(value, str) or not value.strip()
-                       for value in existing_adjustments)
+                       or value != value.strip() for value in existing_adjustments)
                 or len(existing_adjustments) != len(set(existing_adjustments))):
             raise CorporateActionError(
-                "corporate_action_adjustments must be a unique array of non-empty event IDs"
+                "corporate_action_adjustments must be a unique array of canonical non-empty event IDs"
             )
         applied = []
         for event in events:
