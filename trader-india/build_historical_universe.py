@@ -11,6 +11,7 @@ import hashlib
 import json
 import pathlib
 import re
+from urllib.parse import urlsplit
 from collections import defaultdict
 
 
@@ -35,8 +36,23 @@ def _verified(value, field):
 
 def _source_url(value, field):
     value = str(value or "").strip()
-    if not value.startswith("https://"):
-        raise ArchiveBuildError("%s must be an HTTPS URL" % field)
+    if (not value or any(character.isspace() or ord(character) < 32
+                         or ord(character) == 127 or character == "\\\\"
+                         for character in value)):
+        raise ArchiveBuildError("%s must be a valid HTTPS URL" % field)
+    try:
+        parsed = urlsplit(value)
+        parsed.port  # Force validation of malformed and out-of-range ports.
+        valid = (
+            parsed.scheme.lower() == "https"
+            and bool(parsed.hostname)
+            and parsed.username is None
+            and parsed.password is None
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ArchiveBuildError("%s must be a valid HTTPS URL" % field)
     return value
 
 
