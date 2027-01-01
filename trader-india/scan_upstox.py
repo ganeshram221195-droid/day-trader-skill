@@ -417,15 +417,15 @@ def main(argv=None):
     parser.add_argument("--limit", type=int)
     parser.add_argument("--out")
     parser.add_argument("--journal", help="Optionally append successful ORB scan observations to a local JSONL journal")
-      args = parser.parse_args(argv)
+    args = parser.parse_args(argv)
     try:
         if args.out:
             target = pathlib.Path(args.out)
             protected = [pathlib.Path(args.registry), pathlib.Path(args.config)]
             if args.journal:
                 protected.append(pathlib.Path(args.journal))
-             if any(target.resolve() == source.resolve() for source in protected):
-                raise upstox.UpstoxDataError("Output path must differ from registry, config, journal and notification-state inputs")
+            if any(target.resolve() == source.resolve() for source in protected):
+                raise upstox.UpstoxDataError("Output path must differ from registry, config and journal inputs")
             if target.exists() or target.is_symlink():
                 raise upstox.UpstoxDataError("Output path already exists; refusing to overwrite scan report")
         if args.journal and args.limit is not None:
@@ -434,7 +434,7 @@ def main(argv=None):
             )
         if args.journal and args.strategy != "orb":
             raise upstox.UpstoxDataError("--journal can only be used with --strategy orb")
-         exchanges = market.selected_exchanges(args.exchange)
+        exchanges = market.selected_exchanges(args.exchange)
         rows = load_registry(args.registry, exchanges)
         config = load_config(args.config)
         settings = build_plan_settings(config)
@@ -456,7 +456,7 @@ def main(argv=None):
             journal_result = journal_scan_report(report, args.journal)
         if journal_result is not None:
             report["signal_journal"] = journal_result
-         rendered = json.dumps(report, indent=2)
+        rendered = json.dumps(report, indent=2)
         if args.out:
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("x", encoding="utf-8") as handle:
