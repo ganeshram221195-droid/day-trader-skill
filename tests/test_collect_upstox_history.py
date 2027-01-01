@@ -228,19 +228,26 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(fetch.call_count, 1)
 
 
-    def test_atomic_writer_replaces_destination_with_complete_json(self):
+    def test_atomic_writer_creates_complete_json_without_existing_destination(self):
         destination = self.root / "prices.json"
-        destination.write_text("old incomplete contents", encoding="utf-8")
         report = {"paper": True, "live_trading_enabled": False, "candles": [{"close": 10.5}]}
         collector.write_report_atomic(destination, report)
         self.assertEqual(json.loads(destination.read_text(encoding="utf-8")), report)
         self.assertEqual(list(self.root.glob(".prices.json.*.tmp")), [])
 
-    def test_atomic_writer_preserves_existing_file_if_replace_fails(self):
+    def test_atomic_writer_refuses_to_overwrite_existing_dataset(self):
         destination = self.root / "prices.json"
         destination.write_text("previous valid dataset", encoding="utf-8")
-        with mock.patch.object(collector.os, "replace", side_effect=OSError("simulated replace failure")):
-            with self.assertRaisesRegex(OSError, "simulated replace failure"):
+        with self.assertRaises(FileExistsError):
+            collector.write_report_atomic(destination, {"candles": []})
+        self.assertEqual(destination.read_text(encoding="utf-8"), "previous valid dataset")
+        self.assertEqual(list(self.root.glob(".prices.json.*.tmp")), [])
+
+    def test_atomic_writer_preserves_existing_file_if_publish_fails(self):
+        destination = self.root / "prices.json"
+        destination.write_text("previous valid dataset", encoding="utf-8")
+        with mock.patch.object(collector.os, "link", side_effect=OSError("simulated link failure")):
+            with self.assertRaisesRegex(OSError, "simulated link failure"):
                 collector.write_report_atomic(destination, {"candles": []})
         self.assertEqual(destination.read_text(encoding="utf-8"), "previous valid dataset")
         self.assertEqual(list(self.root.glob(".prices.json.*.tmp")), [])
