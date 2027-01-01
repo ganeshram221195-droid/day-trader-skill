@@ -99,7 +99,9 @@ def main(argv=None):
         result = slice_dataset(dataset, source_bytes, args.from_date, args.to_date)
         output = pathlib.Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Preserve existing datasets and refuse source/output collisions.
+        with output.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, PriceSliceError) as exc:
         print("ERROR: %s" % exc, file=sys.stderr)
         return 2
