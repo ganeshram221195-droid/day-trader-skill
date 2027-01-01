@@ -203,13 +203,24 @@ def main(argv=None):
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     try:
+        out = pathlib.Path(args.out)
+        input_paths = [
+            pathlib.Path(value) for value in
+            (args.constituents_csv, args.upstox_bod_gz, args.nse_mii_security_gz)
+            if value
+        ]
+        if any(out.resolve() == source.resolve() for source in input_paths):
+            raise RegistryBuildError("output path must differ from all input paths")
+        if out.exists() or out.is_symlink():
+            raise RegistryBuildError("output path already exists; refusing to overwrite registry")
         constituents = pathlib.Path(args.constituents_csv).read_bytes() if args.constituents_csv else download(NIFTY50_CSV_URL)
         bod = pathlib.Path(args.upstox_bod_gz).read_bytes() if args.upstox_bod_gz else download(UPSTOX_NSE_BOD_URL)
         mii = pathlib.Path(args.nse_mii_security_gz).read_bytes() if args.nse_mii_security_gz else None
         rows = build_registry(constituents, bod, mii)
-        out = pathlib.Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+        # Registry files are evidence inputs to downstream workflows; preserve prior versions.
+        with out.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(rows, indent=2) + "\n")
         print("Wrote %d verified NSE Nifty 50 listings to %s" % (len(rows), out))
         return 0
     except (OSError, RegistryBuildError) as exc:
