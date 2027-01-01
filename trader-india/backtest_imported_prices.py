@@ -374,7 +374,9 @@ def main(argv=None):
             args.from_date, args.to_date, args.split_date, action_doc
         )
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        # Exclusive creation prevents silently destroying an earlier research report.
+        with output.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
         print(json.dumps({"status": "success", "development_trades": report["development"]["metrics"]["trade_count"],
                           "out_of_sample_trades": report["out_of_sample"]["metrics"]["trade_count"],
                           "price_history_completeness_verified": False,
