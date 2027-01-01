@@ -439,6 +439,27 @@ class PaperLedgerTests(unittest.TestCase):
                 with self.assertRaises(ledger.PaperLedgerError):
                     ledger.check_daily_limits({"trades": []}, limits, "2026-12-28")
 
+    def test_daily_gate_rejects_non_object_risk_limits(self):
+        for limits in (None, [], "invalid", 5):
+            with self.subTest(limits=limits):
+                with self.assertRaisesRegex(
+                    ledger.PaperLedgerError, "Daily risk limits must be an object"
+                ):
+                    ledger.check_daily_limits(
+                        {"trades": []}, limits, "2026-12-28"
+                    )
+
+    def test_open_rejects_non_object_risk_limits_without_creating_ledger(self):
+        for limits in (None, [], "invalid", 5):
+            with self.subTest(limits=limits):
+                with self.assertRaisesRegex(
+                    ledger.PaperLedgerError, "Risk limits must be an object"
+                ):
+                    ledger.record_open_trade(
+                        self.path, self.plan, 100, limits, "2026-12-28"
+                    )
+                self.assertFalse(pathlib.Path(self.path).exists())
+
     def test_missing_daily_limits_block_new_entries(self):
         result = ledger.check_daily_limits({"trades": []}, {}, "2026-12-28")
         self.assertFalse(result["allowed"])
