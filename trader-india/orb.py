@@ -67,7 +67,13 @@ def evaluate_orb(bars, now, opening_range_minutes=15, interval_minutes=5):
 
         exchange = raw.get("exchange")
         symbol = raw.get("symbol")
-        if exchange or symbol:
+        if exchange is not None or symbol is not None:
+            if (exchange is not None and not isinstance(exchange, str)
+                    or symbol is not None and not isinstance(symbol, str)):
+                raise OrbError("bar instrument identity fields must be strings")
+            if (exchange is not None and not exchange.strip()
+                    or symbol is not None and not symbol.strip()):
+                raise OrbError("bar instrument identity fields cannot be empty")
             identities.add((exchange, symbol))
         if stamp in seen_times:
             raise OrbError("duplicate completed candle timestamp: %s" % stamp.isoformat())
