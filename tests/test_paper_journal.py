@@ -44,6 +44,38 @@ class PaperJournalTests(unittest.TestCase):
         page = journal.render_dashboard({"trades": []})
         self.assertIn("Scanner signals are not yet persisted", page)
 
+    def test_cli_refuses_existing_html_without_overwriting_it(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = pathlib.Path(directory) / "ledger.json"
+            output = pathlib.Path(directory) / "journal.html"
+            ledger.write_text(json.dumps({"trades": []}), encoding="utf-8")
+            output.write_text("previous journal\\n", encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = journal.main(["--ledger", str(ledger), "--out", str(output)])
+            self.assertEqual(code, 1)
+            self.assertIn("refusing to overwrite paper journal", stderr.getvalue())
+            self.assertEqual(output.read_text(encoding="utf-8"), "previous journal\\n")
+
+    def test_cli_rejects_output_path_equal_to_ledger(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = pathlib.Path(directory) / "ledger.json"
+            ledger.write_text(json.dumps({"trades": []}), encoding="utf-8")
+            original = ledger.read_text(encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = journal.main(["--ledger", str(ledger), "--out", str(ledger)])
+            self.assertEqual(code, 1)
+            self.assertIn("must differ from ledger input", stderr.getvalue())
+            self.assertEqual(ledger.read_text(encoding="utf-8"), original)
 
 if __name__ == "__main__":
     unittest.main()
