@@ -174,7 +174,7 @@ def record_report(report, path):
             additions.append(observation)
         if additions:
             payload = "".join(
-                json.dumps(item, separators=(",", ":"), allow_nan=False) + "\\n"
+                json.dumps(item, separators=(",", ":"), allow_nan=False) + "\n"
                 for item in additions
             ).encode("utf-8")
             flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
