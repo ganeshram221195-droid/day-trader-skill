@@ -76,6 +76,24 @@ class HistoricalPriceSliceTests(unittest.TestCase):
         with self.assertRaisesRegex(module.PriceSliceError, "Date range"):
             module.slice_dataset(self.dataset, self.source_bytes, "2026-01-03", "2026-01-01")
 
+    def test_cli_refuses_to_overwrite_existing_output(self):
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            input_path = root / "input.json"
+            output_path = root / "output.json"
+            input_path.write_text(json.dumps(self.dataset), encoding="utf-8")
+            output_path.write_text("preserve this prior report", encoding="utf-8")
+            args = [
+                "--input", str(input_path), "--from-date", "2026-01-01",
+                "--to-date", "2026-01-02", "--out", str(output_path),
+            ]
+            with mock.patch("sys.stderr"):
+                self.assertEqual(module.main(args), 2)
+            self.assertEqual(output_path.read_text(encoding="utf-8"), "preserve this prior report")
+
     def test_rejects_wrong_dataset_type(self):
         data = copy.deepcopy(self.dataset)
         data["dataset_type"] = "OTHER"
