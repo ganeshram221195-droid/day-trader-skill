@@ -287,16 +287,25 @@ class SignalOutcomeTests(unittest.TestCase):
                         outcomes.load_candle_dataset(path)
 
 
-    def test_atomic_report_write_replaces_complete_json(self):
+    def test_atomic_report_write_creates_complete_json_without_existing_destination(self):
         import json
         import tempfile
         with tempfile.TemporaryDirectory() as directory:
             target = pathlib.Path(directory) / "reports" / "outcomes.json"
             target.parent.mkdir()
-            target.write_text('{"old": true}\\n', encoding="utf-8")
             outcomes._write_json_atomic(target, {"new": [1, 2, 3]})
             self.assertEqual(json.loads(target.read_text(encoding="utf-8")),
                              {"new": [1, 2, 3]})
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_atomic_report_write_refuses_existing_destination(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory) / "outcomes.json"
+            target.write_text("previous report\\n", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                outcomes._write_json_atomic(target, {"new": [1, 2, 3]})
+            self.assertEqual(target.read_text(encoding="utf-8"), "previous report\\n")
             self.assertEqual(list(target.parent.iterdir()), [target])
 
     def test_atomic_report_serialization_failure_preserves_existing_file(self):
