@@ -102,6 +102,16 @@ def evaluate_orb(bars, now, opening_range_minutes=15, interval_minutes=5):
         raise OrbError("ORB input contains mixed instrument identities")
     usable.sort(key=lambda item: item["_time"])
 
+    # After the regular session closes, require the final scheduled candle.
+    # A contiguous but truncated feed must not be treated as a complete day.
+    if local_now >= session_end and usable:
+        final_bar_end = usable[-1]["_time"] + bar_delta
+        if final_bar_end != session_end:
+            raise OrbError(
+                "completed session data is incomplete; expected final candle to end at %s" %
+                session_end.isoformat()
+            )
+
     expected_range = int(opening_range_minutes / interval_minutes)
     expected_range_times = {
         open_dt + index * bar_delta for index in range(expected_range)
