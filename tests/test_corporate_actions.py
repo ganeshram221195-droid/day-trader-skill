@@ -227,6 +227,18 @@ class CorporateActionTests(unittest.TestCase):
         with self.assertRaisesRegex(ca.CorporateActionError, "Duplicate"):
             ca.validate_actions({"schema_version": 1, "events": [action(), action()]})
 
+    def test_rejects_noncanonical_existing_adjustment_ids(self):
+        for marker in (" " + action()["event_id"], action()["event_id"] + " "):
+            with self.subTest(marker=marker):
+                bar = candle("2026-05-29")
+                bar["corporate_action_adjustments"] = [marker]
+                with self.assertRaisesRegex(
+                        ca.CorporateActionError, "canonical non-empty event IDs"):
+                    ca.apply_split_bonus_adjustments(
+                        [bar], {"schema_version": 1, "events": [action()]},
+                        "UNADJUSTED_VERIFIED"
+                    )
+
     def test_reapplication_to_same_candle_is_rejected(self):
         bar = candle("2026-05-29")
         bar["corporate_action_adjustments"] = ["NSE:AAA:BONUS:2026-06-01"]
