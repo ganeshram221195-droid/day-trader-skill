@@ -180,16 +180,26 @@ def record_report(report, path):
             flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
             if hasattr(os, "O_BINARY"):
                 flags |= os.O_BINARY
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
             try:
                 fd = os.open(str(target), flags, 0o600)
                 try:
-                    view = memoryview(payload)
-                    while view:
-                        written = os.write(fd, view)
-                        if written <= 0:
-                            raise OSError("Signal journal append made no progress")
-                        view = view[written:]
-                    os.fsync(fd)
+                    original_size = os.fstat(fd).st_size
+                    try:
+                        view = memoryview(payload)
+                        while view:
+                            written = os.write(fd, view)
+                            if written <= 0:
+                                raise OSError("Signal journal append made no progress")
+                            view = view[written:]
+                        os.fsync(fd)
+                    except (OSError, ValueError):
+                        # A partial JSONL record would make the journal unusable.
+                        # Roll back this append while the journal lock is held.
+                        os.ftruncate(fd, original_size)
+                        os.fsync(fd)
+                        raise
                 finally:
                     os.close(fd)
             except (OSError, ValueError) as exc:
