@@ -243,6 +243,26 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
                 result["signal_check"] = signal
                 result["status"] = signal["status"]
                 if signal["status"] == "TRIGGERED":
+                    if from_date:
+                        result["trade_plan"] = {
+                            "status": "REVALIDATION_REQUIRED",
+                            "reason": (
+                                "Historical scans are research-only and cannot create an actionable "
+                                "trade plan. Run a fresh live-session scan before manual review."
+                            ),
+                        }
+                        results.append(result)
+                        continue
+                    if not market.is_regular_session_time(scan_time, row["exchange"]):
+                        result["trade_plan"] = {
+                            "status": "REVALIDATION_REQUIRED",
+                            "reason": (
+                                "The regular market session is closed. A historical breakout cannot "
+                                "be used for a current manual-entry plan."
+                            ),
+                        }
+                        results.append(result)
+                        continue
                     if not from_date:
                         try:
                             trigger_stamp = datetime.datetime.fromisoformat(
