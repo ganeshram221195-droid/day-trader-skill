@@ -47,11 +47,14 @@ def _state_lock(path):
     try:
         if os.name == "nt":
             import msvcrt
-            if os.fstat(handle.fileno()).st_size == 0:
-                handle.write(b"\\0")
-                handle.flush()
+            # Acquire the byte-range lock before initializing the lock file.
+            # Otherwise concurrent first-time callers can race while extending it.
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            if os.fstat(handle.fileno()).st_size == 0:
+                handle.seek(0)
+                handle.write(b"\\0")
+                handle.flush()
         else:
             import fcntl
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
