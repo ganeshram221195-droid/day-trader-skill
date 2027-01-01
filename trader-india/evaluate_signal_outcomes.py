@@ -311,7 +311,9 @@ def _write_json_atomic(path, payload):
             handle.write(serialized)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary_path, target)
+        # Publish atomically without replacing an earlier evidence report.
+        os.link(temporary_path, target)
+        os.unlink(temporary_path)
         temporary_path = None
     finally:
         if temporary_path is not None:
@@ -336,6 +338,8 @@ def main(argv=None):
         protected_inputs = (args.journal, args.candles, args.config)
         if target.resolve() in {pathlib.Path(item).resolve() for item in protected_inputs}:
             raise OutcomeError("Output path must not overwrite an input file")
+        if target.exists() or target.is_symlink():
+            raise OutcomeError("Output path already exists; refusing to overwrite outcome report")
         config = _load_json(args.config, "config")
         if not isinstance(config, dict):
             raise OutcomeError("Config must be a JSON object")
