@@ -139,5 +139,31 @@ class IndiaOrbTests(unittest.TestCase):
             orb.evaluate_orb(bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST))
 
 
+    def test_vwap_rejects_non_finite_price_volume_product(self):
+        bars = [
+            bar(9, 15, 1.7e308, 1.6e308, 1.65e308),
+            bar(9, 20, 1.7e308, 1.6e308, 1.65e308),
+            bar(9, 25, 1.7e308, 1.6e308, 1.65e308),
+        ]
+        for item in bars:
+            item["volume"] = 2
+        with self.assertRaisesRegex(orb.OrbError, "VWAP arithmetic exceeded safe numeric limits"):
+            orb.evaluate_orb(
+                bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST)
+            )
+
+    def test_vwap_rejects_volume_too_large_for_safe_arithmetic(self):
+        bars = [
+            bar(9, 15, 101, 99, 100),
+            bar(9, 20, 102, 99, 101),
+            bar(9, 25, 103, 100, 102),
+        ]
+        bars[0]["volume"] = 10 ** 400
+        with self.assertRaisesRegex(orb.OrbError, "VWAP arithmetic exceeded safe numeric limits"):
+            orb.evaluate_orb(
+                bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST)
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
