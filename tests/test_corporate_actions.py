@@ -233,7 +233,7 @@ class CorporateActionTests(unittest.TestCase):
                 bar = candle("2026-05-29")
                 bar["corporate_action_adjustments"] = [marker]
                 with self.assertRaisesRegex(
-                        ca.CorporateActionError, "canonical non-empty event IDs"):
+                        ca.CorporateActionError, "no surrounding whitespace"):
                     ca.apply_split_bonus_adjustments(
                         [bar], {"schema_version": 1, "events": [action()]},
                         "UNADJUSTED_VERIFIED"
