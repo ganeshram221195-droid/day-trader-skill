@@ -162,6 +162,24 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
                 raise DataAuditError("duplicate requested instrument identity")
             seen_requested.add(identity)
             normalized_requested.append(identity)
+        requested_set = set(normalized_requested)
+        for number, raw in enumerate(dataset["candles"], 1):
+            stamp = datetime.datetime.fromisoformat(
+                raw["timestamp"].replace("Z", "+00:00")
+            ).astimezone(IST)
+            if not start_day <= stamp.date() <= end_day:
+                raise DataAuditError(
+                    "Candle %d falls outside dataset date_range metadata" % number
+                )
+            identity = (
+                raw["exchange"].strip().upper(),
+                raw["symbol"].strip().upper(),
+                raw.get("isin", "").strip().upper() if raw.get("isin") is not None else "",
+            )
+            if identity not in requested_set:
+                raise DataAuditError(
+                    "Candle %d identity is absent from requested_instruments metadata" % number
+                )
         observed_keys = {
             (item["exchange"], item["symbol"], item.get("isin", ""), item["date"])
             for item in sessions
