@@ -162,7 +162,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         for source in ("https://", "https:///missing-host",
                        "https:// bad.example/path", "https://bad.example/has space",
                        "https://user:password@example.com/report",
-                       "https://example.com:invalid/report"):
+                       "https://example.com:invalid/report", "https://example.com\\\\bad"):
             with self.subTest(source=source):
                 self.write_snapshot("2025-01", [A])
                 path = self.snapshots / "2025-01.csv"
@@ -177,7 +177,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         for source in ("https://", "https:///missing-host",
                        "https:// bad.example/path", "https://bad.example/has space",
                        "https://user:password@example.com/notice",
-                       "https://example.com:invalid/notice"):
+                       "https://example.com:invalid/notice", "https://example.com\\\\bad"):
             with self.subTest(source=source):
                 self.write_snapshot("2025-01", [A])
                 self.write_snapshot("2025-02", [A, B])
