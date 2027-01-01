@@ -98,6 +98,15 @@ class MarketCalendarTests(unittest.TestCase):
         with self.assertRaisesRegex(calendar.MarketCalendarError, "must follow"):
             calendar.validate_calendar(document)
 
+    def test_rejects_timezone_offsets_in_special_session_times(self):
+        for field in ("start_time", "end_time"):
+            with self.subTest(field=field):
+                document = self.document()
+                document["exchanges"]["NSE"]["special_sessions"][0][field] = "09:15+05:30"
+                with self.assertRaisesRegex(
+                        calendar.MarketCalendarError, "without a timezone"):
+                    calendar.validate_calendar(document)
+
     def test_rejects_incomplete_special_session_time_range(self):
         for field in ("start_time", "end_time"):
             with self.subTest(missing=field):

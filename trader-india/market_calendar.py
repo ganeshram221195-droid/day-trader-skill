@@ -62,9 +62,10 @@ def validate_calendar(document):
                         parsed = datetime.time.fromisoformat(value)
                     except ValueError:
                         raise MarketCalendarError("Special-session %s must be HH:MM[:SS]" % label)
-                    if value not in (parsed.isoformat(timespec="minutes"),
-                                     parsed.isoformat(timespec="seconds")):
-                        raise MarketCalendarError("Special-session %s must be canonical HH:MM[:SS]" % label)
+                    if (parsed.tzinfo is not None
+                            or value not in (parsed.isoformat(timespec="minutes"),
+                                             parsed.isoformat(timespec="seconds"))):
+                        raise MarketCalendarError("Special-session %s must be canonical HH:MM[:SS] without a timezone" % label)
                     parsed_times[label] = parsed
             if ("start_time" in parsed_times) != ("end_time" in parsed_times):
                 raise MarketCalendarError(
