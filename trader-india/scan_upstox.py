@@ -200,7 +200,8 @@ def create_plan_for_signal(signal, row, settings):
 
 
 def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
-             limit=None, now=None, plan_settings=None, daily_risk_gate=None):
+             limit=None, now=None, plan_settings=None, daily_risk_gate=None,
+             holidays=None):
     if not isinstance(rows, (list, tuple)):
         raise upstox.UpstoxDataError("Scanner rows must be a list or tuple")
     if (isinstance(interval, bool) or not isinstance(interval, int)
@@ -215,6 +216,21 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
         raise upstox.UpstoxDataError("India ORB requires 5-minute candles")
     if bool(from_date) != bool(to_date):
         raise upstox.UpstoxDataError("Provide both --from-date and --to-date for historical scans")
+    if holidays is None:
+        holidays = {}
+    if not isinstance(holidays, dict):
+        raise upstox.UpstoxDataError("Scanner holidays must be an exchange-to-date-list object")
+    normalized_holidays = {}
+    for exchange in ("NSE", "BSE"):
+        try:
+            values = holidays.get(exchange, ())
+            if not isinstance(values, (list, tuple, set)):
+                raise ValueError("holiday dates must be a list")
+            normalized_holidays[exchange] = market.load_holidays(
+                {exchange.lower() + "_holidays": list(values)}, exchange
+            )
+        except (market.MarketConfigError, TypeError, ValueError) as exc:
+            raise upstox.UpstoxDataError("Invalid %s holiday configuration: %s" % (exchange, exc))
     if limit is not None:
         rows = rows[:limit]
     results, errors = [], []
@@ -238,6 +254,9 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
                 bar for bar in bars
                 if market.is_regular_session_time(
                     datetime.datetime.fromisoformat(bar["timestamp"]), row["exchange"]
+                ) and market.is_trading_day(
+                    datetime.datetime.fromisoformat(bar["timestamp"]),
+                    normalized_holidays[row["exchange"]],
                 )
             ]
             result = {
@@ -406,9 +425,13 @@ def main(argv=None):
         risk_limits = config.get("risk_limits") or {}
         ledger_state = paper_ledger.load_ledger(ledger_path)
         daily_gate = paper_ledger.check_daily_limits(ledger_state, risk_limits)
+        holidays = {
+            exchange: sorted(market.load_holidays(config, exchange))
+            for exchange in ("NSE", "BSE")
+        }
         report = run_scan(rows, args.interval, args.strategy, args.from_date,
                           args.to_date, args.limit, plan_settings=settings,
-                          daily_risk_gate=daily_gate)
+                          daily_risk_gate=daily_gate, holidays=holidays)
         journal_result = None
         if args.journal:
             journal_result = journal_scan_report(report, args.journal)
