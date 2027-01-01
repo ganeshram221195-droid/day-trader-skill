@@ -278,7 +278,15 @@ def main(argv=None):
         report = monitor_open_trades(ledger, registry, args.interval)
         rendered = json.dumps(report, indent=2)
         if args.out:
-            pathlib.Path(args.out).write_text(rendered + "\n", encoding="utf-8")
+            target = pathlib.Path(args.out)
+            inputs = (pathlib.Path(args.ledger), pathlib.Path(args.registry))
+            if any(target.resolve() == source.resolve() for source in inputs):
+                raise MonitorError("Output path must differ from ledger and registry inputs")
+            if target.exists() or target.is_symlink():
+                raise MonitorError("Output path already exists; refusing to overwrite monitor report")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8") as handle:
+                handle.write(rendered + "\n")
         print(rendered)
         return 1 if report["errors"] else 0
     except (OSError, ValueError, json.JSONDecodeError) as exc:
