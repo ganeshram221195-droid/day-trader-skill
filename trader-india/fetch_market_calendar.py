@@ -133,6 +133,11 @@ def build_calendar(holiday_rows, timing_fetcher=None, year=None):
                 description = str(item.get("description") or "Special timing")
                 if start is None or end is None:
                     description += " (timing unverified or incomplete; excluded)"
+                    # Keep the exported document valid: the calendar schema
+                    # requires session boundaries to be either both present or
+                    # both absent. Partial provider timing is not actionable.
+                    start = None
+                    end = None
                 data["special_sessions"].append({
                     "date": day.isoformat(), "description": description,
                     "start_time": start, "end_time": end,

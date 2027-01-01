@@ -80,8 +80,17 @@ class FetchMarketCalendarTests(unittest.TestCase):
                 special = result["exchanges"]["NSE"]["special_sessions"][0]
                 self.assertIn("timing unverified", special["description"])
                 self.assertIn("incomplete", special["description"])
-                self.assertTrue(
-                    special["start_time"] is None or special["end_time"] is None
+                self.assertIsNone(special["start_time"])
+                self.assertIsNone(special["end_time"])
+                validated = exporter.importlib.util.spec_from_file_location(
+                    "market_calendar_validation",
+                    ROOT / "trader-india" / "market_calendar.py"
+                )
+                market_calendar = exporter.importlib.util.module_from_spec(validated)
+                validated.loader.exec_module(market_calendar)
+                self.assertIn(
+                    "2026-11-08",
+                    market_calendar.validate_calendar(result)["exchanges"]["NSE"]["special_sessions"]
                 )
 
     def test_does_not_mark_closed_exchange_as_special(self):
