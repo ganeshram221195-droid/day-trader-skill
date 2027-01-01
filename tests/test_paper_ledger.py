@@ -109,7 +109,8 @@ class PaperLedgerTests(unittest.TestCase):
         )
         data = ledger.load_ledger(self.path)
         data["trades"].append(dict(data["trades"][0]))
-        ledger.save_ledger(self.path, data)
+        # Simulate on-disk corruption; save_ledger now rejects invalid structures.
+        pathlib.Path(self.path).write_text(json.dumps(data), encoding="utf-8")
         with self.assertRaisesRegex(ledger.PaperLedgerError, "duplicate trade ID"):
             ledger.close_paper_trade(self.path, opened["trade_id"], 110, 0)
         stored = json.loads(pathlib.Path(self.path).read_text(encoding="utf-8"))
