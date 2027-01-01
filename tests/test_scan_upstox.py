@@ -427,6 +427,37 @@ class UpstoxScannerTests(unittest.TestCase):
             with self.assertRaises(scanner.upstox.UpstoxDataError):
                 scanner.load_config(handle.name)
 
+    def test_cli_refuses_existing_scan_report_before_scanning(self):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "scan.json"
+            output.write_text("previous scan\\n", encoding="utf-8")
+            stderr = io.StringIO()
+            with patch.object(scanner, "load_registry") as load_registry, contextlib.redirect_stderr(stderr):
+                status = scanner.main(["--registry", "registry.json", "--config", "config.json",
+                                       "--out", str(output)])
+            self.assertEqual(status, 1)
+            self.assertIn("refusing to overwrite scan report", stderr.getvalue())
+            load_registry.assert_not_called()
+            self.assertEqual(output.read_text(encoding="utf-8"), "previous scan\\n")
+
+    def test_cli_rejects_scan_output_aliasing_registry(self):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            registry = pathlib.Path(directory) / "registry.json"
+            registry.write_text("[]", encoding="utf-8")
+            stderr = io.StringIO()
+            with patch.object(scanner, "load_registry") as load_registry, contextlib.redirect_stderr(stderr):
+                status = scanner.main(["--registry", str(registry), "--config", "config.json",
+                                       "--out", str(registry)])
+            self.assertEqual(status, 1)
+            self.assertIn("differ from registry, config", stderr.getvalue())
+            load_registry.assert_not_called()
+            self.assertEqual(registry.read_text(encoding="utf-8"), "[]")
 
 if __name__ == "__main__":
     unittest.main()
