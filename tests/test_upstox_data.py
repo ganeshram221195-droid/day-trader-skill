@@ -110,6 +110,12 @@ class UpstoxDataTests(unittest.TestCase):
         with self.assertRaisesRegex(upstox.UpstoxDataError, "YYYY-MM-DD"):
             upstox.fetch_market_timings("08-11-2026", token="x")
 
+    def test_candle_parser_rejects_non_object_response_data(self):
+        for data in (None, [], "bad", 123):
+            with self.subTest(data=data):
+                with self.assertRaisesRegex(upstox.UpstoxDataError, "data must be an object"):
+                    upstox._parse_candles(data, "NSE", "NSE_EQ|INE002A01018")
+
     def test_non_finite_ohlc_is_rejected(self):
         for bad in (float("nan"), float("inf"), float("-inf")):
             with self.subTest(value=bad):
