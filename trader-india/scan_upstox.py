@@ -222,6 +222,19 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
         raise upstox.UpstoxDataError("Scanner limit must be a positive integer")
     if strategy == "orb" and interval != 5:
         raise upstox.UpstoxDataError("India ORB requires 5-minute candles")
+    if daily_risk_gate is not None:
+        if not isinstance(daily_risk_gate, dict):
+            raise upstox.UpstoxDataError("Daily risk gate must be a JSON object")
+        if not isinstance(daily_risk_gate.get("allowed"), bool):
+            raise upstox.UpstoxDataError("Daily risk gate allowed must be a boolean")
+        reasons = daily_risk_gate.get("reasons")
+        if (not isinstance(reasons, list)
+                or any(not isinstance(reason, str) or not reason.strip() for reason in reasons)):
+            raise upstox.UpstoxDataError("Daily risk gate reasons must be a list of non-empty strings")
+        if daily_risk_gate["allowed"] and reasons:
+            raise upstox.UpstoxDataError("Allowed daily risk gate cannot contain blocking reasons")
+        if not daily_risk_gate["allowed"] and not reasons:
+            raise upstox.UpstoxDataError("Blocked daily risk gate must contain a blocking reason")
     if bool(from_date) != bool(to_date):
         raise upstox.UpstoxDataError("Provide both --from-date and --to-date for historical scans")
     if holidays is None:
