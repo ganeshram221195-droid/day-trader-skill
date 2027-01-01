@@ -252,6 +252,7 @@ def write_report_atomic(destination, report):
         # The temporary file is in the destination directory, so it is on the same
         # filesystem. Never replace a previously collected research dataset.
         os.link(temporary_name, destination)
+        os.unlink(temporary_name)
     except Exception:
         try:
             os.unlink(temporary_name)
