@@ -20,9 +20,12 @@ class AnalyticsError(ValueError):
 
 
 def _number(value, field, trade_id):
+    # Ledger accounting fields must be JSON numbers, not booleans or numeric strings.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise AnalyticsError("Trade %s has invalid %s" % (trade_id, field))
     try:
         result = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise AnalyticsError("Trade %s has invalid %s" % (trade_id, field))
     if not math.isfinite(result):
         raise AnalyticsError("Trade %s has non-finite %s" % (trade_id, field))
