@@ -37,7 +37,7 @@ def _verified(value, field):
 def _source_url(value, field):
     value = str(value or "").strip()
     if (not value or any(character.isspace() or ord(character) < 32
-                         or ord(character) == 127 or character == "\\\\"
+                         or ord(character) == 127 or character == chr(92)
                          for character in value)):
         raise ArchiveBuildError("%s must be a valid HTTPS URL" % field)
     try:
