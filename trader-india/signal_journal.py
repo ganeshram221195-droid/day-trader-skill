@@ -107,7 +107,10 @@ def _observation(result, report):
         raise SignalJournalError("Scanner candle timestamp must include timezone")
     status = str(signal.get("status") or result.get("status") or "UNKNOWN")
     strategy = str(report.get("strategy") or "orb").upper()
-    interval = int(report.get("interval_minutes") or 5)
+    interval = report.get("interval_minutes", 5)
+    if (isinstance(interval, bool) or not isinstance(interval, int)
+            or interval <= 0):
+        raise SignalJournalError("Scanner interval_minutes must be a positive integer")
     key = "|".join((exchange, isin, symbol, strategy, str(interval), stamp.isoformat(), status))
     raw_plan = result.get("trade_plan")
     plan = raw_plan if raw_plan is not None else {}
