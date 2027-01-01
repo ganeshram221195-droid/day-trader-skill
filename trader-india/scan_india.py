@@ -107,14 +107,22 @@ def main(argv=None):
     parser.add_argument("--out")
     args = parser.parse_args(argv)
     try:
+        target = pathlib.Path(args.out) if args.out else None
+        if target is not None:
+            protected = (pathlib.Path(args.config), pathlib.Path(args.registry))
+            if any(target.resolve() == source.resolve() for source in protected):
+                raise data.DataError("Output path must differ from config and registry inputs")
+            if target.exists() or target.is_symlink():
+                raise data.DataError("Output path already exists; refusing to overwrite scan report")
         config = load_json(args.config)
         selection = normalize_exchange(args.exchange or config.get("exchange_selection", "BOTH"))
         registry = load_registry(args.registry)
         report = run_scan(selection, registry, args.interval, args.period, args.limit, args.strategy,
                            opening_range_minutes=args.opening_range_minutes)
         rendered = json.dumps(report, indent=2)
-        if args.out:
-            with open(args.out, "w", encoding="utf-8") as handle:
+        if target is not None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8") as handle:
                 handle.write(rendered + "\n")
         print(rendered)
         return 0 if report["results"] and not report["errors"] else 1
