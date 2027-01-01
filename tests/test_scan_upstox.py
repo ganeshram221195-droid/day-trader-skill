@@ -370,6 +370,12 @@ class UpstoxScannerTests(unittest.TestCase):
         with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "only be used"):
             scanner.journal_scan_report({"strategy": "data", "errors": []}, "unused.jsonl")
 
+    def test_optional_journal_rejects_non_object_report(self):
+        for report in (None, [], "invalid"):
+            with self.subTest(report=report):
+                with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "JSON object"):
+                    scanner.journal_scan_report(report, "unused.jsonl")
+
     def test_cli_wires_successful_orb_scan_to_signal_journal(self):
         import contextlib
         import io
