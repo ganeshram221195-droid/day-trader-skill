@@ -312,5 +312,25 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
                           "--expected-members", "0", "--out", str(self.changes)])
         self.assertEqual(raised.exception.code, 1)
 
+    def test_preserves_each_initial_membership_source_url(self):
+        self.write_snapshot("2025-01", [A, B])
+        self.write_snapshot("2025-02", [A, B])
+        self.write_events([])
+        path = self.snapshots / "2025-01.csv"
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        rows[0]["Source_URL"] = "https://example.com/evidence-a"
+        rows[1]["Source_URL"] = "https://example.com/evidence-b"
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
+            writer.writeheader()
+            writer.writerows(rows)
+
+        archive = self.build()
+        sources = {row["isin"]: row["source"] for row in archive["memberships"]}
+        self.assertEqual(sources[A[1]], "https://example.com/evidence-a")
+        self.assertEqual(sources[B[1]], "https://example.com/evidence-b")
+
+
 if __name__ == "__main__":
     unittest.main()
