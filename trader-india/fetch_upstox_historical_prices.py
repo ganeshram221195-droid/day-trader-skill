@@ -231,6 +231,11 @@ def fetch_dataset(manifest, manifest_bytes, exchange, from_date, to_date,
             request_count += 1
             if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
                 raise HistoricalFetchError("Provider response must be a list of candle objects")
+            if not rows:
+                raise HistoricalFetchError(
+                    "Upstox returned no candles for %s in requested date chunk %s..%s" %
+                    (instrument["symbol"], chunk_start, chunk_end)
+                )
             for row in rows:
                 timestamp_value = row.get("timestamp")
                 if not isinstance(timestamp_value, str):

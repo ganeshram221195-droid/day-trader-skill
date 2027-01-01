@@ -276,6 +276,29 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=bad_fetch)
 
+    def test_refuses_empty_month_even_when_other_months_return_candles(self):
+        calls = []
+        def fetch(key, exchange, start, end, interval, token):
+            calls.append((start, end))
+            if start == "2026-01-01":
+                return [{
+                    "timestamp": "2026-01-15T09:15:00+05:30",
+                    "open": 100, "high": 101, "low": 99, "close": 100,
+                    "volume": 500,
+                }]
+            return []
+        with self.assertRaisesRegex(
+                module.HistoricalFetchError, "no candles for AAA in requested date chunk 2026-02-01"):
+            module.fetch_dataset(
+                manifest(), json.dumps(manifest()).encode("utf-8"),
+                "NSE", "2026-01-01", "2026-02-28",
+                fetcher=fetch, sleep_seconds=0,
+            )
+        self.assertEqual(calls, [
+            ("2026-01-01", "2026-01-31"),
+            ("2026-02-01", "2026-02-28"),
+        ])
+
     def test_refuses_empty_provider_response(self):
         with self.assertRaisesRegex(module.HistoricalFetchError, "no candles"):
             module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
