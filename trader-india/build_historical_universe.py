@@ -200,8 +200,37 @@ def load_change_events(path):
             "source_file": str(pathlib.Path(path).name), "source_row": number,
             "evidence_file": evidence_name, "evidence_sha256": _sha256(evidence_path),
         })
-    priority = {"REMOVE": 0, "RENAME": 1, "ADD": 2}
-    return sorted(events, key=lambda e: (e["effective_date"], priority[e["action"]], e["symbol"]))
+    # Same-day renames can depend on one another when a target symbol is
+    # currently held by another member that is also being renamed. Vacate
+    # those symbols first; alphabetical target ordering alone is unsafe.
+    ordered = []
+    by_date = defaultdict(list)
+    for event in events:
+        by_date[event["effective_date"]].append(event)
+    for day in sorted(by_date):
+        day_events = by_date[day]
+        ordered.extend(sorted(
+            (event for event in day_events if event["action"] == "REMOVE"),
+            key=lambda event: (event["symbol"], event["isin"]),
+        ))
+        pending = [event for event in day_events if event["action"] == "RENAME"]
+        while pending:
+            still_occupied = {event["old_symbol"] for event in pending}
+            ready = [event for event in pending if event["symbol"] not in still_occupied]
+            if not ready:
+                raise ArchiveBuildError(
+                    "Cyclic same-day RENAME dependencies on %s; cannot safely order symbol transitions"
+                    % day
+                )
+            ready.sort(key=lambda event: (event["symbol"], event["old_symbol"], event["isin"]))
+            ordered.extend(ready)
+            ready_ids = {id(event) for event in ready}
+            pending = [event for event in pending if id(event) not in ready_ids]
+        ordered.extend(sorted(
+            (event for event in day_events if event["action"] == "ADD"),
+            key=lambda event: (event["symbol"], event["isin"]),
+        ))
+    return ordered
 
 
 def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
