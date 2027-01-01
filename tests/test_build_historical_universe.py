@@ -340,11 +340,18 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
             ("2025-02-10", "RENAME", "AAA", "BBB", B[1]),
         ])
         archive = self.build()
-        by_identity = {row["isin"]: row for row in archive["memberships"]}
-        self.assertEqual(by_identity[A[1]]["symbol"], "ZZZ")
-        self.assertEqual(by_identity[B[1]]["symbol"], "AAA")
-        self.assertEqual(by_identity[A[1]]["effective_to"], "2025-02-09")
-        self.assertEqual(by_identity[B[1]]["effective_to"], "2025-02-09")
+        old_a = next(row for row in archive["memberships"]
+                     if row["isin"] == A[1] and row["symbol"] == "AAA")
+        new_a = next(row for row in archive["memberships"]
+                     if row["isin"] == A[1] and row["symbol"] == "ZZZ")
+        old_b = next(row for row in archive["memberships"]
+                     if row["isin"] == B[1] and row["symbol"] == "BBB")
+        new_b = next(row for row in archive["memberships"]
+                     if row["isin"] == B[1] and row["symbol"] == "AAA")
+        self.assertEqual(old_a["effective_to"], "2025-02-09")
+        self.assertEqual(new_a["effective_from"], "2025-02-10")
+        self.assertEqual(old_b["effective_to"], "2025-02-09")
+        self.assertEqual(new_b["effective_from"], "2025-02-10")
 
 
     def test_rejects_cyclic_same_day_symbol_renames(self):
