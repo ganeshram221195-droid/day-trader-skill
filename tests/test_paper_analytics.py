@@ -86,6 +86,21 @@ class PaperAnalyticsTests(unittest.TestCase):
                          "status": "CLOSED", "realized_pnl_inr": 5, "closed_at": closed_at}
                     ]})
 
+    def test_rejects_boolean_and_numeric_string_accounting_values(self):
+        for value in (True, "12.5"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(analytics.AnalyticsError, "invalid realized_pnl_inr"):
+                    analytics.build_report({"trades": [{
+                        "trade_id": "invalid-pnl", "trade_date": "2026-12-01",
+                        "closed_at": "2026-12-01T10:00:00+05:30",
+                        "status": "CLOSED", "realized_pnl_inr": value,
+                    }]})
+                with self.assertRaisesRegex(analytics.AnalyticsError, "invalid planned_risk_inr"):
+                    analytics.build_report({"trades": [{
+                        "trade_id": "invalid-risk", "trade_date": "2026-12-01",
+                        "status": "OPEN", "planned_risk_inr": value,
+                    }]})
+
     def test_open_trade_risk_must_be_finite(self):
         with self.assertRaisesRegex(analytics.AnalyticsError, "planned_risk_inr"):
             analytics.build_report({"trades": [
