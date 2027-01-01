@@ -1,3 +1,4 @@
+import concurrent.futures
 import importlib.util
 import pathlib
 import tempfile
@@ -151,6 +152,47 @@ class AlertTests(unittest.TestCase):
             with self.assertRaises(alerts.AlertError):
                 alerts.dispatch_scan_telegram(report, state, sender=fail)
             self.assertFalse(pathlib.Path(state).exists())
+
+
+    def test_state_save_is_atomic_and_preserves_previous_state_on_serialization_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "state.json"
+            original = {"version": 1, "sent": ["already-sent"]}
+            alerts._save_state(path, original)
+            with self.assertRaises(alerts.AlertError):
+                alerts._save_state(path, {"version": 1, "sent": [object()]})
+            self.assertEqual(alerts._load_state(path), original)
+            self.assertEqual(sorted(p.name for p in pathlib.Path(tmp).iterdir()),
+                             ["state.json"])
+
+    def test_state_rejects_invalid_versions_and_duplicate_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "state.json"
+            for state in (
+                {"version": 2, "sent": []},
+                {"version": 1, "sent": ["x", "x"]},
+                {"version": 1, "sent": [None]},
+            ):
+                path.write_text(__import__("json").dumps(state), encoding="utf-8")
+                with self.subTest(state=state):
+                    with self.assertRaises(alerts.AlertError):
+                        alerts._load_state(path)
+
+    def test_concurrent_dispatch_sends_same_alert_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = str(pathlib.Path(tmp) / "state.json")
+            report = {"alerts": [self.alert()]}
+            sent = []
+            def sender(message, token=None, chat_id=None):
+                sent.append(message)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(
+                    lambda _: alerts.dispatch_telegram(report, state, sender=sender),
+                    range(8)
+                ))
+            self.assertEqual(len(sent), 1)
+            self.assertEqual(sum(len(result["delivered"]) for result in results), 1)
+            self.assertEqual(sum(len(result["skipped"]) for result in results), 7)
 
 
 if __name__ == "__main__":
