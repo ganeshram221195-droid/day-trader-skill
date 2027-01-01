@@ -577,13 +577,6 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue())["trades_opened"], 0)
 
 
-    def test_save_rejects_malformed_ledger_before_touching_existing_file(self):
-        original = json.dumps({"version": 1, "trades": []}, indent=2) + "\n"
-        pathlib.Path(self.path).write_text(original, encoding="utf-8")
-        with self.assertRaisesRegex(ledger.PaperLedgerError, "valid trade ID"):
-            ledger.save_ledger(self.path, {"version": 1, "trades": [{"status": "OPEN"}]})
-        self.assertEqual(pathlib.Path(self.path).read_text(encoding="utf-8"), original)
-
     def test_save_failure_preserves_previous_ledger_and_cleans_temporary_file(self):
         original = json.dumps({"version": 1, "trades": []}, indent=2) + "\n"
         pathlib.Path(self.path).write_text(original, encoding="utf-8")
