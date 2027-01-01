@@ -347,5 +347,16 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.assertEqual(by_identity[B[1]]["effective_to"], "2025-02-09")
 
 
+    def test_rejects_cyclic_same_day_symbol_renames(self):
+        self.write_snapshot("2025-01", [A, B])
+        self.write_snapshot("2025-02", [A, B])
+        self.write_events([
+            ("2025-02-10", "RENAME", "BBB", "AAA", A[1]),
+            ("2025-02-10", "RENAME", "AAA", "BBB", B[1]),
+        ])
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "Cyclic same-day RENAME dependencies"):
+            self.build()
+
+
 if __name__ == "__main__":
     unittest.main()
