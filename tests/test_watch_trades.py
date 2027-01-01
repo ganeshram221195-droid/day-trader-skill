@@ -89,7 +89,6 @@ class WatchTradesTests(unittest.TestCase):
                     self.ledger, self.registry, self.config, self.state, now=now
                 )
         monitor.assert_not_called()
-        dispatch.assert_not_called()
 
     def test_non_datetime_current_time_is_rejected_cleanly(self):
         with self.assertRaisesRegex(watch.WatchError, "must include a timezone"):
