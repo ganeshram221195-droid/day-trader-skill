@@ -31,7 +31,11 @@ class WatchError(ValueError):
 
 def run_cycle(ledger_path, registry_path, config_path, state_path, interval=1, now=None):
     """Run one poll cycle. Outside a configured trading session, make no API calls."""
-    now_ist = (now or datetime.datetime.now(IST)).astimezone(IST)
+    current_time = now if now is not None else datetime.datetime.now(IST)
+    if (not isinstance(current_time, datetime.datetime)
+            or current_time.tzinfo is None or current_time.utcoffset() is None):
+        raise WatchError("Watcher current time must include a timezone")
+    now_ist = current_time.astimezone(IST)
     try:
         config = json.loads(pathlib.Path(config_path).read_text(encoding="utf-8"))
         ledger = json.loads(pathlib.Path(ledger_path).read_text(encoding="utf-8"))

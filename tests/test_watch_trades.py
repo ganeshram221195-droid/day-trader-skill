@@ -92,5 +92,23 @@ class WatchTradesTests(unittest.TestCase):
             watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
 
 
+    def test_naive_current_time_is_rejected_before_monitoring_or_dispatch(self):
+        now = datetime.datetime.fromisoformat("2026-12-28T10:00:00")
+        with patch.object(watch.monitor, "monitor_open_trades") as monitor, \
+             patch.object(watch.alerts, "dispatch_telegram") as dispatch:
+            with self.assertRaisesRegex(watch.WatchError, "must include a timezone"):
+                watch.run_cycle(
+                    self.ledger, self.registry, self.config, self.state, now=now
+                )
+        monitor.assert_not_called()
+        dispatch.assert_not_called()
+
+    def test_non_datetime_current_time_is_rejected_cleanly(self):
+        with self.assertRaisesRegex(watch.WatchError, "must include a timezone"):
+            watch.run_cycle(
+                self.ledger, self.registry, self.config, self.state, now="2026-12-28T10:00:00"
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
