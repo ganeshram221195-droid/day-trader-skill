@@ -197,7 +197,7 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.write_events([("2025-02-10", "ADD", B[0], "", B[1])])
         content = self.changes.read_text().replace(URL, "not-a-url")
         self.changes.write_text(content)
-        with self.assertRaisesRegex(builder.ArchiveBuildError, "must be an HTTPS URL"):
+        with self.assertRaisesRegex(builder.ArchiveBuildError, "valid HTTPS URL"):
             self.build()
 
     def test_supports_rename_by_isin(self):
