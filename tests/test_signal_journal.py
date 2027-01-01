@@ -4,6 +4,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -137,6 +138,32 @@ class SignalJournalTests(unittest.TestCase):
             lines = path.read_text(encoding="utf-8").splitlines()
             self.assertEqual(len(lines), 2)
             self.assertTrue(all(isinstance(json.loads(line), dict) for line in lines))
+
+
+    def test_partial_append_failure_rolls_back_to_previous_valid_journal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "signals.jsonl"
+            journal.record_report(self.report(), path)
+            original = path.read_bytes()
+            changed = self.report()
+            changed["results"][0]["signal_check"]["trigger"]["time"] = (
+                "2026-12-28T09:40:00+05:30"
+            )
+            real_write = journal.os.write
+            calls = {"count": 0}
+
+            def fail_after_partial_write(fd, data):
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    return real_write(fd, data[:7])
+                raise OSError("simulated disk write failure")
+
+            with mock.patch.object(journal.os, "write", side_effect=fail_after_partial_write):
+                with self.assertRaisesRegex(journal.SignalJournalError, "Cannot append"):
+                    journal.record_report(changed, path)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 2)
+
 
     def test_refuses_symlink_journal_without_modifying_target(self):
         with tempfile.TemporaryDirectory() as folder:
