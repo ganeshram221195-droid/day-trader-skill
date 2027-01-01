@@ -1,9 +1,11 @@
+import contextlib
 import csv
 import gzip
 import importlib.util
 import io
 import json
 import pathlib
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).parents[1]
@@ -80,6 +82,31 @@ class BuildUpstoxRegistryTests(unittest.TestCase):
         constituents, bod = self.fixtures()
         with self.assertRaises(builder.RegistryBuildError):
             builder.build_registry(constituents, gzip.compress(b"[]"))
+
+
+    def test_cli_refuses_existing_output_before_downloading_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "registry.json"
+            output.write_text("preserve-me", encoding="utf-8")
+            with self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    builder.main(["--out", str(output)])
+            self.assertEqual(raised.exception.code, 1)
+            self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
+
+    def test_cli_rejects_output_path_equal_to_local_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = pathlib.Path(directory) / "source.csv"
+            source.write_text("source-preserved", encoding="utf-8")
+            with self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    builder.main([
+                        "--constituents-csv", str(source),
+                        "--upstox-bod-gz", str(source),
+                        "--out", str(source),
+                    ])
+            self.assertEqual(raised.exception.code, 1)
+            self.assertEqual(source.read_text(encoding="utf-8"), "source-preserved")
 
 
 if __name__ == "__main__":
