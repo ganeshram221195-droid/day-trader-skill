@@ -203,5 +203,19 @@ class IndiaOrbTests(unittest.TestCase):
             )
 
 
+    def test_malformed_identity_on_incomplete_bar_fails_closed(self):
+        bars = [
+            bar(9, 15, 101, 99, 100),
+            bar(9, 20, 102, 99, 101),
+            bar(9, 25, 103, 100, 102),
+            bar(9, 30, 104, 101, 103),
+        ]
+        bars[-1]["symbol"] = ["AAA"]
+        with self.assertRaisesRegex(orb.OrbError, "identity fields must be strings"):
+            orb.evaluate_orb(
+                bars, datetime.datetime(2026, 12, 28, 9, 32, tzinfo=IST)
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
