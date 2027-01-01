@@ -130,13 +130,25 @@ def evaluate_orb(bars, now, opening_range_minutes=15, interval_minutes=5):
     cumulative_volume = 0
     first_breakout_without_vwap = None
     for bar in usable:
-        typical_price = (bar["_high"] + bar["_low"] + bar["_close"]) / 3.0
+        # Divide each price before adding to avoid overflow in the intermediate sum.
+        typical_price = (bar["_high"] / 3.0
+                         + bar["_low"] / 3.0
+                         + bar["_close"] / 3.0)
         volume = bar["volume"]
-        cumulative_pv += typical_price * volume
-        cumulative_volume += volume
-        if cumulative_volume <= 0:
-            continue
-        session_vwap = cumulative_pv / cumulative_volume
+        try:
+            traded_price_volume = typical_price * volume
+            cumulative_pv += traded_price_volume
+            cumulative_volume += volume
+            if not all(math.isfinite(value) for value in
+                       (typical_price, traded_price_volume, cumulative_pv)):
+                raise OrbError("VWAP arithmetic exceeded safe numeric limits")
+            if cumulative_volume <= 0:
+                continue
+            session_vwap = cumulative_pv / cumulative_volume
+        except (OverflowError, ZeroDivisionError):
+            raise OrbError("VWAP arithmetic exceeded safe numeric limits")
+        if not math.isfinite(session_vwap):
+            raise OrbError("VWAP arithmetic exceeded safe numeric limits")
         if bar["_time"] < range_end:
             continue
         if bar["_close"] > range_high:
