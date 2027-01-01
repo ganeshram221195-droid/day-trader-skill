@@ -120,11 +120,15 @@ def _source_manifest_complete(document):
     events = document.get("change_events", [])
     if not isinstance(events, list) or event_count != len(events):
         return False
+    evidence_sources = {
+        source for snapshot in snapshots for source in snapshot["source_urls"]
+    }
     for event in events:
         if not isinstance(event, dict) or not isinstance(event.get("source"), str):
             return False
         if not _valid_https_url(event["source"]):
             return False
+        evidence_sources.add(event["source"])
         evidence_file = event.get("evidence_file")
         evidence_hash = event.get("evidence_sha256")
         if (not isinstance(evidence_file, str) or not evidence_file.strip()
@@ -133,6 +137,17 @@ def _source_manifest_complete(document):
             return False
     if set(event_evidence) != {event.get("evidence_file") for event in events}:
         return False
+
+    # Every membership's provenance URL must be represented by at least one
+    # source-backed snapshot row or effective-dated change event.
+    memberships = document.get("memberships")
+    if not isinstance(memberships, list) or not memberships:
+        return False
+    for membership in memberships:
+        if (not isinstance(membership, dict)
+                or not isinstance(membership.get("source"), str)
+                or membership["source"] not in evidence_sources):
+            return False
     return document.get("coverage_method") == "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS"
 
 def verify_source_manifest_files(document, evidence_root):
