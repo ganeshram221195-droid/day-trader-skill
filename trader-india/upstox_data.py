@@ -114,6 +114,8 @@ def _request_json(path, token=None, timeout=DEFAULT_TIMEOUT):
 
 
 def _parse_candles(data, exchange, instrument_key):
+    if not isinstance(data, dict):
+        raise UpstoxDataError("Upstox candle response data must be an object")
     candles = data.get("candles")
     if not isinstance(candles, list):
         raise UpstoxDataError("Upstox response did not contain a candles list")
