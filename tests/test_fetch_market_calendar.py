@@ -102,7 +102,7 @@ class FetchMarketCalendarTests(unittest.TestCase):
                  "open_exchanges": [{"exchange": "NSE",
                                      "start_time": int(start.timestamp() * 1000),
                                      "end_time": int(end.timestamp() * 1000)}]}]
-        result = exporter.build_calendar(rows)
+        result = exporter.build_calendar(rows, year=2026)
         special = result["exchanges"]["NSE"]["special_sessions"][0]
         self.assertEqual((special["start_time"], special["end_time"]), ("14:20", "15:30"))
 
