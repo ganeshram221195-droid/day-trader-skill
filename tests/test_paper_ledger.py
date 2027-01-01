@@ -606,5 +606,54 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(leftovers, [])
 
 
+    def test_daily_snapshot_rejects_overflowing_aggregate_totals(self):
+        for status, field in (("OPEN", "planned_risk_inr"),
+                              ("CLOSED", "realized_pnl_inr")):
+            trades = [
+                {"trade_id": "large-1", "trade_date": "2026-12-28",
+                 "status": status, field: 1e308},
+                {"trade_id": "large-2", "trade_date": "2026-12-28",
+                 "status": status, field: 1e308},
+            ]
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(
+                    ledger.PaperLedgerError, "totals must remain finite"
+                ):
+                    ledger.daily_snapshot({"trades": trades}, "2026-12-28")
+
+    def test_close_rejects_overflowing_realized_pnl_without_mutating_trade(self):
+        opened = ledger.record_open_trade(
+            self.path, self.plan, 100, self.risk, "2026-12-28"
+        )
+        data = ledger.load_ledger(self.path)
+        data["trades"][0]["actual_entry"] = 1
+        data["trades"][0]["quantity"] = 1e308
+        ledger.save_ledger(self.path, data)
+        with self.assertRaisesRegex(
+            ledger.PaperLedgerError, "Realized P&L.*finite"
+        ):
+            ledger.close_paper_trade(
+                self.path, opened["trade_id"], 1e308, 0
+            )
+        stored = ledger.load_ledger(self.path)["trades"][0]
+        self.assertEqual(stored["status"], "OPEN")
+        self.assertNotIn("actual_exit", stored)
+
+    def test_open_rejects_overflowing_actual_risk_before_persisting(self):
+        plan = dict(
+            self.plan, entry=1e308, stop_loss=5e307, target=1.5e308,
+            quantity=1e308, max_planned_loss_inr=1e308,
+        )
+        risk = dict(self.risk, max_loss_per_trade_inr=1e308,
+                    max_position_value_inr=1e308)
+        with self.assertRaisesRegex(
+            ledger.PaperLedgerError, "must remain finite"
+        ):
+            ledger.record_open_trade(
+                self.path, plan, 1e308, risk, "2026-12-28"
+            )
+        self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
