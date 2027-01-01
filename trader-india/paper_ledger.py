@@ -99,14 +99,33 @@ def load_ledger(path):
 
 
 def save_ledger(path, ledger):
+    """Durably publish a validated ledger without exposing a partial JSON file."""
+    _validate_ledger_structure(ledger)
     target = pathlib.Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        raise PaperLedgerError("Refusing to replace a symlink used as the paper ledger")
     fd, temp_path = tempfile.mkstemp(prefix=target.name + ".", dir=str(target.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(ledger, handle, indent=2)
+            json.dump(ledger, handle, indent=2, allow_nan=False)
             handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        # The temporary file is in the same directory, so replacement is atomic.
         os.replace(temp_path, target)
+        # Persist the directory entry on POSIX where directory fsync is supported.
+        if os.name != "nt":
+            try:
+                directory_fd = os.open(str(target.parent), os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
+    except (OSError, TypeError, ValueError) as exc:
+        raise PaperLedgerError("Cannot persist paper ledger: %s" % exc)
     finally:
         if os.path.exists(temp_path):
             os.unlink(temp_path)
