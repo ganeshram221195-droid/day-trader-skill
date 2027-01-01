@@ -96,6 +96,32 @@ class UpstoxScannerTests(unittest.TestCase):
                 with self.assertRaises(scanner.upstox.UpstoxDataError):
                     scanner.run_scan(rows, interval=interval, strategy=strategy, limit=limit)
 
+    def test_run_scan_excludes_configured_exchange_holidays(self):
+        import datetime
+        row = {
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016", "isin": "INE123A01016",
+        }
+        holiday_bar = {
+            "timestamp": "2026-12-28T09:35:00+05:30",
+            "open": 100, "high": 101, "low": 99, "close": 100, "volume": 1000,
+        }
+        with patch.object(scanner.upstox, "fetch_intraday_candles", return_value=[holiday_bar]):
+            report = scanner.run_scan(
+                [row], interval=5, strategy="data",
+                holidays={"NSE": ["2026-12-28"]},
+            )
+        self.assertEqual(report["results"][0]["bar_count"], 0)
+        self.assertEqual(report["results"][0]["status"], "NO_REGULAR_SESSION_BARS")
+
+    def test_run_scan_rejects_malformed_holiday_configuration(self):
+        row = {
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016", "isin": "INE123A01016",
+        }
+        with self.assertRaisesRegex(scanner.upstox.UpstoxDataError, "holiday configuration"):
+            scanner.run_scan([row], holidays={"NSE": "2026-12-28"})
+
     def test_run_scan_reports_malformed_registry_rows_without_aborting(self):
         report = scanner.run_scan([None, {"exchange": "NSE"}])
         self.assertEqual(report["results"], [])
