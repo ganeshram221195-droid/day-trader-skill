@@ -73,7 +73,16 @@ def _strict_interval(value):
 
 
 def _request_json(path, token=None, timeout=DEFAULT_TIMEOUT):
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+    try:
+        valid_timeout = (
+            not isinstance(timeout, bool)
+            and isinstance(timeout, (int, float))
+            and math.isfinite(timeout)
+            and timeout > 0
+        )
+    except (OverflowError, TypeError):
+        valid_timeout = False
+    if not valid_timeout:
         raise UpstoxDataError("Timeout must be a finite positive number of seconds")
     url = BASE_URL + path
     request = urllib.request.Request(
