@@ -205,7 +205,7 @@ class UpstoxDataTests(unittest.TestCase):
                                        return_value=FakeResponse(payload)):
                     with self.assertRaises(upstox.UpstoxDataError):
                         upstox._request_json("/test", token="x")
-        for bad in (True, 0, -1, float("nan"), float("inf"), "20"):
+        for bad in (True, 0, -1, float("nan"), float("inf"), "20", 10 ** 10000):
             with self.subTest(timeout=bad):
                 with self.assertRaises(upstox.UpstoxDataError):
                     upstox._request_json("/test", token="x", timeout=bad)
