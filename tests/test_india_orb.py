@@ -178,5 +178,30 @@ class IndiaOrbTests(unittest.TestCase):
             )
 
 
+    def test_unhashable_instrument_identity_is_rejected_cleanly(self):
+        bars = [
+            bar(9, 15, 101, 99, 100),
+            bar(9, 20, 102, 99, 101),
+            bar(9, 25, 103, 100, 102),
+        ]
+        bars[1]["symbol"] = ["AAA"]
+        with self.assertRaisesRegex(orb.OrbError, "identity fields must be strings"):
+            orb.evaluate_orb(
+                bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST)
+            )
+
+    def test_empty_instrument_identity_is_rejected_cleanly(self):
+        bars = [
+            bar(9, 15, 101, 99, 100),
+            bar(9, 20, 102, 99, 101),
+            bar(9, 25, 103, 100, 102),
+        ]
+        bars[1]["exchange"] = " "
+        with self.assertRaisesRegex(orb.OrbError, "identity fields cannot be empty"):
+            orb.evaluate_orb(
+                bars, datetime.datetime(2026, 12, 28, 9, 30, tzinfo=IST)
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
