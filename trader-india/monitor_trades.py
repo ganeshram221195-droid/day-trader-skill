@@ -125,7 +125,7 @@ def monitor_open_trades(ledger, registry, interval=1, now=None):
     current_time = now if now is not None else datetime.datetime.now(IST)
     if (not isinstance(current_time, datetime.datetime)
             or current_time.tzinfo is None or current_time.utcoffset() is None):
-        raise MonitorError("Monitor current time must be a timezone-aware datetime")
+        raise MonitorError("Monitor current time must include a timezone-aware datetime")
     now_ist = current_time.astimezone(IST)
     alerts, errors = [], []
     for trade in ledger.get("trades", []):
