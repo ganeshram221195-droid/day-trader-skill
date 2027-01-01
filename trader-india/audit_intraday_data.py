@@ -232,8 +232,15 @@ def main(argv=None):
         calendar = json.loads(pathlib.Path(args.calendar).read_text(encoding="utf-8")) if args.calendar else None
         result = audit_report(dataset, args.interval, calendar)
         destination = pathlib.Path(args.out)
+        inputs = [pathlib.Path(args.input)]
+        if args.calendar:
+            inputs.append(pathlib.Path(args.calendar))
+        if any(destination.resolve() == source.resolve() for source in inputs):
+            raise ValueError("output path must differ from input and calendar paths")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        # Audit reports are evidence artifacts; never replace an earlier report.
+        with destination.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(result, indent=2, allow_nan=False) + "\n")
         print(json.dumps({
             "status": "success", "sessions_audited": result["session_count_audited"],
             "sessions_with_missing_intervals": result["sessions_with_missing_intervals"],
