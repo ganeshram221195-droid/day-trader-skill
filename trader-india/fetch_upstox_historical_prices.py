@@ -324,6 +324,11 @@ def main(argv=None):
         parser.error("Upstox data policy requires private-use-only handling; pass --confirm-private-use")
     try:
         manifest_path = pathlib.Path(args.manifest)
+        output = pathlib.Path(args.out)
+        if output.resolve() == manifest_path.resolve():
+            raise HistoricalFetchError("output path must differ from manifest input")
+        if output.exists() or output.is_symlink():
+            raise HistoricalFetchError("output path already exists; refusing to overwrite historical prices")
         manifest_bytes = manifest_path.read_bytes()
         manifest = json.loads(manifest_bytes.decode("utf-8"))
         manifest["manifest_file"] = manifest_path.name
@@ -331,9 +336,10 @@ def main(argv=None):
             manifest, manifest_bytes, args.exchange, args.from_date, args.to_date,
             interval=args.interval, sleep_seconds=args.sleep_seconds,
         )
-        output = pathlib.Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        # Preserve collected price history; exclusive creation prevents replacement.
+        with output.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(result, indent=2, allow_nan=False) + "\n")
         print(json.dumps({
             "status": "success", "records": result["record_count"],
             "requests": result["source"]["retrieval"]["request_count"],
