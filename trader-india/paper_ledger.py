@@ -195,6 +195,8 @@ def daily_snapshot(ledger, day=None):
 
 
 def check_daily_limits(ledger, risk_limits, day=None):
+    if not isinstance(risk_limits, dict):
+        raise PaperLedgerError("Daily risk limits must be an object")
     snapshot = daily_snapshot(ledger, day)
     max_trades = risk_limits.get("max_trades_per_day")
     max_daily_loss = risk_limits.get("max_daily_loss_inr")
@@ -226,6 +228,8 @@ def check_daily_limits(ledger, risk_limits, day=None):
 
 
 def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
+    if not isinstance(risk_limits, dict):
+        raise PaperLedgerError("Risk limits must be an object")
     with _ledger_lock(path):
         if not isinstance(plan, dict) or plan.get("status") != "PLAN_READY":
             raise PaperLedgerError("Only a PLAN_READY manual trade plan can be paper-logged")
