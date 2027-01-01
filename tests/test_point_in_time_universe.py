@@ -199,6 +199,7 @@ class PointInTimeUniverseTests(unittest.TestCase):
                 "event_count": 1, "evidence_files": {"change.pdf": "d" * 64},
             },
         }
+        doc["memberships"][0]["source"] = "https://example.com/snapshot"
         doc["change_events"] = [{
             "source": "https://example.com/change",
             "evidence_file": "change.pdf", "evidence_sha256": "d" * 64,
@@ -349,6 +350,13 @@ class PointInTimeUniverseTests(unittest.TestCase):
         doc["memberships"][0]["instrument_key"] = "NSE_EQ|INE999A01018"
         with self.assertRaisesRegex(universe.UniverseError, "match the exchange and membership ISIN"):
             universe.validate_universe(doc)
+
+
+    def test_source_manifest_rejects_membership_source_outside_evidence_sources(self):
+        doc = self.source_backed_document()
+        doc["memberships"][0]["source"] = "https://example.com/unlisted-source"
+        self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
+        self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
 
 
 if __name__ == "__main__":
