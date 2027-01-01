@@ -36,6 +36,37 @@ class IndiaScannerTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 scanner.load_registry(handle.name)
 
+    def test_cli_refuses_existing_scan_report_before_loading_inputs(self):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "scan.json"
+            output.write_text("previous scan\\n", encoding="utf-8")
+            stderr = io.StringIO()
+            with patch.object(scanner, "load_json") as load_json, contextlib.redirect_stderr(stderr):
+                status = scanner.main(["--config", "config.json", "--registry", "registry.json",
+                                       "--out", str(output)])
+            self.assertEqual(status, 1)
+            self.assertIn("refusing to overwrite scan report", stderr.getvalue())
+            load_json.assert_not_called()
+            self.assertEqual(output.read_text(encoding="utf-8"), "previous scan\\n")
+
+    def test_cli_rejects_output_path_equal_to_registry(self):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            registry = pathlib.Path(directory) / "registry.json"
+            registry.write_text("[]", encoding="utf-8")
+            stderr = io.StringIO()
+            with patch.object(scanner, "load_json") as load_json, contextlib.redirect_stderr(stderr):
+                status = scanner.main(["--config", "config.json", "--registry", str(registry),
+                                       "--out", str(registry)])
+            self.assertEqual(status, 1)
+            self.assertIn("differ from config and registry", stderr.getvalue())
+            load_json.assert_not_called()
+            self.assertEqual(registry.read_text(encoding="utf-8"), "[]")
 
 if __name__ == "__main__":
     unittest.main()
