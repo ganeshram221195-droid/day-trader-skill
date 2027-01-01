@@ -100,7 +100,6 @@ def load_ledger(path):
 
 def save_ledger(path, ledger):
     """Durably publish a validated ledger without exposing a partial JSON file."""
-    _validate_ledger_structure(ledger)
     target = pathlib.Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.is_symlink():
