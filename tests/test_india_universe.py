@@ -51,5 +51,30 @@ class IndiaUniverseTests(unittest.TestCase):
             pathlib.Path(mpath).unlink(); pathlib.Path(ppath).unlink()
 
 
+    def test_cli_refuses_to_overwrite_existing_registry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            master = pathlib.Path(tmp) / "master.csv"
+            output = pathlib.Path(tmp) / "registry.json"
+            master.write_text(
+                "SYMBOL,NAME OF COMPANY,SERIES,ISIN NUMBER\\nAAA,Alpha Ltd,EQ,INE123A01016\\n",
+                encoding="utf-8",
+            )
+            output.write_text("preserve-me", encoding="utf-8")
+            code = universe.main(["--nse-csv", str(master), "--out", str(output)])
+            self.assertEqual(code, 1)
+            self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
+
+    def test_cli_rejects_output_path_equal_to_exchange_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            master = pathlib.Path(tmp) / "master.csv"
+            original = (
+                "SYMBOL,NAME OF COMPANY,SERIES,ISIN NUMBER\\nAAA,Alpha Ltd,EQ,INE123A01016\\n"
+            )
+            master.write_text(original, encoding="utf-8")
+            code = universe.main(["--nse-csv", str(master), "--out", str(master)])
+            self.assertEqual(code, 1)
+            self.assertEqual(master.read_text(encoding="utf-8"), original)
+
+
 if __name__ == "__main__":
     unittest.main()
