@@ -372,5 +372,32 @@ class UpstoxHistoricalFetcherTests(unittest.TestCase):
             module.fetch_dataset(manifest(), json.dumps(manifest()).encode("utf-8"), "NSE", "2026-01-01", "2026-01-31",
                                  fetcher=lambda *a, **k: [{"timestamp": 123}], sleep_seconds=0)
 
+    def test_cli_refuses_existing_output_before_fetching(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest()), encoding="utf-8")
+            output = root / "prices.json"
+            output.write_text("preserve-me", encoding="utf-8")
+            with mock.patch.object(module, "fetch_dataset", side_effect=AssertionError("fetch must not run")):
+                status = module.main(["--manifest", str(manifest_path), "--exchange", "NSE",
+                    "--from-date", "2026-01-01", "--to-date", "2026-01-31",
+                    "--confirm-private-use", "--out", str(output)])
+            self.assertEqual(status, 1)
+            self.assertEqual(output.read_text(encoding="utf-8"), "preserve-me")
+
+    def test_cli_rejects_output_path_equal_to_manifest(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            manifest_path = pathlib.Path(directory) / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest()), encoding="utf-8")
+            status = module.main(["--manifest", str(manifest_path), "--exchange", "NSE",
+                "--from-date", "2026-01-01", "--to-date", "2026-01-31",
+                "--confirm-private-use", "--out", str(manifest_path)])
+            self.assertEqual(status, 1)
+            self.assertEqual(json.loads(manifest_path.read_text(encoding="utf-8")), manifest())
+
 if __name__ == "__main__":
     unittest.main()
