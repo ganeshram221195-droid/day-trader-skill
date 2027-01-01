@@ -66,6 +66,10 @@ def validate_calendar(document):
                                      parsed.isoformat(timespec="seconds")):
                         raise MarketCalendarError("Special-session %s must be canonical HH:MM[:SS]" % label)
                     parsed_times[label] = parsed
+            if ("start_time" in parsed_times) != ("end_time" in parsed_times):
+                raise MarketCalendarError(
+                    "Special-session start_time and end_time must be provided together"
+                )
             if ("start_time" in parsed_times and "end_time" in parsed_times
                     and parsed_times["start_time"] >= parsed_times["end_time"]):
                 raise MarketCalendarError("Special-session end_time must follow start_time")

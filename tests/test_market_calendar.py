@@ -98,6 +98,15 @@ class MarketCalendarTests(unittest.TestCase):
         with self.assertRaisesRegex(calendar.MarketCalendarError, "must follow"):
             calendar.validate_calendar(document)
 
+    def test_rejects_incomplete_special_session_time_range(self):
+        for field in ("start_time", "end_time"):
+            with self.subTest(missing=field):
+                document = self.document()
+                del document["exchanges"]["NSE"]["special_sessions"][0][field]
+                with self.assertRaisesRegex(
+                        calendar.MarketCalendarError, "must be provided together"):
+                    calendar.validate_calendar(document)
+
     def test_calendar_does_not_silently_cover_another_year(self):
         loaded = calendar.validate_calendar(self.document())
         with self.assertRaisesRegex(calendar.MarketCalendarError, "does not cover"):
