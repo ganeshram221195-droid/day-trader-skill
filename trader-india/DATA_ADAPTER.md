@@ -1,37 +1,61 @@
 # India market data adapter
 
-This adapter is an additive India-specific data path; it does not alter the
-original US scanner. It supports NSE and BSE listings independently and keeps
-each bar tagged with its exchange.
+This page describes the original Yahoo Finance adapter. The India project has
+since grown beyond this initial prototype: use the current scanner and
+Upstox-specific documentation for the supported workflows.
 
-## Instrument registry
+## Current development and paper-research paths
 
-Each instrument must include an explicitly verified `provider_symbol`.
-Example format (illustrative only):
+- `scan_india.py` is the registry-based Yahoo data-availability / ORB
+  research scanner. See [SCANNER.md](SCANNER.md) for registry preparation,
+  validation rules and commands.
+- `upstox_data.py` provides read-only Upstox REST candle retrieval and
+  validation. See [UPSTOX_DATA.md](UPSTOX_DATA.md) for token handling,
+  instrument-key requirements, collection and scanner commands.
+- `scan_upstox.py` integrates the Upstox adapter with the India scanner and
+  manual paper trade-plan workflow.
+- Historical import, identity, coverage and data-quality gates are documented
+  in [UPSTOX_DATA.md](UPSTOX_DATA.md) and
+  [HISTORICAL_DATA_ACQUISITION.md](HISTORICAL_DATA_ACQUISITION.md).
 
-```json
-[
-  {"exchange":"NSE","symbol":"RELIANCE","provider_symbol":"RELIANCE.NS","isin":"INE002A01018"},
-  {"exchange":"BSE","symbol":"500325","provider_symbol":"500325.BO","isin":"INE002A01018"}
-]
+## Instrument identity
+
+Keep NSE and BSE listings as separate records, even when they share an ISIN.
+Use an explicitly verified provider symbol or broker instrument key from a
+current authoritative instrument master. Never infer a BSE symbol by
+appending a suffix to an NSE ticker, and never use ticker-name similarity as
+proof that two listings are the same security.
+
+## Yahoo Finance adapter
+
+`data.py` is an unofficial, development-only Yahoo Finance adapter. Yahoo
+Finance may lag, rate-limit or change its response format. Its data must not
+be treated as exchange-authoritative or used to establish provider volume
+semantics, tick-size units, historical adjustment policy or production
+readiness.
+
+The registry-based Yahoo scanner is invoked from the repository root:
+
+```bash
+python3 trader-india/scan_india.py --registry trader/instruments.json \
+  --exchange NSE --strategy orb --interval 5m --period 1d
 ```
 
-Do not assume that appending `.BO` to an NSE ticker yields a valid BSE
-instrument. Populate mappings from a verified exchange/broker instrument
-master before scanning.
+Use only verified instrument mappings. The scanner is for manual-review paper
+research; it does not place, modify or cancel orders. Do not enable live
+trading.
 
-## Python use
+## Upstox read-only adapter
 
-Run from the repository root:
+For Upstox setup and supported REST operations, see
+[UPSTOX_DATA.md](UPSTOX_DATA.md). Keep the Analytics Token private and outside
+Git, configuration files, screenshots, logs and chat. The adapter is
+read-only; it has no broker order-management workflow.
 
-```python
-from trader_india_data import fetch_bars
-```
+## Safety and research limitations
 
-For this initial module, load `trader-india/data.py` as a file module or
-place the folder on the import path; the next integration step will provide a
-CLI and registry loader.
-
-Yahoo Finance is unofficial and may lag, rate-limit, or change its response.
-Use this only for development and paper research, and verify market data with
-your broker. No orders are placed.
+A successful data fetch is not evidence that the data is complete,
+exchange-authoritative or suitable for a backtest. Keep unresolved provider
+semantics explicitly UNKNOWN and fail closed when required identity,
+calendar, coverage, adjustment or tick-size evidence is missing. All India
+strategy outputs remain informational manual-review paper plans only.
