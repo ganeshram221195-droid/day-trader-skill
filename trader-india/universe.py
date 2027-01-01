@@ -140,9 +140,17 @@ def main(argv=None):
     if not args.nse_csv and not args.bse_csv:
         parser.error("supply --nse-csv and/or --bse-csv")
     try:
+        output = os.path.abspath(args.out)
+        inputs = [value for value in (args.nse_csv, args.bse_csv, args.provider_map_csv) if value]
+        resolved_output = os.path.realpath(output)
+        for source in inputs:
+            if resolved_output == os.path.realpath(source):
+                raise UniverseError("Output path must not overwrite an input file")
+        if os.path.lexists(output):
+            raise UniverseError("Refusing to overwrite an existing output file")
         rows = build_registry(args.nse_csv, args.bse_csv, args.provider_map_csv, args.include_trade_to_trade)
-        with open(args.out, "w", encoding="utf-8") as handle:
-            json.dump(rows, handle, indent=2)
+        with open(output, "x", encoding="utf-8") as handle:
+            json.dump(rows, handle, indent=2, allow_nan=False)
             handle.write("\n")
         mapped = sum(1 for row in rows if row["provider_symbol_verified"])
         print("Wrote %d listings (%d with explicit provider mappings) to %s" % (len(rows), mapped, args.out))
