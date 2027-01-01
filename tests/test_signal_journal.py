@@ -99,6 +99,23 @@ class SignalJournalTests(unittest.TestCase):
             with self.assertRaisesRegex(journal.SignalJournalError, "paper-only"):
                 journal.record_report(report, pathlib.Path(folder) / "signals.jsonl")
 
+    def test_rejects_invalid_scan_interval_metadata(self):
+        for invalid in (0, -5, True, False, "5", 5.0, None):
+            report = self.report()
+            report["interval_minutes"] = invalid
+            with self.subTest(interval_minutes=invalid), tempfile.TemporaryDirectory() as folder:
+                with self.assertRaisesRegex(journal.SignalJournalError, "positive integer"):
+                    journal.record_report(report, pathlib.Path(folder) / "signals.jsonl")
+
+    def test_defaults_missing_scan_interval_to_five_minutes(self):
+        report = self.report()
+        del report["interval_minutes"]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "signals.jsonl"
+            journal.record_report(report, path)
+            records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual({record["interval_minutes"] for record in records}, {5})
+
     def test_non_orb_report_rejected(self):
         report = self.report()
         report["strategy"] = "data"
