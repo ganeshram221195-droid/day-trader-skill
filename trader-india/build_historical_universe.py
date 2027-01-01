@@ -113,6 +113,7 @@ def load_monthly_snapshots(directory):
         members = set()
         evidence_urls = set()
         evidence_files = {}
+        member_sources = {}
         for number, row in enumerate(rows, 2):
             lowered = {str(k).strip().lower().replace(" ", "_"): v for k, v in row.items() if k}
             symbol = str(lowered.get("symbol") or "").strip().upper()
@@ -120,7 +121,10 @@ def load_monthly_snapshots(directory):
             if not symbol or not re.fullmatch(r"IN[A-Z0-9]{9,10}", isin):
                 raise ArchiveBuildError("%s row %d has invalid symbol or ISIN" % (path.name, number))
             _verified(lowered.get("verified"), "%s row %d Verified" % (path.name, number))
-            evidence_urls.add(_source_url(lowered.get("source_url"), "%s row %d Source_URL" % (path.name, number)))
+            source_url = _source_url(
+                lowered.get("source_url"), "%s row %d Source_URL" % (path.name, number)
+            )
+            evidence_urls.add(source_url)
             evidence_name = str(lowered.get("evidence_file") or "").strip()
             if not evidence_name:
                 raise ArchiveBuildError("%s row %d requires Evidence_File" % (path.name, number))
@@ -134,11 +138,13 @@ def load_monthly_snapshots(directory):
             if any(existing_isin == isin and existing_symbol != symbol for existing_symbol, existing_isin in members):
                 raise ArchiveBuildError("%s has multiple symbols for ISIN %s; add a dated RENAME event and resolve source snapshot" % (path.name, isin))
             members.add(pair)
+            member_sources[pair] = source_url
         if not members:
             raise ArchiveBuildError("%s is empty" % path.name)
         snapshots.append({
             "date": month_end, "members": members, "path": path,
             "sha256": _sha256(path), "source_urls": sorted(evidence_urls),
+            "member_sources": member_sources,
             "evidence_files": evidence_files,
         })
     snapshots.sort(key=lambda item: item["date"])
@@ -226,7 +232,7 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
     intervals = []
     for symbol, isin in snapshots[0]["members"]:
         active[isin] = {"symbol": symbol, "isin": isin, "effective_from": start,
-                        "source": snapshots[0]["source_urls"][0]}
+                        "source": snapshots[0]["member_sources"][(symbol, isin)]}
     snapshot_by_date = {snap["date"]: snap for snap in snapshots}
 
     for event_date in sorted(by_date):
