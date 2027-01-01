@@ -334,7 +334,12 @@ def record_open_trade(path, plan, entry_fill, risk_limits, day=None):
                 if (not math.isfinite(existing_entry) or not math.isfinite(existing_quantity)
                         or existing_entry <= 0 or existing_quantity <= 0 or not existing_quantity.is_integer()):
                     raise PaperLedgerError("Open trade exposure details must be valid positive values")
-                existing_value = existing_entry * int(existing_quantity)
+                try:
+                    existing_value = existing_entry * int(existing_quantity)
+                except (OverflowError, ValueError):
+                    raise PaperLedgerError(
+                        "Open trade exposure exceeds the supported numeric range"
+                    )
                 if not math.isfinite(existing_value):
                     raise PaperLedgerError("Open trade exposure exceeds the supported numeric range")
                 open_exposure += existing_value
