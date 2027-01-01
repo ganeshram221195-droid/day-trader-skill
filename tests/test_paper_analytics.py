@@ -118,6 +118,38 @@ class PaperAnalyticsTests(unittest.TestCase):
         self.assertEqual(report["by_day"]["2026-12-28"]["trade_count"], 1)
         self.assertNotIn("2026-12-29", report["by_day"])
 
+    def test_cli_refuses_existing_report_without_overwriting_it(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = pathlib.Path(directory) / "ledger.json"
+            output = pathlib.Path(directory) / "report.json"
+            ledger.write_text(json.dumps({"trades": []}), encoding="utf-8")
+            output.write_text("previous report\\n", encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = analytics.main(["--ledger", str(ledger), "--out", str(output)])
+            self.assertEqual(code, 1)
+            self.assertIn("refusing to overwrite analytics report", stderr.getvalue())
+            self.assertEqual(output.read_text(encoding="utf-8"), "previous report\\n")
+
+    def test_cli_rejects_output_path_equal_to_ledger(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = pathlib.Path(directory) / "ledger.json"
+            ledger.write_text(json.dumps({"trades": []}), encoding="utf-8")
+            original = ledger.read_text(encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = analytics.main(["--ledger", str(ledger), "--out", str(ledger)])
+            self.assertEqual(code, 1)
+            self.assertIn("must differ from ledger input", stderr.getvalue())
+            self.assertEqual(ledger.read_text(encoding="utf-8"), original)
 
 if __name__ == "__main__":
     unittest.main()
