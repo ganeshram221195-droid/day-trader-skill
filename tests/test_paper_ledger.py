@@ -676,5 +676,24 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(ledger.load_ledger(self.path)["trades"], [])
 
 
+    def test_open_rejects_overflowing_existing_portfolio_exposure(self):
+        ledger.save_ledger(self.path, {"version": 1, "trades": [{
+            "trade_id": "oversized-existing",
+            "trade_date": "2026-12-28",
+            "status": "OPEN",
+            "actual_entry": 100,
+            "quantity": 1e308,
+        }]})
+        with self.assertRaisesRegex(
+            ledger.PaperLedgerError, "Open trade exposure exceeds"
+        ):
+            ledger.record_open_trade(
+                self.path, self.plan, 100, self.risk, "2026-12-28"
+            )
+        stored = ledger.load_ledger(self.path)
+        self.assertEqual(len(stored["trades"]), 1)
+        self.assertEqual(stored["trades"][0]["trade_id"], "oversized-existing")
+
+
 if __name__ == "__main__":
     unittest.main()
