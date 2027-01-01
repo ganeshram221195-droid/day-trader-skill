@@ -33,8 +33,10 @@ def _number(value, field, trade_id):
 
 
 def _closed_trade_rows(ledger):
-    if not isinstance(ledger, dict) or not isinstance(ledger.get("trades"), list):
-        raise AnalyticsError("Ledger must contain a trades array")
+    try:
+        ledger_module.validate_ledger_document(ledger)
+    except ledger_module.PaperLedgerError as exc:
+        raise AnalyticsError("Invalid paper ledger: %s" % exc)
     rows = []
     seen_ids = set()
     allowed_statuses = {"OPEN", "CLOSED"}
@@ -58,7 +60,9 @@ def _closed_trade_rows(ledger):
         if parsed_date.isoformat() != date:
             raise AnalyticsError("Trade %s trade_date must use YYYY-MM-DD" % trade_id)
         if status == "OPEN":
-            _number(trade.get("planned_risk_inr"), "planned_risk_inr", trade_id)
+            planned_risk = _number(trade.get("planned_risk_inr"), "planned_risk_inr", trade_id)
+            if planned_risk < 0:
+                raise AnalyticsError("Trade %s has negative planned_risk_inr" % trade_id)
             continue
         pnl = _number(trade.get("realized_pnl_inr"), "realized_pnl_inr", trade_id)
         closed_at = trade.get("closed_at")
