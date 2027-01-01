@@ -161,7 +161,9 @@ def main(argv=None):
         )
         destination = pathlib.Path(args.out)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        # Never silently replace a previously collected exchange calendar.
+        with destination.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(document, indent=2) + "\n")
         print(json.dumps({"status": "success", "year": document["year"],
                           "nse_holidays": len(document["exchanges"]["NSE"]["closed_dates"]),
                           "bse_holidays": len(document["exchanges"]["BSE"]["closed_dates"]),
