@@ -1,3 +1,4 @@
+import concurrent.futures
 import importlib.util
 import json
 import pathlib
@@ -121,6 +122,34 @@ class SignalJournalTests(unittest.TestCase):
             path.write_text("not-json\n", encoding="utf-8")
             with self.assertRaisesRegex(journal.SignalJournalError, "Invalid JSON"):
                 journal.record_report(self.report(), path)
+
+
+    def test_concurrent_duplicate_scans_append_each_observation_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "signals.jsonl"
+            report = self.report()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(
+                    lambda _: journal.record_report(report, path), range(8)
+                ))
+            self.assertEqual(sum(item["new_records"] for item in results), 2)
+            self.assertEqual(sum(item["duplicates_skipped"] for item in results), 14)
+            lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertTrue(all(isinstance(json.loads(line), dict) for line in lines))
+
+    def test_refuses_symlink_journal_without_modifying_target(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = pathlib.Path(folder) / "real.jsonl"
+            alias = pathlib.Path(folder) / "alias.jsonl"
+            target.write_text("", encoding="utf-8")
+            try:
+                alias.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlink creation is unavailable on this platform")
+            with self.assertRaisesRegex(journal.SignalJournalError, "symlink"):
+                journal.record_report(self.report(), alias)
+            self.assertEqual(target.read_text(encoding="utf-8"), "")
 
 
 if __name__ == "__main__":
