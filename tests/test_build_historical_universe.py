@@ -332,5 +332,20 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.assertEqual(sources[B[1]], "https://example.com/evidence-b")
 
 
+    def test_orders_same_day_renames_by_symbol_vacancy_dependencies(self):
+        self.write_snapshot("2025-01", [A, B])
+        self.write_snapshot("2025-02", [("ZZZ", A[1]), ("AAA", B[1])])
+        self.write_events([
+            ("2025-02-10", "RENAME", "ZZZ", "AAA", A[1]),
+            ("2025-02-10", "RENAME", "AAA", "BBB", B[1]),
+        ])
+        archive = self.build()
+        by_identity = {row["isin"]: row for row in archive["memberships"]}
+        self.assertEqual(by_identity[A[1]]["symbol"], "ZZZ")
+        self.assertEqual(by_identity[B[1]]["symbol"], "AAA")
+        self.assertEqual(by_identity[A[1]]["effective_to"], "2025-02-09")
+        self.assertEqual(by_identity[B[1]]["effective_to"], "2025-02-09")
+
+
 if __name__ == "__main__":
     unittest.main()
