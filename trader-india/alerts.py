@@ -94,10 +94,10 @@ def _save_state(path, state):
         raise AlertError("Refusing to replace alert state through a symlink")
     temporary = None
     try:
-        payload = json.dumps(state, indent=2, allow_nan=False) + "\\n"
+        payload = json.dumps(state, indent=2, allow_nan=False) + "\n"
         fd, temporary = tempfile.mkstemp(prefix=target.name + ".", suffix=".tmp",
                                          dir=str(target.parent))
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
@@ -165,23 +165,23 @@ def dispatch_telegram(report, state_path, token=None, chat_id=None, sender=None)
         return {"delivered": delivered, "skipped": skipped}
 
 
-    def main(argv=None):
-        import argparse
-        parser = argparse.ArgumentParser(description="Send deduplicated Telegram notifications for monitor JSON")
-        parser.add_argument("--report", required=True)
-        parser.add_argument("--state", default="trader-india/alert_state.json")
-        args = parser.parse_args(argv)
-        try:
-            report = json.loads(pathlib.Path(args.report).read_text(encoding="utf-8"))
-            result = dispatch_telegram(report, args.state)
-            print(json.dumps(result, indent=2))
-            return 0
-        except (OSError, ValueError, AlertError) as exc:
-            parser.exit(1, "alerts.py: %s\n" % exc)
+def main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(description="Send deduplicated Telegram notifications for monitor JSON")
+    parser.add_argument("--report", required=True)
+    parser.add_argument("--state", default="trader-india/alert_state.json")
+    args = parser.parse_args(argv)
+    try:
+        report = json.loads(pathlib.Path(args.report).read_text(encoding="utf-8"))
+        result = dispatch_telegram(report, args.state)
+        print(json.dumps(result, indent=2))
+        return 0
+    except (OSError, ValueError, AlertError) as exc:
+        parser.exit(1, "alerts.py: %s\n" % exc)
 
 
-    if __name__ == "__main__":
-        raise SystemExit(main())
+if __name__ == "__main__":
+    raise SystemExit(main())
 
 def format_signal_alert(result):
     """Format one validated ORB paper-trade plan without inventing strategy evidence."""
