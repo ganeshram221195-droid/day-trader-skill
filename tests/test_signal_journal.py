@@ -134,6 +134,18 @@ class SignalJournalTests(unittest.TestCase):
             self.assertEqual(result["duplicates_skipped"], 0)
             self.assertEqual(result["observations_skipped"], 1)
 
+    def test_rejects_malformed_latest_bar_and_trigger_objects(self):
+        cases = (("latest_bar", "not-an-object"), ("trigger", ["bad"]))
+        for field, value in cases:
+            report = self.report()
+            if field == "latest_bar":
+                report["results"][0][field] = value
+            else:
+                report["results"][0]["signal_check"][field] = value
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as folder:
+                with self.assertRaisesRegex(journal.SignalJournalError, "must be an object or null"):
+                    journal.record_report(report, pathlib.Path(folder) / "signals.jsonl")
+
     def test_malformed_existing_journal_fails_closed(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "signals.jsonl"
