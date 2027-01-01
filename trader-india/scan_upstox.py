@@ -217,6 +217,12 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
         raise upstox.UpstoxDataError("Scanner interval must be a supported positive integer")
     if strategy not in ("data", "orb"):
         raise upstox.UpstoxDataError("Scanner strategy must be data or orb")
+    if strategy == "orb" and now is not None and (
+            not isinstance(now, datetime.datetime)
+            or now.tzinfo is None or now.utcoffset() is None):
+        raise upstox.UpstoxDataError(
+            "ORB scan current time must be a timezone-aware datetime"
+        )
     if limit is not None and (
             isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0):
         raise upstox.UpstoxDataError("Scanner limit must be a positive integer")
@@ -291,7 +297,7 @@ def run_scan(rows, interval=5, strategy="data", from_date=None, to_date=None,
                 "status": "DATA_OK" if bars else "NO_REGULAR_SESSION_BARS",
             }
             if strategy == "orb":
-                scan_time = now or datetime.datetime.now(datetime.timezone.utc)
+                scan_time = now if now is not None else datetime.datetime.now(datetime.timezone.utc)
                 signal = orb.evaluate_orb(bars, scan_time, 15, 5)
                 result["signal_check"] = signal
                 result["status"] = signal["status"]

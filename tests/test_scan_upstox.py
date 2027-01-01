@@ -95,6 +95,22 @@ class UpstoxScannerTests(unittest.TestCase):
                 with self.assertRaises(scanner.upstox.UpstoxDataError):
                     scanner.run_scan([], daily_risk_gate=gate)
 
+    def test_orb_scan_rejects_invalid_clock_before_fetching(self):
+        import datetime
+        invalid_clocks = (0, "", [], datetime.datetime(2026, 12, 28, 10, 0))
+        row = {
+            "exchange": "NSE", "symbol": "AAA", "name": "Alpha",
+            "instrument_key": "NSE_EQ|INE123A01016",
+        }
+        for now in invalid_clocks:
+            with self.subTest(now=now):
+                with patch.object(scanner.upstox, "fetch_intraday_candles") as fetch:
+                    with self.assertRaisesRegex(
+                            scanner.upstox.UpstoxDataError,
+                            "ORB scan current time must be a timezone-aware datetime"):
+                        scanner.run_scan([row], strategy="orb", now=now)
+                fetch.assert_not_called()
+
     def test_run_scan_rejects_malformed_top_level_arguments(self):
         cases = (
             (None, 5, "data", None),
