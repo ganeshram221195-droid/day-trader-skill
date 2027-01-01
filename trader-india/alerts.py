@@ -53,7 +53,7 @@ def _state_lock(path):
             msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
             if os.fstat(handle.fileno()).st_size == 0:
                 handle.seek(0)
-                handle.write(b"\\0")
+                handle.write(b"\0")
                 handle.flush()
         else:
             import fcntl
