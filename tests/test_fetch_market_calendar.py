@@ -222,6 +222,17 @@ class FetchMarketCalendarTests(unittest.TestCase):
         with self.assertRaisesRegex(exporter.upstox.UpstoxDataError, "both closed and open"):
             exporter.build_calendar([row], year=2026)
 
+    def test_cli_refuses_to_overwrite_existing_calendar(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "calendar.json"
+            original = "keep the previous calendar\\n"
+            output.write_text(original, encoding="utf-8")
+            with mock.patch.object(exporter.upstox, "fetch_market_holidays", return_value=[]):
+                with mock.patch.object(exporter.upstox, "fetch_market_timings", return_value=[]):
+                    self.assertEqual(exporter.main(["--out", str(output)]), 1)
+            self.assertEqual(output.read_text(encoding="utf-8"), original)
+
     def test_default_year_uses_india_local_date_not_host_timezone(self):
         class Clock:
             @staticmethod
