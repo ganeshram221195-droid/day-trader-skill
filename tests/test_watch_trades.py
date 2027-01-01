@@ -32,8 +32,7 @@ class WatchTradesTests(unittest.TestCase):
 
     def test_market_closed_does_not_call_monitor_or_dispatcher(self):
         now = datetime.datetime.fromisoformat("2026-12-28T08:00:00+05:30")
-        with patch.object(watch.monitor, "monitor_open_trades") as monitor, \
-             patch.object(watch.alerts, "dispatch_telegram") as dispatch:
+        with patch.object(watch.monitor, "monitor_open_trades") as monitor:
             result = watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
         self.assertEqual(result["status"], "MARKET_CLOSED")
         monitor.assert_not_called()
@@ -84,8 +83,7 @@ class WatchTradesTests(unittest.TestCase):
 
     def test_naive_current_time_is_rejected_before_monitoring_or_dispatch(self):
         now = datetime.datetime.fromisoformat("2026-12-28T10:00:00")
-        with patch.object(watch.monitor, "monitor_open_trades") as monitor, \
-             patch.object(watch.alerts, "dispatch_telegram") as dispatch:
+        with patch.object(watch.monitor, "monitor_open_trades") as monitor:
             with self.assertRaisesRegex(watch.WatchError, "must include a timezone"):
                 watch.run_cycle(
                     self.ledger, self.registry, self.config, self.state, now=now
