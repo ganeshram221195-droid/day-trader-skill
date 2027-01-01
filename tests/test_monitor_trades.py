@@ -181,6 +181,45 @@ class TradeMonitorTests(unittest.TestCase):
         self.assertEqual(report["alerts"], [])
         self.assertIn("No current-session candles", report["errors"][0]["error"])
 
+    def test_after_close_rejects_contiguous_but_truncated_session(self):
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        bars = [
+            {"timestamp": "2026-12-28T10:00:00+05:30", "low": 98, "high": 105},
+            {"timestamp": "2026-12-28T10:01:00+05:30", "low": 98, "high": 105},
+        ]
+        now = datetime.datetime.fromisoformat("2026-12-28T15:32:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades(
+                {"trades": [self.trade]}, registry, interval=1, now=now
+            )
+        self.assertEqual(report["alerts"], [])
+        self.assertIn("Completed-session market data is incomplete",
+                      report["errors"][0]["error"])
+
+    def test_after_close_accepts_complete_session_through_1530(self):
+        registry = [{
+            "exchange": "NSE", "symbol": "AAA",
+            "instrument_key": "NSE_EQ|INE123A01016", "instrument_key_verified": True,
+        }]
+        start = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
+        bars = [
+            {"timestamp": (start + datetime.timedelta(minutes=index)).isoformat(),
+             "low": 98, "high": 105}
+            for index in range(330)
+        ]
+        now = datetime.datetime.fromisoformat("2026-12-28T15:32:00+05:30")
+        with patch.object(monitor.upstox, "fetch_intraday_candles", return_value=bars):
+            report = monitor.monitor_open_trades(
+                {"trades": [self.trade]}, registry, interval=1, now=now
+            )
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["alerts"][0]["status"], "IN_RANGE")
+        self.assertEqual(report["alerts"][0]["candle_timestamp"],
+                         "2026-12-28T15:29:00+05:30")
+
     def test_rejects_naive_timestamp(self):
         candle = self.candle()
         candle["timestamp"] = "2026-12-28T10:00:00"
