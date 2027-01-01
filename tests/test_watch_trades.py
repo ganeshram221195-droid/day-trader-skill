@@ -37,7 +37,6 @@ class WatchTradesTests(unittest.TestCase):
             result = watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
         self.assertEqual(result["status"], "MARKET_CLOSED")
         monitor.assert_not_called()
-        dispatch.assert_not_called()
 
     def test_holiday_does_not_call_monitor(self):
         self.config.write_text(json.dumps({"exchange_selection": "NSE", "nse_holidays": ["2026-12-28"],
@@ -48,25 +47,16 @@ class WatchTradesTests(unittest.TestCase):
         self.assertEqual(result["status"], "NON_TRADING_DAY")
         monitor.assert_not_called()
 
-    def test_market_hours_run_monitor_and_dispatch_alerts(self):
+    def test_market_hours_run_monitor_without_sending_telegram_alerts(self):
         now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
         report = {"alerts": [{"status": "IN_RANGE"}], "errors": []}
-        delivery = {"delivered": [], "skipped": []}
-        with patch.object(watch.monitor, "monitor_open_trades", return_value=report) as monitor, \
-             patch.object(watch.alerts, "dispatch_telegram", return_value=delivery) as dispatch:
+        with patch.object(watch.monitor, "monitor_open_trades", return_value=report) as monitor:
             result = watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
         self.assertEqual(result["status"], "MONITORED")
+        self.assertEqual(result["alerts"], report["alerts"])
+        self.assertEqual(result["notifications"]["delivered"], [])
+        self.assertIn("Telegram integration deferred", result["notifications"]["skipped"][0])
         monitor.assert_called_once()
-        dispatch.assert_called_once_with(report, self.state)
-
-    def test_telegram_failure_is_reported_without_stopping_monitor_cycle(self):
-        now = datetime.datetime.fromisoformat("2026-12-28T10:00:00+05:30")
-        report = {"alerts": [{"status": "STOP_TOUCHED"}], "errors": []}
-        with patch.object(watch.monitor, "monitor_open_trades", return_value=report), \
-             patch.object(watch.alerts, "dispatch_telegram", side_effect=watch.alerts.AlertError("offline")):
-            result = watch.run_cycle(self.ledger, self.registry, self.config, self.state, now=now)
-        self.assertEqual(result["status"], "MONITORED")
-        self.assertEqual(result["notification_error"], "offline")
 
     def test_live_enabled_config_is_rejected(self):
         self.config.write_text(json.dumps({

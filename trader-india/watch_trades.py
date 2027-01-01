@@ -21,7 +21,6 @@ def _load_module(name, path):
 
 
 monitor = _load_module("monitor_trades", HERE / "monitor_trades.py")
-alerts = _load_module("india_alerts", HERE / "alerts.py")
 market = _load_module("india_market", HERE / "market.py")
 
 
@@ -29,7 +28,7 @@ class WatchError(ValueError):
     pass
 
 
-def run_cycle(ledger_path, registry_path, config_path, state_path, interval=1, now=None):
+def run_cycle(ledger_path, registry_path, config_path, state_path=None, interval=1, now=None):
     """Run one poll cycle. Outside a configured trading session, make no API calls."""
     current_time = now if now is not None else datetime.datetime.now(IST)
     if (not isinstance(current_time, datetime.datetime)
@@ -63,17 +62,11 @@ def run_cycle(ledger_path, registry_path, config_path, state_path, interval=1, n
                 "alerts": [], "errors": [], "notifications": {"delivered": [], "skipped": []}}
 
     report = monitor.monitor_open_trades(ledger, registry, interval=interval, now=now_ist)
-    try:
-        notification_result = alerts.dispatch_telegram(report, state_path)
-        notification_error = None
-    except alerts.AlertError as exc:
-        # Keep polling; an undelivered alert remains eligible for retry next cycle.
-        notification_result = {"delivered": [], "skipped": []}
-        notification_error = str(exc)
     return {"status": "MONITORED", "checked_at": now_ist.isoformat(),
             "alerts": report["alerts"], "errors": report["errors"],
-            "notifications": notification_result, "notification_error": notification_error,
-            "note": "Read-only monitoring and informational alerts. All trade actions remain manual."}
+            "notifications": {"delivered": [], "skipped": ["Telegram integration deferred until core validation is complete"]},
+            "notification_error": None,
+            "note": "Read-only monitoring only. Notifications are disabled during core validation; all trade actions remain manual."}
 
 
 def main(argv=None):
@@ -101,7 +94,7 @@ def main(argv=None):
     except KeyboardInterrupt:
         print("Watcher stopped by user. No orders were sent.")
         return 0
-    except (OSError, ValueError, WatchError, alerts.AlertError) as exc:
+    except (OSError, ValueError, WatchError) as exc:
         print("watch_trades.py: %s" % exc, file=sys.stderr)
         return 1
 
