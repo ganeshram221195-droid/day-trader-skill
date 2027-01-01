@@ -436,6 +436,20 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(validated["record_count"], 1)
 
 
+    @mock.patch.object(collector.upstox, "fetch_historical_candles")
+    def test_cli_refuses_existing_output_before_fetching(self, fetch):
+        destination = self.root / "existing-prices.json"
+        destination.write_text("previous valid dataset", encoding="utf-8")
+        args = [
+            "--registry", str(self.registry), "--config", str(self.config),
+            "--from-date", "2026-01-01", "--to-date", "2026-01-31",
+            "--limit", "1", "--pause-seconds", "0", "--out", str(destination),
+        ]
+        with mock.patch("sys.stderr"):
+            self.assertEqual(collector.main(args), 1)
+        self.assertEqual(destination.read_text(encoding="utf-8"), "previous valid dataset")
+        fetch.assert_not_called()
+
     def test_cli_refuses_to_overwrite_registry_or_config(self):
         registry_before = self.registry.read_text(encoding="utf-8")
         config_before = self.config.read_text(encoding="utf-8")
