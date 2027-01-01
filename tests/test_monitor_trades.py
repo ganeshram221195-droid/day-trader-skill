@@ -329,6 +329,44 @@ class TradeMonitorTests(unittest.TestCase):
         self.assertEqual(len(report["errors"]), 1)
         self.assertEqual(report["alerts"], [])
 
+    def test_cli_refuses_existing_report_without_overwriting_it(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = pathlib.Path(directory) / "ledger.json"
+            registry = pathlib.Path(directory) / "registry.json"
+            output = pathlib.Path(directory) / "report.json"
+            ledger.write_text(json.dumps({"trades": []}), encoding="utf-8")
+            registry.write_text("[]", encoding="utf-8")
+            output.write_text("previous report\\n", encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = monitor.main(["--ledger", str(ledger), "--registry", str(registry),
+                                     "--out", str(output)])
+            self.assertEqual(code, 1)
+            self.assertIn("refusing to overwrite monitor report", stderr.getvalue())
+            self.assertEqual(output.read_text(encoding="utf-8"), "previous report\\n")
+
+    def test_cli_rejects_output_path_equal_to_ledger(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = pathlib.Path(directory) / "ledger.json"
+            registry = pathlib.Path(directory) / "registry.json"
+            ledger.write_text(json.dumps({"trades": []}), encoding="utf-8")
+            registry.write_text("[]", encoding="utf-8")
+            original = ledger.read_text(encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = monitor.main(["--ledger", str(ledger), "--registry", str(registry),
+                                     "--out", str(ledger)])
+            self.assertEqual(code, 1)
+            self.assertIn("must differ from ledger and registry inputs", stderr.getvalue())
+            self.assertEqual(ledger.read_text(encoding="utf-8"), original)
 
 if __name__ == "__main__":
     unittest.main()
