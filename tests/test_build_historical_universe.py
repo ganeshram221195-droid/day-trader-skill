@@ -75,6 +75,19 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
             {"AAA|INE001A01018": URL, "BBB|INE002A01018": URL},
         )
         self.assertEqual(
+            archive["source_manifest"]["snapshots"][0]["member_evidence"],
+            {
+                "AAA|INE001A01018": {
+                    "source_url": URL, "evidence_file": "snapshot.pdf",
+                    "sha256": builder._sha256(self.snapshots / "snapshot.pdf"),
+                },
+                "BBB|INE002A01018": {
+                    "source_url": URL, "evidence_file": "snapshot.pdf",
+                    "sha256": builder._sha256(self.snapshots / "snapshot.pdf"),
+                },
+            },
+        )
+        self.assertEqual(
             archive["source_manifest"]["snapshots"][1]["member_sources"],
             {"AAA|INE001A01018": URL, "CCC|INE003A01018": URL},
         )
