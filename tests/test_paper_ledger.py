@@ -7,6 +7,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location("paper_ledger", ROOT / "trader-india" / "paper_ledger.py")
@@ -634,6 +635,23 @@ class PaperLedgerTests(unittest.TestCase):
         leftovers = list(pathlib.Path(self.temp.name).glob("paper.json.*"))
         self.assertEqual(leftovers, [])
 
+
+    def test_atomic_replace_failure_preserves_previous_ledger_and_cleans_temp_file(self):
+        original = json.dumps({"version": 1, "trades": []}, indent=2) + "\n"
+        pathlib.Path(self.path).write_text(original, encoding="utf-8")
+        replacement = {"version": 1, "trades": [{"trade_id": "replacement"}]}
+        with mock.patch.object(
+            ledger.os, "replace", side_effect=OSError("simulated replace failure")
+        ):
+            with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "Cannot persist paper ledger"
+            ):
+                ledger.save_ledger(self.path, replacement)
+        self.assertEqual(
+            pathlib.Path(self.path).read_text(encoding="utf-8"), original
+        )
+        leftovers = list(pathlib.Path(self.temp.name).glob("paper.json.*"))
+        self.assertEqual(leftovers, [])
 
     def test_daily_snapshot_rejects_overflowing_aggregate_totals(self):
         for status, field in (("OPEN", "planned_risk_inr"),
