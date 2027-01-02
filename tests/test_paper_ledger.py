@@ -636,6 +636,24 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(leftovers, [])
 
 
+    def test_save_refuses_symlink_and_preserves_link_target(self):
+        target = pathlib.Path(self.temp.name) / "real-ledger.json"
+        link = pathlib.Path(self.temp.name) / "paper.json"
+        original = json.dumps({"version": 1, "trades": []}, indent=2) + "\n"
+        target.write_text(original, encoding="utf-8")
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest("Symlink creation is unavailable: %s" % exc)
+        with self.assertRaisesRegex(
+            ledger.PaperLedgerError, "Refusing to replace a symlink"
+        ):
+            ledger.save_ledger(
+                str(link), {"version": 1, "trades": [{"trade_id": "new"}]}
+            )
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(target.read_text(encoding="utf-8"), original)
+
     def test_atomic_replace_failure_preserves_previous_ledger_and_cleans_temp_file(self):
         original = json.dumps({"version": 1, "trades": []}, indent=2) + "\n"
         pathlib.Path(self.path).write_text(original, encoding="utf-8")
