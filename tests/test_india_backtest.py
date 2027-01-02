@@ -354,6 +354,36 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertLess(result["trades"][0]["net_pnl_inr"], -1)
         self.assertIn("DAILY_LOSS_LIMIT", [item["reason"] for item in result["skipped"]])
 
+    def test_daily_loss_cap_reserves_next_trade_planned_risk(self):
+        first = [
+            candle("09:15:00", 100, 101, 99, 100, "AAA"),
+            candle("09:20:00", 100, 102, 99, 101, "AAA"),
+            candle("09:25:00", 101, 102, 100, 101.5, "AAA"),
+            candle("09:30:00", 102, 104, 101, 103, "AAA"),
+            candle("09:35:00", 103, 104, 98, 99, "AAA"),
+        ]
+        later = [
+            candle("09:15:00", 100, 101, 99, 100, "BBB"),
+            candle("09:20:00", 100, 102, 99, 101, "BBB"),
+            candle("09:25:00", 101, 102, 100, 101.5, "BBB"),
+            candle("09:30:00", 101.5, 102, 101, 101.5, "BBB"),
+            candle("09:35:00", 101, 102, 100, 101, "BBB"),
+            candle("09:40:00", 102, 104, 101, 103, "BBB"),
+            candle("09:45:00", 103, 104, 98, 99, "BBB"),
+        ]
+        result = self.run_bt(
+            first + later, max_trades_per_day=2, max_daily_loss_inr=300
+        )
+        self.assertEqual([trade["symbol"] for trade in result["trades"]], ["AAA"])
+        reserve = next(
+            item for item in result["skipped"]
+            if item["reason"] == "DAILY_LOSS_LIMIT_RISK_RESERVE"
+        )
+        self.assertGreater(reserve["planned_risk_inr"], 0)
+        self.assertLess(reserve["realized_daily_pnl_inr"], 0)
+        self.assertTrue(result["risk_controls"]["next_trade_planned_risk_reserved"])
+        self.assertFalse(result["risk_controls"]["daily_loss_cap_is_guaranteed"])
+
 
     def test_rejects_boolean_or_string_numeric_risk_parameters(self):
         for field, value in (("capital_inr", True), ("max_loss_per_trade_inr", "250"),
