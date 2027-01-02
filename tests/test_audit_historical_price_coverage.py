@@ -270,6 +270,12 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
                         "AAA|INE000A01011": "https://example.com/a",
                         "BBB|INE000B01011": "https://example.com/b",
                     },
+                    "member_evidence": {
+                        "AAA|INE000A01011": {"source_url": "https://example.com/a",
+                            "evidence_file": "source.html", "sha256": digest("source.html")},
+                        "BBB|INE000B01011": {"source_url": "https://example.com/b",
+                            "evidence_file": "source.html", "sha256": digest("source.html")},
+                    },
                     "evidence_files": {"source.html": digest("source.html")},
                     "member_count": 2,
                 }],
