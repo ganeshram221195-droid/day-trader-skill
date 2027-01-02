@@ -114,6 +114,7 @@ def load_monthly_snapshots(directory):
         evidence_urls = set()
         evidence_files = {}
         member_sources = {}
+        member_evidence = {}
         for number, row in enumerate(rows, 2):
             lowered = {str(k).strip().lower().replace(" ", "_"): v for k, v in row.items() if k}
             symbol = str(lowered.get("symbol") or "").strip().upper()
@@ -129,7 +130,8 @@ def load_monthly_snapshots(directory):
             if not evidence_name:
                 raise ArchiveBuildError("%s row %d requires Evidence_File" % (path.name, number))
             evidence_path = _evidence_path(path, evidence_name, "%s row %d" % (path.name, number))
-            evidence_files[evidence_name] = _sha256(evidence_path)
+            evidence_hash = _sha256(evidence_path)
+            evidence_files[evidence_name] = evidence_hash
             pair = (symbol, isin)
             if pair in members:
                 raise ArchiveBuildError("%s contains duplicate membership %s/%s" % (path.name, symbol, isin))
@@ -139,12 +141,16 @@ def load_monthly_snapshots(directory):
                 raise ArchiveBuildError("%s has multiple symbols for ISIN %s; add a dated RENAME event and resolve source snapshot" % (path.name, isin))
             members.add(pair)
             member_sources[pair] = source_url
+            member_evidence[pair] = {"source_url": source_url,
+                                     "evidence_file": evidence_name,
+                                     "sha256": evidence_hash}
         if not members:
             raise ArchiveBuildError("%s is empty" % path.name)
         snapshots.append({
             "date": month_end, "members": members, "path": path,
             "sha256": _sha256(path), "source_urls": sorted(evidence_urls),
             "member_sources": member_sources,
+            "member_evidence": member_evidence,
             "evidence_files": evidence_files,
         })
     snapshots.sort(key=lambda item: item["date"])
@@ -363,6 +369,10 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
                     for identity, source in snap["member_sources"].items()
                 },
                 "member_count": len(snap["members"]),
+                "member_evidence": {
+                    "%s|%s" % identity: evidence
+                    for identity, evidence in snap["member_evidence"].items()
+                },
                 "evidence_files": snap["evidence_files"],
             } for snap in snapshots],
             "changes_file": {
