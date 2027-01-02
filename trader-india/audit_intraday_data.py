@@ -33,6 +33,17 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
     if (isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int)
             or interval_minutes <= 0 or 375 % interval_minutes != 0):
         raise DataAuditError("interval_minutes must be a positive integer divisor of the 375-minute regular session")
+    declared_interval = dataset.get("interval_minutes")
+    if declared_interval is not None:
+        if (isinstance(declared_interval, bool)
+                or not isinstance(declared_interval, int) or declared_interval <= 0):
+            raise DataAuditError(
+                "dataset interval_minutes must be a positive JSON integer when supplied"
+            )
+        if declared_interval != interval_minutes:
+            raise DataAuditError(
+                "Audit interval does not match dataset interval_minutes"
+            )
     provider = dataset.get("provider")
     if provider is not None and (not isinstance(provider, str) or not provider.strip()):
         raise DataAuditError("dataset provider must be a non-empty string when supplied")
