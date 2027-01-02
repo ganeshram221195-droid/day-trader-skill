@@ -75,9 +75,18 @@ def _source_manifest_complete(document):
                 or not all(isinstance(name, str) and name.strip() and valid_hash(value)
                            for name, value in evidence.items())):
             return False
+        member_sources = snapshot.get("member_sources")
+        if (not isinstance(member_sources, dict) or not member_sources
+                or not all(
+                    isinstance(identity, str) and identity.count("|") == 1
+                    and all(part.strip() for part in identity.split("|", 1))
+                    and _valid_https_url(source)
+                    for identity, source in member_sources.items()
+                )):
+            return False
         member_count = snapshot.get("member_count")
         if (isinstance(member_count, bool) or not isinstance(member_count, int)
-                or member_count <= 0):
+                or member_count <= 0 or member_count != len(member_sources)):
             return False
         try:
             snapshot_date = _date(snapshot.get("snapshot_date"), "snapshot_date")
@@ -179,7 +188,9 @@ def _source_manifest_complete(document):
         if not isinstance(symbol, str) or not isinstance(isin, str):
             return False
         if effective_from == coverage_start:
-            if membership["source"] not in snapshot_sources[0]:
+            identity = symbol.strip().upper() + "|" + isin.strip().upper()
+            if (membership["source"] not in snapshot_sources[0]
+                    or snapshots[0]["member_sources"].get(identity) != membership["source"]):
                 return False
         elif not any(
                 event["action"] in ("ADD", "RENAME")
