@@ -183,6 +183,10 @@ class PointInTimeUniverseTests(unittest.TestCase):
                 "sha256": "a" * 64,
                 "source_urls": ["https://example.com/snapshot"],
                 "member_sources": {"AAA|INE001A01018": "https://example.com/snapshot"},
+                "member_evidence": {"AAA|INE001A01018": {
+                    "source_url": "https://example.com/snapshot",
+                    "evidence_file": "snapshot-evidence.pdf", "sha256": "b" * 64,
+                }},
                 "member_count": 1,
                 "evidence_files": {"snapshot-evidence.pdf": "b" * 64},
             })
