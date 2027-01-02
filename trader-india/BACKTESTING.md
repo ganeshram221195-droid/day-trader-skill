@@ -175,13 +175,18 @@ Add tick sizes to `instrument_tick_sizes` using keys such as
 `NSE:RELIANCE`; native Upstox tick-size values are not assumed to be rupees.
 A deliberate `--limit` is applied only after the registry has passed these
 checks. It applies the configured portfolio-wide daily trade cap and daily
-loss cap in deterministic exchange/symbol order. The daily loss cap is a
-realized-net-loss gate checked before each subsequent simulated entry; it
-does not model intraday mark-to-market exposure or reserve for the next
-trade's possible loss. It is therefore not a hard daily maximum-loss guarantee.
-A stop gap, slippage, or execution-cost overrun can make a single trade exceed
-its planned risk budget. Each trade reports `risk_budget_exceeded` and
-`risk_budget_excess_inr` when its realized net loss breaches that budget.
+loss cap in deterministic exchange/symbol order. Before each entry, the
+backtester reserves that candidate's full estimated planned risk against the
+remaining daily loss budget after realized net P&L. A candidate is skipped
+with `DAILY_LOSS_LIMIT_RISK_RESERVE` when the planned loss could take the
+day beyond the configured cap. This is more conservative than a realized-loss
+gate alone, but it does not model intraday mark-to-market exposure and is not
+a hard daily maximum-loss guarantee. A stop gap, slippage, or execution-cost
+overrun can make a single trade exceed its planned risk budget. Each trade
+reports `risk_budget_exceeded` and `risk_budget_excess_inr` when its realized
+net loss breaches that budget; the report's `risk_controls` section records
+that planned-risk reservation is enabled while the daily cap remains
+unguaranteed.
 
 ### Portfolio sequencing
 
