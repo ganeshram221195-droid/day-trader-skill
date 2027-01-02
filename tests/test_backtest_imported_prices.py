@@ -157,6 +157,22 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         with self.assertRaisesRegex(module.ImportedBacktestError, "matching the requested period"):
             self.run_it(calendar_doc=calendar)
 
+    def test_refuses_candles_on_dates_listed_closed_or_special_by_unverified_calendar(self):
+        for field, value in (
+            ("closed_dates", ["2026-01-05"]),
+            ("special_sessions", [
+                {"date": "2026-01-05", "description": "Special session",
+                 "start_time": "14:20", "end_time": "15:30"}
+            ]),
+        ):
+            with self.subTest(field=field):
+                calendar = copy.deepcopy(self.calendar)
+                calendar["exchanges"]["NSE"][field] = value
+                with self.assertRaisesRegex(
+                        module.ImportedBacktestError,
+                        "listed as closed or special by the unverified calendar"):
+                    self.run_it(calendar_doc=calendar)
+
     def test_refuses_universe_that_does_not_cover_requested_period(self):
         universe = copy.deepcopy(self.universe)
         universe["coverage_to"] = "2026-01-20"
@@ -206,6 +222,8 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertEqual(report["ambiguity_policy"], "STOP_FIRST")
         self.assertFalse(report["session_calendar"]["source_authenticity_verified"])
         self.assertFalse(report["session_calendar"]["calendar_completeness_verified"])
+        self.assertFalse(report["session_calendar"]["calendar_entries_used_to_suppress_sessions"])
+        self.assertTrue(report["session_calendar"]["listed_closed_or_special_dates_rejected"])
 
 
     def test_output_path_must_not_overwrite_any_input_file(self):
@@ -272,7 +290,7 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertFalse(coverage["price_history_completeness_verified"])
         self.assertEqual(coverage["missing_session_examples"][0]["date"], "2026-01-01")
 
-    def test_session_coverage_diagnostic_excludes_listed_holidays_and_special_sessions(self):
+    def test_unverified_calendar_cannot_suppress_candidate_session_gaps(self):
         # Keep both development and out-of-sample candles: the backtest
         # intentionally fails closed when either partition is empty.
         data = copy.deepcopy(self.dataset)
@@ -284,15 +302,17 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         ]
         report = self.run_it(dataset=data, calendar_doc=calendar)
         coverage = report["session_coverage_diagnostic"]
-        self.assertEqual(coverage["candidate_sessions"], 20)
+        self.assertEqual(coverage["candidate_sessions"], 22)
         self.assertEqual(coverage["sessions_with_observed_candles"], 2)
-        self.assertEqual(coverage["sessions_without_observed_candles"], 18)
-        self.assertNotIn("2026-01-06", [
+        self.assertEqual(coverage["sessions_without_observed_candles"], 20)
+        self.assertIn("2026-01-06", [
             row["date"] for row in coverage["missing_session_examples"]
         ])
-        self.assertNotIn("2026-01-07", [
+        self.assertIn("2026-01-07", [
             row["date"] for row in coverage["missing_session_examples"]
         ])
+        self.assertFalse(coverage["calendar_entries_used_to_suppress_missing_sessions"])
+        self.assertFalse(report["session_calendar"]["calendar_entries_used_to_suppress_sessions"])
 
     def test_replays_real_orb_trades_across_development_and_holdout(self):
         data = copy.deepcopy(self.dataset)
