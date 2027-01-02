@@ -379,6 +379,8 @@ class PointInTimeUniverseTests(unittest.TestCase):
             {},
             {"BBB|INE002A01018": "https://example.com/snapshot"},
             {"AAA|INE001A01018": "not-a-url"},
+            {"AAA|INE001A01018": "https://example.com/not-listed-in-snapshot"},
+            {"aaa|INE001A01018": "https://example.com/snapshot"},
         ):
             doc = self.source_backed_document()
             doc["source_manifest"]["snapshots"][0]["member_sources"] = member_sources
