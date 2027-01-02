@@ -209,6 +209,14 @@ class HistoricalPriceCoverageTests(unittest.TestCase):
         self.assertIs(result["paper"], True)
         self.assertIs(result["live_trading_enabled"], False)
 
+    def test_rejects_duplicate_candles_even_when_symbol_is_unmatched_or_out_of_range(self):
+        unmatched = candle(symbol="ZZZ", isin=None, key=None)
+        outside = candle(day="2026-02-05")
+        for pair in ((unmatched, unmatched.copy()), (outside, outside.copy())):
+            with self.subTest(symbol=pair[0]["symbol"], timestamp=pair[0]["timestamp"]):
+                with self.assertRaisesRegex(audit.PriceCoverageError, "Duplicate"):
+                    audit.audit_price_coverage(universe(), {"candles": list(pair)})
+
     def test_rejects_duplicate_candle_instants_across_timezone_offsets(self):
         first = candle()
         second = candle()
