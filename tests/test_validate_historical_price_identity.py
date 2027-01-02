@@ -176,6 +176,16 @@ class HistoricalPriceIdentityTests(unittest.TestCase):
         self.assertIsNone(output)
         self.assertEqual(report["issues"][0]["reason"], "DUPLICATE_IDENTITY_TIMESTAMP")
 
+    def test_rejects_duplicate_identity_timestamp_across_timezone_offsets(self):
+        data = copy.deepcopy(self.dataset)
+        duplicate = copy.deepcopy(data["candles"][0])
+        duplicate["timestamp"] = "2025-07-01T03:45:00+00:00"
+        data["candles"].append(duplicate)
+        report, output = module.validate_price_dataset(self.universe, data)
+        self.assertIsNone(output)
+        self.assertEqual(report["rejected_candle_count"], 1)
+        self.assertEqual(report["issues"][0]["reason"], "DUPLICATE_IDENTITY_TIMESTAMP")
+
     def test_rejects_symbol_not_in_archive(self):
         data = copy.deepcopy(self.dataset)
         data["candles"][0]["symbol"] = "UNKNOWN"
