@@ -25,7 +25,10 @@ class PaperLedgerError(ValueError):
 def _ledger_lock(path):
     """Serialize read-modify-write operations across processes."""
     target = pathlib.Path(path).resolve()
-    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise PaperLedgerError("Cannot prepare paper ledger lock directory: %s" % exc)
     lock_path = str(target) + ".lock"
     flags = os.O_CREAT | os.O_RDWR
     if hasattr(os, "O_NOFOLLOW"):
