@@ -636,6 +636,32 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(leftovers, [])
 
 
+    def test_save_descriptor_is_closed_when_file_handle_setup_fails(self):
+        real_close = ledger.os.close
+        with mock.patch.object(
+            ledger.os, "fdopen", side_effect=OSError("simulated fdopen failure")
+        ), mock.patch.object(ledger.os, "close", wraps=real_close) as close:
+            with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "Cannot persist paper ledger"
+            ):
+                ledger.save_ledger(
+                    self.path, {"version": 1, "trades": []}
+                )
+        close.assert_called_once()
+
+    def test_save_cleanup_failure_does_not_mask_persistence_error(self):
+        with mock.patch.object(
+            ledger.os, "fdopen", side_effect=OSError("simulated fdopen failure")
+        ), mock.patch.object(
+            ledger.os, "unlink", side_effect=OSError("simulated cleanup failure")
+        ):
+            with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "simulated fdopen failure"
+            ):
+                ledger.save_ledger(
+                    self.path, {"version": 1, "trades": []}
+                )
+
     def test_lock_descriptor_is_closed_when_file_handle_setup_fails(self):
         real_close = ledger.os.close
         with mock.patch.object(
