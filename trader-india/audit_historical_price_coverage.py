@@ -162,6 +162,10 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
         symbol = raw_symbol.strip().upper()
         if exchange != validated["exchange"] or not symbol:
             raise PriceCoverageError("candles[%d] needs matching exchange and non-empty symbol" % index)
+        key = (exchange, symbol, stamp.astimezone(datetime.timezone.utc).isoformat())
+        if key in seen:
+            raise PriceCoverageError("Duplicate candle identity/timestamp: %s %s %s" % key)
+        seen.add(key)
         if day < start or day > end:
             irrelevant_count += 1
             continue
@@ -224,11 +228,6 @@ def audit_price_coverage(universe_document, dataset, start_date=None, end_date=N
             member["first_candle"] = iso
         if member["last_candle"] is None or iso > member["last_candle"]:
             member["last_candle"] = iso
-        key = (exchange, symbol, stamp.astimezone(datetime.timezone.utc).isoformat())
-        if key in seen:
-            raise PriceCoverageError("Duplicate candle identity/timestamp: %s %s %s" % key)
-        seen.add(key)
-
     rows = []
     for item in sorted(memberships, key=lambda row: (row["symbol"], row["isin"], row["audit_from"])):
         observed_dates = sorted(item["observed_dates"])
