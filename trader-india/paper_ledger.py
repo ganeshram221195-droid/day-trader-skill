@@ -36,10 +36,19 @@ def _ledger_lock(path):
         fd = os.open(lock_path, flags, 0o600)
     except OSError as exc:
         raise PaperLedgerError("Cannot open paper ledger lock safely: %s" % exc)
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise PaperLedgerError("Paper ledger lock must be a regular file")
+        handle = os.fdopen(fd, "r+b")
+    except PaperLedgerError:
         os.close(fd)
-        raise PaperLedgerError("Paper ledger lock must be a regular file")
-    handle = os.fdopen(fd, "r+b")
+        raise
+    except OSError as exc:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise PaperLedgerError("Cannot prepare paper ledger lock safely: %s" % exc)
     try:
         if os.name == "nt":
             import msvcrt
