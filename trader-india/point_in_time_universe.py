@@ -87,6 +87,18 @@ def _source_manifest_complete(document):
                     for identity, source in member_sources.items()
                 )):
             return False
+        member_evidence = snapshot.get("member_evidence")
+        if (not isinstance(member_evidence, dict)
+                or set(member_evidence) != set(member_sources)):
+            return False
+        for identity, record in member_evidence.items():
+            if (not isinstance(record, dict)
+                    or record.get("source_url") != member_sources[identity]
+                    or not isinstance(record.get("evidence_file"), str)
+                    or not record["evidence_file"].strip()
+                    or not valid_hash(record.get("sha256"))
+                    or evidence.get(record["evidence_file"]) != record["sha256"]):
+                return False
         member_count = snapshot.get("member_count")
         if (isinstance(member_count, bool) or not isinstance(member_count, int)
                 or member_count <= 0 or member_count != len(member_sources)):
