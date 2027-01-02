@@ -75,7 +75,8 @@ def _validate_ledger_structure(data):
         if not isinstance(trade, dict):
             raise PaperLedgerError("Paper ledger contains a malformed trade record")
         trade_id = trade.get("trade_id")
-        if not isinstance(trade_id, str) or not trade_id.strip():
+        if (not isinstance(trade_id, str) or not trade_id.strip()
+                or trade_id != trade_id.strip()):
             raise PaperLedgerError("Paper ledger trade %d has no valid trade ID" % index)
         if trade_id in seen_ids:
             raise PaperLedgerError("Paper ledger contains duplicate trade ID: %s" % trade_id)
