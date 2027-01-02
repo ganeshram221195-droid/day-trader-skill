@@ -30,6 +30,18 @@ class IntradayAuditTests(unittest.TestCase):
                 with self.assertRaisesRegex(audit.DataAuditError, "divisor of the 375-minute"):
                     audit.audit_report({"candles": []}, interval)
 
+    def test_rejects_dataset_interval_mismatch(self):
+        for declared in (15, True, 5.0, "5"):
+            with self.subTest(declared_interval=declared):
+                dataset = {"interval_minutes": declared, "candles": []}
+                expected = "does not match" if declared == 15 else "positive JSON integer"
+                with self.assertRaisesRegex(audit.DataAuditError, expected):
+                    audit.audit_report(dataset, 5)
+
+    def test_rejects_explicit_audit_interval_different_from_dataset(self):
+        with self.assertRaisesRegex(audit.DataAuditError, "does not match"):
+            audit.audit_report({"interval_minutes": 15, "candles": []}, 5)
+
     def test_rejects_non_string_timestamp(self):
         row = candle("09:15:00")
         row["timestamp"] = 20260105091500
