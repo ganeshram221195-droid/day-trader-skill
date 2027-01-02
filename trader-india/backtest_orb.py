@@ -398,6 +398,21 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             skipped.append({"exchange": exchange, "symbol": symbol, "date": day.isoformat(),
                             "reason": "INSUFFICIENT_RISK_OR_CAPITAL"})
             continue
+        planned_risk = price_risk * qty + fixed_cost + 2 * slip * qty
+        # Reserve the next candidate's full planned loss against the daily
+        # realized P&L before allowing another entry. This reduces avoidable
+        # daily-cap breaches, although stop gaps and execution overruns can
+        # still exceed the estimate.
+        if (daily_loss_cap is not None
+                and by_day_pnl[day] - planned_risk < -daily_loss_cap):
+            skipped.append({
+                "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
+                "reason": "DAILY_LOSS_LIMIT_RISK_RESERVE",
+                "planned_risk_inr": round(planned_risk, 2),
+                "realized_daily_pnl_inr": round(by_day_pnl[day], 2),
+                "daily_loss_cap_inr": daily_loss_cap,
+            })
+            continue
         target = _ceil_tick(entry + rr * price_risk, tick)
         exit_price = float(later[-1]["close"])
         exit_reason = "SESSION_CLOSE"
@@ -455,7 +470,6 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
         gross = (exit_price - entry) * qty
         costs = fixed_cost + 2 * slip * qty
         net = gross - costs
-        planned_risk = price_risk * qty + costs
         trades.append({
             "exchange": exchange, "symbol": symbol, "date": day.isoformat(),
             "signal_time": trigger["_stamp"].isoformat(), "signal_vwap": round(trigger_vwap, 6),
@@ -482,6 +496,12 @@ def run_backtest(bars, *, capital_inr, max_loss_per_trade_inr,
             "zero_volume_candle_count": zero_volume_candle_count,
             "zero_volume_policy": "CANDIDATE_REJECTED_WHEN_ZERO_VOLUME_AFFECTS_SIGNAL_OR_EXECUTION",
             "missing_interval_policy": "REJECT_CANDIDATE",
+        },
+        "risk_controls": {
+            "daily_loss_cap_inr": daily_loss_cap,
+            "next_trade_planned_risk_reserved": daily_loss_cap is not None,
+            "daily_loss_cap_is_guaranteed": False,
+            "warning": "Planned-risk reservation does not cap losses from stop gaps, slippage, partial fills or execution-cost overruns.",
         },
         "metrics": _metrics(trades, capital),
         "breakdowns": {
