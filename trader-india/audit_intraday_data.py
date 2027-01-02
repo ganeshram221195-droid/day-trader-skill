@@ -42,6 +42,12 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
             calendar = market_calendar.validate_calendar(calendar_document)
         except market_calendar.MarketCalendarError as exc:
             raise DataAuditError(str(exc))
+    # A structurally valid calendar is not an authoritative calendar. Until
+    # its source and full-year completeness are independently verified, never
+    # use its holiday/special-session entries to suppress possible missing
+    # sessions. Keep the document validated for diagnostics, but apply only
+    # the conservative weekend rule below.
+    calendar_exclusions = None
     grouped = defaultdict(list)
     for raw in dataset["candles"]:
         if not isinstance(raw, dict):
@@ -90,7 +96,7 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
     sessions = []
     for (exchange, symbol, isin, day), records in sorted(grouped.items()):
         try:
-            exclusion = market_calendar.exclusion_reason(calendar, exchange, day)
+            exclusion = market_calendar.exclusion_reason(calendar_exclusions, exchange, day)
         except market_calendar.MarketCalendarError as exc:
             raise DataAuditError(str(exc))
         if exclusion:
@@ -188,7 +194,7 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
             day = start_day
             while day <= end_day:
                 try:
-                    exclusion = market_calendar.exclusion_reason(calendar, exchange, day)
+                    exclusion = market_calendar.exclusion_reason(calendar_exclusions, exchange, day)
                 except market_calendar.MarketCalendarError as exc:
                     raise DataAuditError(str(exc))
                 key = (exchange, symbol, isin, day.isoformat())
@@ -218,12 +224,17 @@ def audit_report(dataset, interval_minutes, calendar_document=None):
         "provider": provider if provider is not None else "unknown",
         "interval_minutes": interval_minutes,
         "calendar_policy": (
-            "PROVIDED_CALENDAR_SCHEMA_VALIDATED_SOURCE_UNVERIFIED"
+            "PROVIDED_CALENDAR_VALIDATED_BUT_NOT_USED_SOURCE_UNVERIFIED"
             if calendar else "WEEKENDS_ONLY_NO_HOLIDAY_VERIFICATION"
         ),
+        "calendar_exclusions_applied": False,
+        "calendar_source_authority_verified": False,
+        "calendar_completeness_verified": False,
+        "session_completeness_verified": False,
+        "backtest_ready": False,
         "date_range": date_range,
         "session_calendar_basis": (
-            "PROVIDED_CALENDAR_SCHEMA_VALIDATED_SOURCE_UNVERIFIED"
+            "WEEKDAY_HEURISTIC_ONLY_UNVERIFIED_CALENDAR_NOT_USED"
             if calendar else "WEEKDAY_HEURISTIC_NO_HOLIDAY_VERIFICATION"
         ),
         "session_count_audited": len(sessions),
