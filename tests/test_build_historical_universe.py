@@ -70,6 +70,14 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
         self.assertEqual(by_identity[B]["effective_to"], "2025-02-09")
         self.assertEqual(by_identity[C]["effective_from"], "2025-02-10")
         self.assertEqual(len(archive["source_manifest"]["snapshots"]), 3)
+        self.assertEqual(
+            archive["source_manifest"]["snapshots"][0]["member_sources"],
+            {"AAA|INE001A01018": URL, "BBB|INE002A01018": URL},
+        )
+        self.assertEqual(
+            archive["source_manifest"]["snapshots"][1]["member_sources"],
+            {"AAA|INE001A01018": URL, "CCC|INE003A01018": URL},
+        )
         self.assertEqual(len(archive["change_events"]), 2)
         self.assertTrue(archive["coverage_verified"])
 
