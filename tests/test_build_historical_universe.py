@@ -78,12 +78,12 @@ class HistoricalUniverseBuilderTests(unittest.TestCase):
             archive["source_manifest"]["snapshots"][0]["member_evidence"],
             {
                 "AAA|INE001A01018": {
-                    "source_url": URL, "evidence_file": "snapshot.pdf",
-                    "sha256": builder._sha256(self.snapshots / "snapshot.pdf"),
+                    "source_url": URL, "evidence_file": "official-monthly.zip",
+                    "sha256": builder._sha256(self.snapshots / "official-monthly.zip"),
                 },
                 "BBB|INE002A01018": {
-                    "source_url": URL, "evidence_file": "snapshot.pdf",
-                    "sha256": builder._sha256(self.snapshots / "snapshot.pdf"),
+                    "source_url": URL, "evidence_file": "official-monthly.zip",
+                    "sha256": builder._sha256(self.snapshots / "official-monthly.zip"),
                 },
             },
         )
