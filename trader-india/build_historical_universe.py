@@ -357,7 +357,12 @@ def build_archive(snapshot_dir, changes_csv, universe_name="NIFTY 50",
             "snapshots": [{
                 "snapshot_date": snap["date"].isoformat(),
                 "file": snap["path"].name, "sha256": snap["sha256"],
-                "source_urls": snap["source_urls"], "member_count": len(snap["members"]),
+                "source_urls": snap["source_urls"],
+                "member_sources": {
+                    "%s|%s" % identity: source
+                    for identity, source in snap["member_sources"].items()
+                },
+                "member_count": len(snap["members"]),
                 "evidence_files": snap["evidence_files"],
             } for snap in snapshots],
             "changes_file": {
