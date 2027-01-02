@@ -626,6 +626,16 @@ class PaperLedgerTests(unittest.TestCase):
                     original,
                 )
 
+    def test_save_wraps_parent_directory_creation_failure(self):
+        with mock.patch.object(
+            pathlib.Path, "mkdir", side_effect=OSError("simulated mkdir failure")
+        ):
+            with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "Cannot prepare paper ledger directory"
+            ):
+                ledger.save_ledger(self.path, {"version": 1, "trades": []})
+        self.assertFalse(pathlib.Path(self.path).exists())
+
     def test_save_failure_preserves_previous_ledger_and_cleans_temporary_file(self):
         original = json.dumps({"version": 1, "trades": []}, indent=2) + "\n"
         pathlib.Path(self.path).write_text(original, encoding="utf-8")
