@@ -88,8 +88,14 @@ def _group_stats(rows):
     wins = [v for v in values if v > 0]
     losses = [v for v in values if v < 0]
     gross_profit = sum(wins)
-    gross_loss = abs(sum(losses))
+    gross_loss_total = sum(losses)
     net = sum(values)
+    if not all(math.isfinite(value) for value in (
+            gross_profit, gross_loss_total, net)):
+        raise AnalyticsError(
+            "Aggregate paper-trade P&L exceeds the supported numeric range"
+        )
+    gross_loss = abs(gross_loss_total)
     return {
         "trade_count": len(values),
         "wins": len(wins),

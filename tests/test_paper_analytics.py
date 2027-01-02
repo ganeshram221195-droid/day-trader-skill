@@ -35,6 +35,25 @@ class PaperAnalyticsTests(unittest.TestCase):
         self.assertEqual(summary["profit_factor"], 2.5)
         self.assertEqual(summary["expectancy_inr"], 20)
 
+    def test_rejects_overflowing_aggregate_profit_and_loss_totals(self):
+        for values in ((1e308, 1e308), (-1e308, -1e308)):
+            ledger = {"trades": [
+                {
+                    "trade_id": "overflow-%s" % index,
+                    "trade_date": "2026-12-01",
+                    "closed_at": "2026-12-01T10:%02d:00+05:30" % index,
+                    "status": "CLOSED",
+                    "realized_pnl_inr": value,
+                }
+                for index, value in enumerate(values)
+            ]}
+            with self.subTest(values=values):
+                with self.assertRaisesRegex(
+                    analytics.AnalyticsError,
+                    "Aggregate paper-trade P&L exceeds the supported numeric range",
+                ):
+                    analytics.build_report(ledger)
+
     def test_drawdown_uses_chronological_realized_equity(self):
         report = analytics.build_report(self.ledger)
         self.assertEqual(report["summary"]["max_drawdown_inr"], 40)
