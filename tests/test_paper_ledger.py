@@ -54,6 +54,14 @@ class PaperLedgerTests(unittest.TestCase):
         snapshot = ledger.daily_snapshot({"trades": []}, None)
         self.assertEqual(snapshot["trade_date"], __import__("datetime").datetime.now(ledger.IST).date().isoformat())
 
+    def test_load_rejects_trade_ids_with_leading_or_trailing_whitespace(self):
+        for trade_id in (" padded", "padded ", "  "):
+            with self.subTest(trade_id=trade_id):
+                data = {"trades": [{"trade_id": trade_id}]}
+                pathlib.Path(self.path).write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaisesRegex(ledger.PaperLedgerError, "no valid trade ID"):
+                    ledger.load_ledger(self.path)
+
     def test_load_rejects_duplicate_trade_ids(self):
         data = {"trades": [
             {"trade_id": "duplicate", "trade_date": "2026-12-28", "status": "OPEN"},
