@@ -636,6 +636,18 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(leftovers, [])
 
 
+    def test_lock_descriptor_is_closed_when_file_handle_setup_fails(self):
+        real_close = ledger.os.close
+        with mock.patch.object(
+            ledger.os, "fdopen", side_effect=OSError("simulated fdopen failure")
+        ), mock.patch.object(ledger.os, "close", wraps=real_close) as close:
+            with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "Cannot prepare paper ledger lock safely"
+            ):
+                with ledger._ledger_lock(self.path):
+                    self.fail("Lock setup should fail before entering the context")
+        close.assert_called_once()
+
     def test_open_refuses_symlinked_lock_file_and_preserves_target(self):
         lock_target = pathlib.Path(self.temp.name) / "real-lock"
         lock_link = pathlib.Path(self.path + ".lock")
