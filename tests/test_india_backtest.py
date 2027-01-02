@@ -348,11 +348,14 @@ class OrbBacktestTests(unittest.TestCase):
             candle("09:45:00", 103, 104, 98, 99, "BBB"),
         ]
         result = self.run_bt(
-            first + later, max_trades_per_day=2, max_daily_loss_inr=1
+            first + later, max_trades_per_day=2, max_daily_loss_inr=250
         )
         self.assertEqual([trade["symbol"] for trade in result["trades"]], ["AAA"])
         self.assertLess(result["trades"][0]["net_pnl_inr"], -1)
-        self.assertIn("DAILY_LOSS_LIMIT", [item["reason"] for item in result["skipped"]])
+        self.assertIn(
+            "DAILY_LOSS_LIMIT_RISK_RESERVE",
+            [item["reason"] for item in result["skipped"]],
+        )
 
     def test_daily_loss_cap_reserves_next_trade_planned_risk(self):
         first = [
