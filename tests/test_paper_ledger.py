@@ -662,6 +662,24 @@ class PaperLedgerTests(unittest.TestCase):
                     self.path, {"version": 1, "trades": []}
                 )
 
+    def test_lock_validation_error_is_preserved_when_descriptor_close_fails(self):
+        real_close = ledger.os.close
+
+        def close_then_fail(fd):
+            real_close(fd)
+            raise OSError("simulated close failure")
+
+        with mock.patch.object(
+            ledger.os, "fstat", return_value=mock.Mock(st_mode=0)
+        ), mock.patch.object(
+            ledger.os, "close", side_effect=close_then_fail
+        ):
+            with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "lock must be a regular file"
+            ):
+                with ledger._ledger_lock(self.path):
+                    self.fail("Invalid lock file must be rejected")
+
     def test_lock_descriptor_is_closed_when_file_handle_setup_fails(self):
         real_close = ledger.os.close
         with mock.patch.object(
