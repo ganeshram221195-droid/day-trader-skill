@@ -2,6 +2,7 @@
 
 The ledger records fills that **you entered manually**. It is local JSON storage.
 It has no broker connection and cannot place, modify, or cancel orders.
+Concurrent ledger updates are serialized with an adjacent lock file. Symlinked lock files are rejected; keep the ledger and lock file in a trusted local directory.
 
 ## Prepare local files
 
