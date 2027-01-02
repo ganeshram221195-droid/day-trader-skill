@@ -636,6 +636,26 @@ class PaperLedgerTests(unittest.TestCase):
                 ledger.save_ledger(self.path, {"version": 1, "trades": []})
         self.assertFalse(pathlib.Path(self.path).exists())
 
+    def test_save_wraps_temporary_file_creation_failure_and_preserves_previous_ledger(self):
+        original = json.dumps({"version": 1, "trades": []}, indent=2) + "\n"
+        pathlib.Path(self.path).write_text(original, encoding="utf-8")
+        with mock.patch.object(
+            ledger.tempfile, "mkstemp",
+            side_effect=OSError("simulated temporary-file creation failure"),
+        ):
+            with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "Cannot persist paper ledger"
+            ):
+                ledger.save_ledger(
+                    self.path,
+                    {"version": 1, "trades": [{"trade_id": "replacement"}]},
+                )
+        self.assertEqual(
+            pathlib.Path(self.path).read_text(encoding="utf-8"), original
+        )
+        leftovers = list(pathlib.Path(self.temp.name).glob("paper.json.*"))
+        self.assertEqual(leftovers, [])
+
     def test_save_failure_preserves_previous_ledger_and_cleans_temporary_file(self):
         original = json.dumps({"version": 1, "trades": []}, indent=2) + "\n"
         pathlib.Path(self.path).write_text(original, encoding="utf-8")

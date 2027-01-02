@@ -143,8 +143,13 @@ def save_ledger(path, ledger):
         raise PaperLedgerError("Cannot prepare paper ledger directory: %s" % exc)
     if target.is_symlink():
         raise PaperLedgerError("Refusing to replace a symlink used as the paper ledger")
-    fd, temp_path = tempfile.mkstemp(prefix=target.name + ".", dir=str(target.parent))
+    fd = None
+    temp_path = None
     try:
+        # Keep temporary-file creation inside the persistence error boundary too.
+        fd, temp_path = tempfile.mkstemp(
+            prefix=target.name + ".", dir=str(target.parent)
+        )
         handle = os.fdopen(fd, "w", encoding="utf-8")
         fd = None  # Ownership transfers to the file object only after fdopen succeeds.
         with handle:
@@ -172,7 +177,7 @@ def save_ledger(path, ledger):
                 os.close(fd)
             except OSError:
                 pass
-        if os.path.exists(temp_path):
+        if temp_path is not None and os.path.exists(temp_path):
             try:
                 os.unlink(temp_path)
             except OSError:
