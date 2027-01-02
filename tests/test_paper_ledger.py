@@ -672,6 +672,23 @@ class PaperLedgerTests(unittest.TestCase):
                     self.path, {"version": 1, "trades": []}
                 )
 
+    def test_lock_close_failure_does_not_mask_operation_error(self):
+        real_close = ledger.os.close
+        lock_handle = None
+
+        def fdopen_with_failing_close(fd, mode):
+            def close_then_fail():
+                real_close(fd)
+                raise OSError("simulated lock close failure")
+            return mock.Mock(fileno=lambda: fd, close=close_then_fail)
+
+        with mock.patch.object(
+            ledger.os, "fdopen", side_effect=fdopen_with_failing_close
+        ):
+            with self.assertRaisesRegex(ValueError, "original operation failure"):
+                with ledger._ledger_lock(self.path):
+                    raise ValueError("original operation failure")
+
     def test_lock_validation_error_is_preserved_when_descriptor_close_fails(self):
         real_close = ledger.os.close
 
