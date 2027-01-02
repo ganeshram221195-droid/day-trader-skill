@@ -127,7 +127,10 @@ def save_ledger(path, ledger):
     """Durably publish a structurally valid ledger without exposing partial JSON."""
     _validate_ledger_structure(ledger)
     target = pathlib.Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise PaperLedgerError("Cannot prepare paper ledger directory: %s" % exc)
     if target.is_symlink():
         raise PaperLedgerError("Refusing to replace a symlink used as the paper ledger")
     fd, temp_path = tempfile.mkstemp(prefix=target.name + ".", dir=str(target.parent))
