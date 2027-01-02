@@ -672,6 +672,16 @@ class PaperLedgerTests(unittest.TestCase):
                     self.path, {"version": 1, "trades": []}
                 )
 
+    def test_lock_wraps_parent_directory_creation_failure(self):
+        with mock.patch.object(
+            pathlib.Path, "mkdir", side_effect=OSError("simulated directory failure")
+        ):
+            with self.assertRaisesRegex(
+                ledger.PaperLedgerError, "Cannot prepare paper ledger lock directory"
+            ):
+                with ledger._ledger_lock(self.path):
+                    self.fail("Lock setup should fail before entering the context")
+
     def test_lock_close_failure_does_not_mask_operation_error(self):
         real_close = ledger.os.close
         lock_handle = None
