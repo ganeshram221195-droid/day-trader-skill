@@ -351,16 +351,18 @@ snapshot archive is populated. No 5-minute price history was acquired.
 
 The initial NSE/BSE annual calendar source register is maintained in `historical-universe/evidence/exchange-calendar-source-register.csv`, with methodology and known gaps in `historical-universe/evidence/EXCHANGE_CALENDAR_SOURCE_REGISTER.md`. The reviewed official online records cover NSE Capital Market Equity 2024 and 2025, and BSE Equity 2025. These are research leads only: original bytes have not yet been preserved and hashed, later amendments and special sessions are not exhaustively reconciled, and no year is marked complete. Do not use these entries to unlock historical backtesting.
 
-**Audit enforcement:** `audit_intraday_data.py` validates a supplied calendar's
-structure but does not use its holiday or special-session entries to suppress
-possible missing sessions while source authority and full-year completeness
-remain unverified. The report explicitly sets
-`calendar_exclusions_applied`, `calendar_source_authority_verified`,
-`calendar_completeness_verified`, `session_completeness_verified`, and
-`backtest_ready` to false. Consequently, a weekday listed as a holiday may
-still appear as a possible missing session; this is intentional and
-conservative, not a claim that the exchange was open. Do not manually override
-these gates based only on a provider-exported calendar or a source register.
+**Audit and replay enforcement:** `audit_intraday_data.py` and
+`backtest_imported_prices.py` validate a supplied calendar's structure but
+do not use its unverified holiday or special-session entries to suppress
+possible missing-session candidates or alter the replay's session selection.
+A historical candle falling on a date listed as closed or special by that
+unverified calendar is rejected rather than silently included or skipped.
+Reports explicitly keep calendar source authenticity, calendar completeness,
+and price-history completeness unverified. Consequently, a weekday listed as
+a holiday may still appear as a possible missing session; this is intentional
+and conservative, not a claim that the exchange was open. Do not manually
+override these gates based only on a provider-exported calendar or a source
+register.
 
 
 ## Expanded exchange calendar source research
