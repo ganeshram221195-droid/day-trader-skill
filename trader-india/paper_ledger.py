@@ -129,7 +129,9 @@ def save_ledger(path, ledger):
         raise PaperLedgerError("Refusing to replace a symlink used as the paper ledger")
     fd, temp_path = tempfile.mkstemp(prefix=target.name + ".", dir=str(target.parent))
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle = os.fdopen(fd, "w", encoding="utf-8")
+        fd = None  # Ownership transfers to the file object only after fdopen succeeds.
+        with handle:
             json.dump(ledger, handle, indent=2, allow_nan=False)
             handle.write("\n")
             handle.flush()
@@ -149,8 +151,17 @@ def save_ledger(path, ledger):
     except (OSError, TypeError, ValueError) as exc:
         raise PaperLedgerError("Cannot persist paper ledger: %s" % exc)
     finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         if os.path.exists(temp_path):
-            os.unlink(temp_path)
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                # Preserve the original persistence error rather than masking it.
+                pass
 
 
 def _validated_trade_date(day=None):
