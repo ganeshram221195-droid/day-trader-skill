@@ -30,6 +30,8 @@ def _ledger_lock(path):
     flags = os.O_CREAT | os.O_RDWR
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
+    elif pathlib.Path(lock_path).is_symlink():
+        raise PaperLedgerError("Refusing to use a symlink as the paper ledger lock")
     try:
         fd = os.open(lock_path, flags, 0o600)
     except OSError as exc:
