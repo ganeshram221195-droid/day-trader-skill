@@ -150,6 +150,33 @@ class OrbBacktestTests(unittest.TestCase):
         self.assertEqual(trade["exit_reason"], "STOP")
         self.assertTrue(trade["same_candle_stop_target_ambiguous"])
 
+    def test_target_gap_uses_favourable_candle_open(self):
+        result = self.run_bt(session(candle("09:35:00", 110, 112, 109, 111)))
+        trade = result["trades"][0]
+        self.assertEqual(trade["exit_reason"], "TARGET_GAP")
+        self.assertEqual(trade["exit"], 110.0)
+
+    def test_simultaneous_signals_use_deterministic_symbol_tiebreak(self):
+        def candidate(symbol):
+            return [
+                candle("09:15:00", 100, 101, 99, 100, symbol),
+                candle("09:20:00", 100, 102, 99, 101, symbol),
+                candle("09:25:00", 101, 102, 100, 101.5, symbol),
+                candle("09:30:00", 102, 104, 101, 103, symbol),
+                candle("09:35:00", 103, 104, 102, 103.5, symbol),
+                candle("09:40:00", 103, 108, 102, 107, symbol),
+            ]
+
+        aaa, zzz = candidate("AAA"), candidate("ZZZ")
+        first = self.run_bt(aaa + zzz, max_trades_per_day=2)
+        reversed_input = self.run_bt(zzz + aaa, max_trades_per_day=2)
+        self.assertEqual([trade["symbol"] for trade in first["trades"]], ["AAA"])
+        self.assertEqual([trade["symbol"] for trade in reversed_input["trades"]], ["AAA"])
+        self.assertIn(
+            "PORTFOLIO_POSITION_ALREADY_OPEN",
+            [item["reason"] for item in first["skipped"]],
+        )
+
     def test_missing_candle_before_breakout_invalidates_trade(self):
         bars = [
             candle("09:15:00", 100, 101, 99, 100),
