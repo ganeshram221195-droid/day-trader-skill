@@ -285,6 +285,12 @@ class ImportedPriceBacktestTests(unittest.TestCase):
         self.assertEqual(coverage["candidate_sessions"], 22)
         self.assertEqual(coverage["sessions_with_observed_candles"], 2)
         self.assertEqual(coverage["sessions_without_observed_candles"], 20)
+        self.assertEqual(coverage["expected_bars_per_candidate_regular_session"], 75)
+        self.assertEqual(coverage["sessions_with_fewer_than_candidate_regular_session_bars"], 2)
+        self.assertEqual(
+            [row["observed_bars"] for row in coverage["partial_session_examples"]],
+            [1, 1],
+        )
         self.assertEqual(coverage["status"], "OBSERVED_SESSION_GAPS")
         self.assertFalse(coverage["calendar_completeness_verified"])
         self.assertFalse(coverage["price_history_completeness_verified"])
