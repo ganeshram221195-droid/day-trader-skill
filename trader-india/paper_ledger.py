@@ -41,7 +41,10 @@ def _ledger_lock(path):
             raise PaperLedgerError("Paper ledger lock must be a regular file")
         handle = os.fdopen(fd, "r+b")
     except PaperLedgerError:
-        os.close(fd)
+        try:
+            os.close(fd)
+        except OSError:
+            pass
         raise
     except OSError as exc:
         try:
