@@ -393,6 +393,30 @@ class PointInTimeUniverseTests(unittest.TestCase):
                     universe.validate_universe(doc)["source_manifest_structurally_complete"]
                 )
 
+    def test_source_manifest_binds_each_member_to_exact_evidence_file(self):
+        broken_records = (
+            {},
+            {"AAA|INE001A01018": {
+                "source_url": "https://example.com/other",
+                "evidence_file": "snapshot-evidence.pdf", "sha256": "b" * 64,
+            }},
+            {"AAA|INE001A01018": {
+                "source_url": "https://example.com/snapshot",
+                "evidence_file": "missing.pdf", "sha256": "b" * 64,
+            }},
+            {"AAA|INE001A01018": {
+                "source_url": "https://example.com/snapshot",
+                "evidence_file": "snapshot-evidence.pdf", "sha256": "c" * 64,
+            }},
+        )
+        for records in broken_records:
+            doc = self.source_backed_document()
+            doc["source_manifest"]["snapshots"][0]["member_evidence"] = records
+            with self.subTest(member_evidence=records):
+                self.assertFalse(
+                    universe.validate_universe(doc)["source_manifest_structurally_complete"]
+                )
+
     def test_source_manifest_requires_start_event_to_match_membership_identity_and_date(self):
         doc = self.source_backed_document()
         member = doc["memberships"][0]
