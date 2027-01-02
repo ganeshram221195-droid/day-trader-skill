@@ -58,17 +58,22 @@ def _session_coverage_diagnostic(validated_universe, validated_calendar, candles
     The calendar is schema-validated but not authenticated or completeness-
     certified. Its entries must never suppress candidate missing sessions.
     """
-    observed = {
-        (row.get("exchange"), row.get("isin"),
-         datetime.datetime.fromisoformat(row["timestamp"]).astimezone(backtest.IST).date())
-        for row in candles
-    }
+    observed_counts = {}
+    for row in candles:
+        key = (row.get("exchange"), row.get("isin"),
+               datetime.datetime.fromisoformat(row["timestamp"]).astimezone(backtest.IST).date())
+        observed_counts[key] = observed_counts.get(key, 0) + 1
     # Calendar exclusions are not authoritative until source and full-year
     # completeness have independent evidence. Count every weekday as a
     # candidate so an unverified holiday cannot hide a possible data gap.
+    # Five-minute NSE/BSE regular sessions have 75 candidate bars. This is
+    # only a diagnostic baseline: special sessions and provider omissions
+    # remain unresolved, so a short count is not assigned a cause.
+    expected_bars_per_regular_session = 75
     members = []
-    total_expected = total_observed = 0
+    total_expected = total_observed = total_partial = 0
     missing_examples = []
+    partial_examples = []
     for member in validated_universe["memberships"]:
         first = max(member["effective_from"], start)
         last = min(member["effective_to"], end)
@@ -80,23 +85,39 @@ def _session_coverage_diagnostic(validated_universe, validated_calendar, candles
             if day.weekday() < 5:
                 expected_dates.append(day)
             day += datetime.timedelta(days=1)
-        observed_dates = [day for day in expected_dates
-                          if (exchange, member["isin"], day) in observed]
-        missing_dates = [day for day in expected_dates
-                         if (exchange, member["isin"], day) not in observed]
+        counts = {
+            day: observed_counts.get((exchange, member["isin"], day), 0)
+            for day in expected_dates
+        }
+        observed_dates = [day for day, count in counts.items() if count]
+        missing_dates = [day for day, count in counts.items() if not count]
+        partial_dates = [
+            day for day, count in counts.items()
+            if 0 < count < expected_bars_per_regular_session
+        ]
         total_expected += len(expected_dates)
         total_observed += len(observed_dates)
+        total_partial += len(partial_dates)
         for missing_day in missing_dates:
             if len(missing_examples) < 100:
                 missing_examples.append({
                     "exchange": exchange, "symbol": member["symbol"],
                     "isin": member["isin"], "date": missing_day.isoformat(),
                 })
+        for partial_day in partial_dates:
+            if len(partial_examples) < 100:
+                partial_examples.append({
+                    "exchange": exchange, "symbol": member["symbol"],
+                    "isin": member["isin"], "date": partial_day.isoformat(),
+                    "observed_bars": counts[partial_day],
+                    "expected_regular_session_bars": expected_bars_per_regular_session,
+                })
         members.append({
             "exchange": exchange, "symbol": member["symbol"], "isin": member["isin"],
             "candidate_session_count": len(expected_dates),
             "observed_session_count": len(observed_dates),
             "sessions_without_observed_candles": len(missing_dates),
+            "sessions_with_fewer_than_candidate_regular_session_bars": len(partial_dates),
         })
     missing_total = total_expected - total_observed
     return {
@@ -106,13 +127,17 @@ def _session_coverage_diagnostic(validated_universe, validated_calendar, candles
         "candidate_sessions": total_expected,
         "sessions_with_observed_candles": total_observed,
         "sessions_without_observed_candles": missing_total,
+        "expected_bars_per_candidate_regular_session": expected_bars_per_regular_session,
+        "sessions_with_fewer_than_candidate_regular_session_bars": total_partial,
+        "partial_session_examples_truncated": total_partial > len(partial_examples),
+        "partial_session_examples": partial_examples,
         "missing_session_examples_truncated": missing_total > len(missing_examples),
         "missing_session_examples": missing_examples,
         "calendar_completeness_verified": False,
         "price_history_completeness_verified": False,
-        "status": "OBSERVED_SESSION_GAPS" if missing_total else "NO_GAPS_AGAINST_CANDIDATE_SESSIONS",
+        "status": "OBSERVED_SESSION_GAPS" if missing_total or total_partial else "NO_GAPS_AGAINST_CANDIDATE_SESSIONS",
         "members": members,
-        "warning": "Candidate sessions are derived from weekdays and the supplied calendar only. Missing observations may reflect holidays, suspensions, halts, listing history, no trades, or provider omissions. This diagnostic does not establish exchange-session or price-history completeness.",
+        "warning": "Candidate sessions are derived from weekdays and the supplied calendar only. Missing or short observations may reflect holidays, suspensions, halts, special sessions, listing history, no trades, or provider omissions. The 75-bar baseline is a regular-session heuristic, not proof of exchange-session or price-history completeness.",
     }
 
 
