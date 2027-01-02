@@ -7,6 +7,7 @@ import json
 import math
 import os
 import pathlib
+import stat
 import sys
 import tempfile
 import uuid
@@ -26,7 +27,16 @@ def _ledger_lock(path):
     target = pathlib.Path(path).resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     lock_path = str(target) + ".lock"
-    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    flags = os.O_CREAT | os.O_RDWR
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        fd = os.open(lock_path, flags, 0o600)
+    except OSError as exc:
+        raise PaperLedgerError("Cannot open paper ledger lock safely: %s" % exc)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise PaperLedgerError("Paper ledger lock must be a regular file")
     handle = os.fdopen(fd, "r+b")
     try:
         if os.name == "nt":
