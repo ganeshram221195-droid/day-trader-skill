@@ -182,6 +182,7 @@ class PointInTimeUniverseTests(unittest.TestCase):
                 "file": "%04d-%02d.csv" % (year, month),
                 "sha256": "a" * 64,
                 "source_urls": ["https://example.com/snapshot"],
+                "member_sources": {"AAA|INE001A01018": "https://example.com/snapshot"},
                 "member_count": 1,
                 "evidence_files": {"snapshot-evidence.pdf": "b" * 64},
             })
@@ -364,6 +365,27 @@ class PointInTimeUniverseTests(unittest.TestCase):
         doc = self.source_backed_document()
         doc["memberships"][0]["source"] = "https://example.com/change"
         self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
+
+    def test_source_manifest_binds_initial_membership_to_exact_snapshot_member_source(self):
+        doc = self.source_backed_document()
+        doc["source_manifest"]["snapshots"][0]["source_urls"].append(
+            "https://example.com/other-member-source"
+        )
+        doc["memberships"][0]["source"] = "https://example.com/other-member-source"
+        self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
+
+    def test_source_manifest_rejects_member_source_count_or_identity_mismatch(self):
+        for member_sources in (
+            {},
+            {"BBB|INE002A01018": "https://example.com/snapshot"},
+            {"AAA|INE001A01018": "not-a-url"},
+        ):
+            doc = self.source_backed_document()
+            doc["source_manifest"]["snapshots"][0]["member_sources"] = member_sources
+            with self.subTest(member_sources=member_sources):
+                self.assertFalse(
+                    universe.validate_universe(doc)["source_manifest_structurally_complete"]
+                )
 
     def test_source_manifest_requires_start_event_to_match_membership_identity_and_date(self):
         doc = self.source_backed_document()
