@@ -80,7 +80,10 @@ def _source_manifest_complete(document):
                 or not all(
                     isinstance(identity, str) and identity.count("|") == 1
                     and all(part.strip() for part in identity.split("|", 1))
-                    and _valid_https_url(source)
+                    and identity == "|".join(
+                        part.strip().upper() for part in identity.split("|", 1)
+                    )
+                    and _valid_https_url(source) and source in source_urls
                     for identity, source in member_sources.items()
                 )):
             return False
