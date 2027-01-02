@@ -235,6 +235,18 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(json.loads(destination.read_text(encoding="utf-8")), report)
         self.assertEqual(list(self.root.glob(".prices.json.*.tmp")), [])
 
+    def test_atomic_writer_closes_descriptor_when_file_handle_setup_fails(self):
+        destination = self.root / "prices.json"
+        real_close = collector.os.close
+        with mock.patch.object(
+            collector.os, "fdopen", side_effect=OSError("simulated fdopen failure")
+        ), mock.patch.object(collector.os, "close", wraps=real_close) as close:
+            with self.assertRaisesRegex(OSError, "simulated fdopen failure"):
+                collector.write_report_atomic(destination, {"candles": []})
+        close.assert_called_once()
+        self.assertFalse(destination.exists())
+        self.assertEqual(list(self.root.glob(".prices.json.*.tmp")), [])
+
     def test_atomic_writer_refuses_to_overwrite_existing_dataset(self):
         destination = self.root / "prices.json"
         destination.write_text("previous valid dataset", encoding="utf-8")

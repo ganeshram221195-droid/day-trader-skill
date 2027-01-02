@@ -244,7 +244,9 @@ def write_report_atomic(destination, report):
         prefix=".%s." % destination.name, suffix=".tmp", dir=str(destination.parent)
     )
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle = os.fdopen(descriptor, "w", encoding="utf-8")
+        descriptor = None  # Ownership transfers only after fdopen succeeds.
+        with handle:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
@@ -254,6 +256,11 @@ def write_report_atomic(destination, report):
         os.link(temporary_name, destination)
         os.unlink(temporary_name)
     except Exception:
+        if descriptor is not None:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
         try:
             os.unlink(temporary_name)
         except FileNotFoundError:
