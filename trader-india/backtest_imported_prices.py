@@ -53,20 +53,19 @@ def _positive(value, label):
 
 def _session_coverage_diagnostic(validated_universe, validated_calendar, candles,
                                 exchange, start, end):
-    """Count observed bars against weekday dates not excluded by the supplied calendar.
+    """Count observed bars against weekdays without trusting unverified holidays.
 
-    These are candidate sessions only: the supplied calendar is not independently
-    authenticated or completeness-certified, so this diagnostic never certifies
-    price-history completeness or treats a gap as proof of provider omission.
+    The calendar is schema-validated but not authenticated or completeness-
+    certified. Its entries must never suppress candidate missing sessions.
     """
     observed = {
         (row.get("exchange"), row.get("isin"),
          datetime.datetime.fromisoformat(row["timestamp"]).astimezone(backtest.IST).date())
         for row in candles
     }
-    calendar_exchange = validated_calendar["exchanges"][exchange]
-    closed = calendar_exchange["closed_dates"]
-    special = calendar_exchange["special_sessions"]
+    # Calendar exclusions are not authoritative until source and full-year
+    # completeness have independent evidence. Count every weekday as a
+    # candidate so an unverified holiday cannot hide a possible data gap.
     members = []
     total_expected = total_observed = 0
     missing_examples = []
@@ -78,8 +77,7 @@ def _session_coverage_diagnostic(validated_universe, validated_calendar, candles
         expected_dates = []
         day = first
         while day <= last:
-            date_text = day.isoformat()
-            if day.weekday() < 5 and date_text not in closed and date_text not in special:
+            if day.weekday() < 5:
                 expected_dates.append(day)
             day += datetime.timedelta(days=1)
         observed_dates = [day for day in expected_dates
@@ -102,7 +100,9 @@ def _session_coverage_diagnostic(validated_universe, validated_calendar, candles
         })
     missing_total = total_expected - total_observed
     return {
-        "basis": "WEEKDAYS_MINUS_DATES_LISTED_CLOSED_OR_SPECIAL_IN_SUPPLIED_CALENDAR",
+        "basis": "WEEKDAYS_ONLY_UNVERIFIED_CALENDAR_ENTRIES_NOT_USED",
+        "calendar_entries_used_to_suppress_missing_sessions": False,
+        "calendar_source_authenticity_verified": False,
         "candidate_sessions": total_expected,
         "sessions_with_observed_candles": total_observed,
         "sessions_without_observed_candles": missing_total,
@@ -170,6 +170,11 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
     if start.year != end.year or validated_calendar["year"] != start.year:
         raise ImportedBacktestError("A single-year authoritative exchange calendar matching the requested period is required")
     exchange = report["exchange"]
+    calendar_exchange = validated_calendar["exchanges"][exchange]
+    listed_nonstandard_dates = (
+        calendar_exchange["closed_dates"]
+        | set(calendar_exchange["special_sessions"])
+    )
     bars = []
     seen_instruments = set()
     for index, candle in enumerate(validated_dataset["candles"]):
@@ -178,6 +183,10 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         if day < start or day > end:
             raise ImportedBacktestError(
                 "Dataset candle %d falls outside requested date range; create a range-specific validated dataset rather than silently dropping rows" % (index + 1)
+            )
+        if day.isoformat() in listed_nonstandard_dates:
+            raise ImportedBacktestError(
+                "Dataset candle %d falls on a date listed as closed or special by the unverified calendar; refusing to use it" % (index + 1)
             )
         if candle.get("exchange") != exchange:
             raise ImportedBacktestError("Mixed exchanges are not supported")
@@ -260,8 +269,11 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
         args = dict(base)
         args["estimated_round_trip_cost_inr"] *= cost_multiplier
         args["slippage_per_share_inr"] *= cost_multiplier
+        # Do not let an unauthenticated calendar change the replay's
+        # session set. The weekday-only fallback is conservative for analysis;
+        # bars on calendar-listed closed/special dates were rejected above.
         return backtest.run_backtest(
-            period_bars, tick_size=ticks, session_calendar=validated_calendar, **args
+            period_bars, tick_size=ticks, session_calendar=None, **args
         )
 
     development = [bar for bar in bars
@@ -322,7 +334,8 @@ def run_imported_backtest(dataset, universe, config, calendar_doc,
                              "provider_label": calendar_doc.get("provider", "UNSPECIFIED"),
                              "source_authenticity_verified": False,
                              "calendar_completeness_verified": False,
-                             "special_sessions_excluded": True},
+                             "calendar_entries_used_to_suppress_sessions": False,
+                             "listed_closed_or_special_dates_rejected": True},
         "price_history_completeness_verified": False,
         "survivorship_bias_possible": True,
         "research_evidence_status": "INCOMPLETE_PRICE_HISTORY_AND_SURVIVORSHIP_EVIDENCE",
