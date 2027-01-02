@@ -72,7 +72,14 @@ def _ledger_lock(path):
             else:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
     finally:
-        handle.close()
+        active_error = sys.exc_info()[1]
+        try:
+            handle.close()
+        except OSError as exc:
+            if active_error is None:
+                raise PaperLedgerError(
+                    "Cannot close paper ledger lock safely: %s" % exc
+                )
 
 def _number(value, label):
     """Accept finite JSON numbers only; reject booleans and numeric strings."""
