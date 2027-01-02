@@ -79,7 +79,7 @@ class IntradayAuditTests(unittest.TestCase):
                          "NO_CANDLES_OBSERVED_POSSIBLE_CLOSED_DAY_OR_DATA_GAP")
         self.assertIn("may also be holidays", result["interpretation"])
 
-    def test_calendar_excludes_known_closed_day_from_empty_session_candidates(self):
+    def test_unverified_calendar_cannot_suppress_possible_missing_sessions(self):
         calendar_document = {
             "schema_version": 1, "year": 2026,
             "exchanges": {
@@ -93,7 +93,15 @@ class IntradayAuditTests(unittest.TestCase):
             "candles": [],
         }
         result = audit.audit_report(dataset, 5, calendar_document)
-        self.assertEqual([item["date"] for item in result["sessions"]], ["2026-01-06"])
+        self.assertEqual(
+            [item["date"] for item in result["sessions"]],
+            ["2026-01-05", "2026-01-06"],
+        )
+        self.assertFalse(result["calendar_exclusions_applied"])
+        self.assertFalse(result["calendar_source_authority_verified"])
+        self.assertFalse(result["calendar_completeness_verified"])
+        self.assertFalse(result["session_completeness_verified"])
+        self.assertFalse(result["backtest_ready"])
 
     def test_rejects_candles_outside_requested_date_range_metadata(self):
         dataset = {
@@ -154,8 +162,12 @@ class IntradayAuditTests(unittest.TestCase):
         )
         self.assertEqual(
             result["calendar_policy"],
-            "PROVIDED_CALENDAR_SCHEMA_VALIDATED_SOURCE_UNVERIFIED",
+            "PROVIDED_CALENDAR_VALIDATED_BUT_NOT_USED_SOURCE_UNVERIFIED",
         )
+        self.assertFalse(result["calendar_exclusions_applied"])
+        self.assertFalse(result["calendar_source_authority_verified"])
+        self.assertFalse(result["calendar_completeness_verified"])
+        self.assertFalse(result["backtest_ready"])
 
     def test_rejects_naive_timestamp(self):
         row = candle("09:15:00")
