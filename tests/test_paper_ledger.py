@@ -636,6 +636,25 @@ class PaperLedgerTests(unittest.TestCase):
         self.assertEqual(leftovers, [])
 
 
+    def test_open_refuses_symlinked_lock_file_and_preserves_target(self):
+        lock_target = pathlib.Path(self.temp.name) / "real-lock"
+        lock_link = pathlib.Path(self.path + ".lock")
+        original = b"do not modify this lock target"
+        lock_target.write_bytes(original)
+        try:
+            lock_link.symlink_to(lock_target)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest("Symlink creation is unavailable: %s" % exc)
+        with self.assertRaisesRegex(
+            ledger.PaperLedgerError, "symlink|safely"
+        ):
+            ledger.record_open_trade(
+                self.path, self.plan, 100, self.risk, "2026-12-28"
+            )
+        self.assertTrue(lock_link.is_symlink())
+        self.assertEqual(lock_target.read_bytes(), original)
+        self.assertFalse(pathlib.Path(self.path).exists())
+
     def test_save_refuses_symlink_and_preserves_link_target(self):
         target = pathlib.Path(self.temp.name) / "real-ledger.json"
         link = pathlib.Path(self.temp.name) / "paper.json"
