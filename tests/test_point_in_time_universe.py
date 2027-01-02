@@ -294,6 +294,8 @@ class PointInTimeUniverseTests(unittest.TestCase):
                 snapshot["sha256"] = write_file(name, "snapshot-%d" % index)
                 evidence_hash = write_file("snapshot-evidence.pdf", "snapshot-proof")
                 snapshot["evidence_files"] = {"snapshot-evidence.pdf": evidence_hash}
+                for record in snapshot["member_evidence"].values():
+                    record["sha256"] = evidence_hash
             changes_hash = write_file("changes.csv", "changes")
             event_hash = write_file("change.pdf", "event-proof")
             doc["source_manifest"]["changes_file"]["sha256"] = changes_hash
