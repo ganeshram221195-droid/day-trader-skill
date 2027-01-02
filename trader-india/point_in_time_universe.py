@@ -120,9 +120,9 @@ def _source_manifest_complete(document):
     events = document.get("change_events", [])
     if not isinstance(events, list) or event_count != len(events):
         return False
-    evidence_sources = {
-        source for snapshot in snapshots for source in snapshot["source_urls"]
-    }
+    snapshot_sources = [set(snapshot["source_urls"]) for snapshot in snapshots]
+    evidence_sources = set().union(*snapshot_sources)
+    validated_events = []
     for event in events:
         if not isinstance(event, dict) or not isinstance(event.get("source"), str):
             return False
@@ -135,18 +135,59 @@ def _source_manifest_complete(document):
                 or not valid_hash(evidence_hash)
                 or event_evidence.get(evidence_file, "").lower() != evidence_hash.lower()):
             return False
+        action = event.get("action")
+        if action not in ("ADD", "REMOVE", "RENAME"):
+            return False
+        try:
+            event_date = _date(event.get("effective_date"), "change_event.effective_date")
+        except UniverseError:
+            return False
+        symbol = event.get("symbol")
+        isin = event.get("isin")
+        if (not isinstance(symbol, str) or not symbol.strip()
+                or not isinstance(isin, str) or not isin.strip()):
+            return False
+        validated_events.append({
+            "action": action, "effective_date": event_date,
+            "symbol": symbol.strip().upper(), "isin": isin.strip().upper(),
+            "source": event["source"],
+        })
     if set(event_evidence) != {event.get("evidence_file") for event in events}:
         return False
 
-    # Every membership's provenance URL must be represented by at least one
-    # source-backed snapshot row or effective-dated change event.
+    # Provenance must support the exact membership start, not merely appear
+    # somewhere in the archive. Initial members must cite the first snapshot;
+    # later starts must match an ADD or RENAME for the same identity and date.
     memberships = document.get("memberships")
     if not isinstance(memberships, list) or not memberships:
+        return False
+    try:
+        coverage_start = _date(document.get("coverage_from"), "coverage_from")
+    except UniverseError:
         return False
     for membership in memberships:
         if (not isinstance(membership, dict)
                 or not isinstance(membership.get("source"), str)
                 or membership["source"] not in evidence_sources):
+            return False
+        try:
+            effective_from = _date(membership.get("effective_from"), "membership.effective_from")
+        except UniverseError:
+            return False
+        symbol = membership.get("symbol")
+        isin = membership.get("isin")
+        if not isinstance(symbol, str) or not isinstance(isin, str):
+            return False
+        if effective_from == coverage_start:
+            if membership["source"] not in snapshot_sources[0]:
+                return False
+        elif not any(
+                event["action"] in ("ADD", "RENAME")
+                and event["effective_date"] == effective_from
+                and event["symbol"] == symbol.strip().upper()
+                and event["isin"] == isin.strip().upper()
+                and event["source"] == membership["source"]
+                for event in validated_events):
             return False
     return document.get("coverage_method") == "CONSECUTIVE_MONTH_END_SNAPSHOTS_RECONCILED_TO_VERIFIED_EFFECTIVE_DATED_CHANGE_EVENTS"
 
