@@ -201,6 +201,8 @@ class PointInTimeUniverseTests(unittest.TestCase):
         }
         doc["memberships"][0]["source"] = "https://example.com/snapshot"
         doc["change_events"] = [{
+            "action": "ADD", "effective_date": "2025-06-30",
+            "symbol": "BBB", "isin": "INE002A01018",
             "source": "https://example.com/change",
             "evidence_file": "change.pdf", "evidence_sha256": "d" * 64,
         }]
@@ -357,6 +359,42 @@ class PointInTimeUniverseTests(unittest.TestCase):
         doc["memberships"][0]["source"] = "https://example.com/unlisted-source"
         self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
         self.assertFalse(universe.validate_universe(doc)["source_evidence_complete"])
+
+    def test_source_manifest_rejects_membership_linked_to_unrelated_event_source(self):
+        doc = self.source_backed_document()
+        doc["memberships"][0]["source"] = "https://example.com/change"
+        self.assertFalse(universe.validate_universe(doc)["source_manifest_structurally_complete"])
+
+    def test_source_manifest_requires_start_event_to_match_membership_identity_and_date(self):
+        doc = self.source_backed_document()
+        member = doc["memberships"][0]
+        member["effective_from"] = "2025-01-01"
+        member["source"] = "https://example.com/change"
+        event = doc["change_events"][0]
+        event.update({
+            "action": "ADD", "effective_date": "2025-01-01",
+            "symbol": "AAA", "isin": "INE001A01018",
+        })
+        self.assertTrue(universe.validate_universe(doc)["source_manifest_structurally_complete"])
+
+        for field, value in (
+            ("effective_date", "2025-01-02"),
+            ("symbol", "OTHER"),
+            ("isin", "INE999A01018"),
+            ("action", "REMOVE"),
+        ):
+            broken = self.source_backed_document()
+            broken["memberships"][0]["effective_from"] = "2025-01-01"
+            broken["memberships"][0]["source"] = "https://example.com/change"
+            broken["change_events"][0].update({
+                "action": "ADD", "effective_date": "2025-01-01",
+                "symbol": "AAA", "isin": "INE001A01018",
+            })
+            broken["change_events"][0][field] = value
+            with self.subTest(field=field):
+                self.assertFalse(
+                    universe.validate_universe(broken)["source_manifest_structurally_complete"]
+                )
 
 
 if __name__ == "__main__":
